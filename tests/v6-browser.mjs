@@ -260,14 +260,17 @@ async function enterCatalogue(s,{capture,checkLoad=false}={}) {
       const m=r.amount.match(/([\d.]+)\s*\/\s*([\d.]+)\s*MB/i);
       return m?{loaded:Number(m[1]),total:Number(m[2]),name:r.name}:null;
     }).filter(Boolean);
-    assert.ok(transfers.some(t=>t.total>0 && t.loaded<t.total),'Missing an intermediate byte count. '+
+    // The smaller V6 phone bundle can finish before the cover's first
+    // progress sample. In that case verify the completed byte total.
+    const fast=transfers.length>0&&transfers.every(t=>t.total>0&&t.loaded===t.total);
+    assert.ok(fast||transfers.some(t=>t.total>0 && t.loaded<t.total),'Missing valid byte counts. '+
       JSON.stringify({count:cover.resources.length,start:cover.resources.slice(0,3),end:cover.resources.slice(-2)}));
     const progress=cover.resources.map(step=>step.progress);
     assert.ok(progress.some(n=>n>0&&n<100) && progress.includes(100),'Total progress must reach 100.');
     assert.ok(progress.every((n,i)=>i===0||n>=progress[i-1]),'Loading progress moved backwards.');
     receivedMb=Math.max(...transfers.map(t=>t.loaded));assert.ok(receivedMb>0,'Never saw downloaded data.');
     resourceExample=transfers.find(t=>/\.(png|webp|svg|json|jpe?g)/i.test(t.name))?.name;
-    assert.ok(resourceExample,'No resource name displayed during startup.');
+    assert.ok(resourceExample||fast,'No resource name displayed during startup.');
   }
   if(capture)await capture('cover');
   await click('#grindBtn',true);
@@ -372,7 +375,7 @@ async function exercise(endpoint,mobile) {
     if(mobile){
       assert.equal(await js(coverDoc+'.querySelector("#movement").value'),'tap');
       assert.ok([2,3].includes(Number(await js(coverDoc+'.querySelector("#quality").value'))));
-      await js(`(()=>{const e=${coverDoc}.querySelector('#movement');e.value='stick';e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      await js(`(()=>{const e=${coverDoc}.querySelector('#movement');e.value='stick';e.dispatchEvent(new Event('change',{bubbles:true}));const q=${coverDoc}.querySelector('#quality');q.value='2';q.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     }
     await click('#closeSettings',true);
     await click('#grindBtn',true);
@@ -455,7 +458,8 @@ async function exercise(endpoint,mobile) {
     const inkRenderer=await until(()=>js(`(()=>{
       const m=window.bokuMetrics;
       return m?.heroTrailMode && {trail:m.heroTrailMode,preset:m.heroPreset,backend:m.backend,livingInk:m.livingInk};
-    })()`),'running V5 trail renderer');
+    })()`),'running pond renderer');
+    if(mobile){assert.equal(inkRenderer.backend,'Light Canvas');assert.equal(inkRenderer.trail,'none');}
     const frames=await js(`new Promise(resolve=>{
       const times=[];let previous;
       function sample(now){

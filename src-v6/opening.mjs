@@ -26,6 +26,10 @@ async function withWorkers(items,count,run){
    while(next<items.length)await run(items[next++]);
  }));
 }
+function timeoutSignal(ms){
+ if(typeof AbortSignal.timeout==='function')return AbortSignal.timeout(ms);
+ const controller=new AbortController();setTimeout(()=>controller.abort(),ms);return controller.signal;
+}
 async function loadResources(report,prepare){
  const full=Boolean(profile(qualityLevel(coverSettings().quality??defaultQuality())).fluid);
  const files=bootImages(full),lengths=new Map(),loaded=new Map(),unknownSizes=new Set(files);
@@ -40,7 +44,7 @@ async function loadResources(report,prepare){
  // Image sizes come from the deployed response, including newly supplied artwork.
  // A host without HEAD support is still supported by measuring the streamed GET.
  await withWorkers(files,6,async url=>{
-   let size=0;try{const response=await fetch(url,{method:'HEAD',cache:'force-cache',signal:AbortSignal.timeout(10000)});if(response.ok)size=Number(response.headers.get('content-length'))||0;}catch{}
+   let size=0;try{const response=await fetch(url,{method:'HEAD',cache:'force-cache',signal:timeoutSignal(10000)});if(response.ok)size=Number(response.headers.get('content-length'))||0;}catch{}
    lengths.set(url,size);extraBytes+=size;if(size>0)unknownSizes.delete(url);
  });
  snapshot('download',true);
@@ -48,7 +52,7 @@ async function loadResources(report,prepare){
    let failure;
    for(let attempt=0;attempt<3;attempt++){
      try{
-       const res=await fetch(url,{cache:attempt?'reload':'force-cache',signal:AbortSignal.timeout(40000)});
+       const res=await fetch(url,{cache:attempt?'reload':'force-cache',signal:timeoutSignal(40000)});
        if(!res.ok)throw Error(res.status+' '+resourceName(url));
        if(unknownSizes.has(url)){
          const announced=Number(res.headers.get('content-length'))||0;
