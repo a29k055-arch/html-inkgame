@@ -53,11 +53,13 @@ const actionClue={
   touch:line('按住右下按钮。','右下のボタンを長押しします。','Hold the button at the bottom right.'),
   keyboard:line('按住 Shift 或右下按钮。','Shift キーか右下のボタンを長押しします。','Hold Shift or the button at the bottom right.')
 };
-export function tutorialHint(t,lang='zh',touch=false){
+export function tutorialHint(t,lang='zh',touch=false,movement='stick'){
   if(t.phase==='intro')return introductions[t.index][lang];
   if((t.phase==='hold'||t.phase==='fade-out'||t.done)&&results[t.key])return results[t.key][lang];
+  if(t.key==='move'&&movement==='tap')return line('点击右侧淡蓝圈，墨球会游向目的地。可在设置切换拖动摇杆。','右の水色の輪をタップすると、墨がそこへ泳ぎます。設定でスティック操作にも変更できます。','Tap the blue rival to swim toward it. Switch to joystick controls in Settings.')[lang];
   if(t.key==='move')return (touch?touchMove:keyboardMove)[lang];
   if(t.key==='jet'&&!touch)return keyboardJet[lang];
+  if(t.key==='eat'&&movement==='tap')return line('点击淡蓝圈的中心，贴住它吸收墨量。','水色の輪の中心をタップし、触れたまま墨を吸収しましょう。','Tap the centre of the blue rival and stay in contact to absorb ink.')[lang];
   const s=hints[t.done?'done':t.key==='store'&&t.fullLeaf?'fullLeaf':t.key];
   const control=['fishTry','dragonTry'].includes(t.key)?actionClue[touch?'touch':'keyboard'][lang]:'';
   return [s[lang]||s.zh,control].filter(Boolean).join(lang==='en'?' ':'');

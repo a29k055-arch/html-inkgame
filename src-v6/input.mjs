@@ -1,12 +1,12 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function createInput({canvas, actionButton, joystick, stick, active, zoom}) {
+export function createInput({canvas, actionButton, joystick, stick, active, zoom, targetAt, getPlayer}) {
   const pointers = new Map();
   const keys = new Set();
   const directions = {ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],
     KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0]};
   let origin = null, axisX = 0, axisY = 0, actionPointer = null;
-  let keyboard=false;
+  let keyboard=false, mode="stick", destination=null, candidate=null;
   let pinchDistance = 0, pinching = false, actionBlocked = false;
   const held = () => actionPointer !== null || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('Space');
   function hideStick() {
@@ -17,7 +17,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     stick.style.transform = '';
   }
   function reset() {
-    keyboard=false;
+    keyboard=false;destination=candidate=null;
     pointers.clear();
     keys.clear();
     actionPointer = null;
@@ -35,14 +35,16 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     keyboard=false;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if (pointers.size === 1) {
+    if (pointers.size === 1 && mode==="tap"){
+      candidate={id:e.pointerId,x:e.clientX,y:e.clientY};destination=null;
+    }else if (pointers.size === 1) {
       origin = {id:e.pointerId, x:e.clientX, y:e.clientY};
       joystick.style.left = e.clientX+'px'; joystick.style.top = e.clientY+'px';
       joystick.hidden = false;
       joystick.classList.add('active');
       origin.reach=Math.max(35,joystick.getBoundingClientRect().width/2 || 64);
     } else {
-      hideStick(); pinching = true;
+      hideStick(); candidate=destination=null;pinching = true;
       pinchDistance = centerAndDistance().d;
     }
   });
@@ -59,6 +61,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
       }
       return;
     }
+    if(mode==="tap"&&candidate?.id===e.pointerId){candidate.x=e.clientX;candidate.y=e.clientY;return;}
     if (origin?.id !== e.pointerId) return;
     const dx=e.clientX-origin.x, dy=e.clientY-origin.y, distance=Math.hypot(dx,dy);
     const reach=origin.reach;
@@ -74,6 +77,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
   function releaseWorld(e) {
     if (!pointers.delete(e.pointerId)) return;
     if (origin?.id===e.pointerId) hideStick();
+    if(candidate?.id===e.pointerId){if(e.type==="pointerup"&&!pinching&&active())destination=targetAt?.(candidate.x,candidate.y)||null;candidate=null;}
     if (pointers.size===0) {pinching=false; pinchDistance=0;}
     else if (pinching && pointers.size===2) pinchDistance=centerAndDistance().d;
   }
@@ -108,7 +112,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     if (!active() || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code==='Space' && e.target instanceof HTMLButtonElement && e.target!==actionButton) return;
     if (directions[e.code] || ['ShiftLeft','ShiftRight','Space'].includes(e.code)) {
-      if(directions[e.code])keyboard=true;
+      if(directions[e.code]){keyboard=true;destination=null;}
       e.preventDefault(); keys.add(e.code);
     }
   });
@@ -116,8 +120,17 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
   window.addEventListener('blur',reset);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
   hideStick();
-  return {reset,blockAction(){actionBlocked=held();},read(){
+  return {reset,setMode(next){if(mode!==next){reset();mode=next;}},blockAction(){actionBlocked=held();},read(){
     let x=axisX,y=axisY;
+    const p=getPlayer?.();
+    if(mode==="tap"&&destination&&p){
+      const dx=destination.x-p.x,dy=destination.y-p.y,d=Math.hypot(dx,dy);
+      // Ease thrust before arrival to let existing water drag stop the body.
+      const velocity=Math.hypot(p.vx||0,p.vy||0);
+      const stop=Math.max(4,p.r*.14);
+      if(d<=stop || (d<=Math.max(stop,velocity*.48) && dx*p.vx+dy*p.vy>0))destination=null;
+      else {const throttle=clamp(d/Math.max(28,p.r),.16,1);x=dx/d*throttle;y=dy/d*throttle;}
+    }
     for(const key of keys) if(directions[key]){x+=directions[key][0];y+=directions[key][1];}
     const scale=Math.max(1,Math.hypot(x,y));
     const intent={x:x/scale,y:y/scale,action:held()&&!actionBlocked};

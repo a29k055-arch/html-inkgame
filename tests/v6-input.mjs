@@ -161,11 +161,38 @@ for(const [width,height,barBottom] of [[1440,900,53],[390,844,43],[844,390,53]])
   w.player.mass=10000;
   for(let i=0;i<180;i++)lens.update(w,1/60);
   const grown=lens.update(w).scale;
-  assert.ok(grown<base*.4 && grown>base*.34);
+  assert.ok(grown<base*.60 && grown>base*.54);
   lens.zoom(w,1.3,550,400);
   for(let i=0;i<30;i++)lens.update(w,1/60);
   const manual=lens.update(w).scale;
   w.player.mass*=2;
   for(let i=0;i<90;i++)lens.update(w,1/60);
   assert.ok(Math.abs(lens.update(w).scale-manual)<1e-8);
+}
+
+{
+  const surface=new Surface(),p={x:0,y:0,r:25,vx:0,vy:0};
+  const tap=createInput({canvas:surface,actionButton:new Surface(),joystick:new Surface(),stick:new Surface(),active:()=>true,
+    zoom:()=>{},targetAt:(x,y)=>({x,y}),getPlayer:()=>p});
+  tap.setMode('tap');
+  send(surface,'pointerdown',finger(70,100,0));send(surface,'pointerup',finger(70,100,0));
+  assert.equal(tap.read().x,1); assert.equal(tap.read().x,1);
+  p.x=100;assert.equal(tap.read().x,0);
+  send(surface,'pointerdown',finger(71,100,100));send(surface,'pointerdown',finger(72,120,100));
+  send(surface,'pointerup',finger(72,120,100));send(surface,'pointerup',finger(71,100,100));
+  assert.deepEqual(tap.read(),rest,'Pinch must not set a destination');
+}
+
+{
+  const canvas={clientWidth:1100,clientHeight:800,getBoundingClientRect:()=>({left:0,top:0})};
+  const w={width:4000,height:6000,player:{x:2000,y:3000,r:25,mass:156,form:'ink'}};
+  const camera=createCamera(canvas);
+  camera.configure('fixed',false);const base=camera.reset(w).scale;
+  w.player.mass=10000;
+  for(let i=0;i<180;i++)camera.update(w,1/60);
+  assert.equal(camera.update(w).scale,base);
+  camera.zoom(w,.5,550,400);assert.equal(camera.update(w).scale,base);
+  camera.configure('auto',true);
+  for(let i=0;i<180;i++)camera.update(w,1/60);
+  assert.ok(camera.update(w).scale<base*.7);
 }

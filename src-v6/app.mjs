@@ -7,6 +7,7 @@ import {createUI,paintings} from './ui.mjs';
 import {createInput} from './input.mjs';
 import {createCamera,createMinimap} from './view.mjs';
 import {createInkSound} from './sound.mjs';
+import {defaultQuality,profile} from './preferences.mjs';
 import {connectOpening} from './opening.mjs';
 
 const canvas=document.querySelector('#world');
@@ -20,7 +21,7 @@ let switching=false,ending=false,resultOpen=false,endedTime=0,accumulator=0,prev
 let readStamp=null;
 let eventOffset=0,scaleMax=1,lastHint='';
 let lastBloomPaintAt=0;
-let opening;
+let opening,quality=defaultQuality(),movement="stick",nextPaint=0,paintElapsed=0;
 const ui=createUI({
   onStart:(k,i)=>start(k,i),
   onRestart:()=>kind==='tutorial' ? start('tutorial',0,{replaySeed:tutorialEntrySeed}) : start(kind,index,{keepSeed:true}),
@@ -35,11 +36,11 @@ const ui=createUI({
   onSound:enabled=>{sound.setEnabled(enabled);if(enabled)sound.unlock();},
   onSettings:onReturn=>opening.showSettings(onReturn),
   onCover:()=>{input.reset();opening.show();},
-  onLeave:()=>changeScene(()=>{world=null;tutorial=null;ending=false;showLessonBeat(null);ui.home();},Boolean(tutorial))
+  onLeave:()=>changeScene(()=>{world=null;tutorial=null;ending=false;draw.release();showLessonBeat(null);ui.home();},Boolean(tutorial))
 });
 const input=createInput({
   canvas,actionButton:document.querySelector('#action'),joystick:document.querySelector('#joystick'),stick:document.querySelector('#stick'),
-  active:running,zoom:(n,x,y)=>{if(running())camera.zoom(world,n,x,y);}
+  active:running,targetAt:(x,y)=>world&&camera.screenToWorld(world,x,y),getPlayer:()=>world?.player,zoom:(n,x,y)=>{if(running())camera.zoom(world,n,x,y);}
 });
 function showCatalogue(group,selection){
   opening.hide();
@@ -52,7 +53,8 @@ opening=connectOpening({
   onLanguage:lang=>{if(ui.lang!==lang)ui.setLanguage(lang);},
   onSoundUnlock:()=>sound.unlock(),
   onPreferences:prefs=>{
-    sound.configure(prefs);if(prefs.quality)draw.setQuality(prefs.quality);
+    sound.configure(prefs);if(prefs.quality){quality=prefs.quality;draw.setQuality(quality);}
+    movement=prefs.movement||"stick";input.setMode(movement);camera.configure(prefs.cameraMode||"staged",prefs.manualZoom!==false);
     document.body.dataset.controls=prefs.controls||'auto';
     document.body.classList.toggle('mobile',prefs.controls==='mobile'||(prefs.controls!=='pc'&&matchMedia('(pointer:coarse)').matches));
   },
@@ -113,7 +115,7 @@ function refresh(force=false){
   if(Math.max(p.mass,world.largest)>scaleMax*.97)scaleMax=Math.ceil(Math.max(p.mass,world.largest)*1.22);
   ui.update({painted:world.painting?.fraction,paintedEnough:world.painting?.nearlyComplete,majors:world.majorRemaining,mass:p.mass,maxMass:world.largest,scaleMax,elapsed:world.time,items:p.inventory,form:p.form,formRemaining:p.formTime,actionHeld:p.emitting});
   showLessonBeat(tutorial);
-  const hint=tutorial?tutorialHint(tutorial,ui.lang,matchMedia('(pointer:coarse)').matches):'';
+  const hint=tutorial?tutorialHint(tutorial,ui.lang,matchMedia('(pointer:coarse)').matches,movement):'';
   if(hint!==lastHint||force){lastHint=hint;ui.hint(hint);}
 }
 function paint(dt){
@@ -183,7 +185,13 @@ function frame(now){
     }
   }
   if((!switching||liveLessonChange)&&now>=hudAt){refresh();hudAt=now+80;}
-  paint(dt);
+  paintElapsed+=dt;
+  const interval=1000/profile(quality).fps;
+  if(now>=nextPaint-2){
+    paint(paintElapsed);paintElapsed=0;
+    nextPaint=Math.max(now, nextPaint+interval);
+    if(nextPaint<=now)nextPaint=now+interval;
+  }
 }
 window.addEventListener('keydown',e=>{
   if(!world||switching||e.repeat)return;

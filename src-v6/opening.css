@@ -18,3 +18,5 @@ html[data-settings-only] #stage{visibility:hidden;pointer-events:none;}
 @media(max-height:460px){body.loading-scroll #home{transform:translateY(-7dvh);}
 #loading .loading-panel{bottom:max(3px,env(safe-area-inset-bottom,0px));}
 #bamboo-load{height:clamp(20px,7.2dvh,32px);}}
+
+.preference-heading{font-size:1em;margin:12px 0 3px;border-bottom:1px solid #b6a78b;padding-bottom:4px}.preference-note{font-size:.8em;line-height:1.45;margin:0 0 8px;color:#685d48}#settings .panel{max-height:88dvh;overflow:auto}

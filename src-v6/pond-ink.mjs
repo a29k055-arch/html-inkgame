@@ -124,28 +124,28 @@ class WetPaintingRenderer extends RevealPainter {
     c.save();c.beginPath();c.rect(x,y,Math.ceil(right*w/mask.cols)-x,Math.ceil(bottom*h/mask.rows)-y);c.clip();
     c.clearRect(0,0,w,h);c.drawImage(this.image,0,0,w,h);
     c.globalCompositeOperation='destination-in';c.drawImage(this.maskCanvas,0,0,w,h);
-    c.globalCompositeOperation='source-over';c.drawImage(this.detail,0,0,w,h);c.restore();
+    c.globalCompositeOperation='source-over';if(this.detail.width&&this.detail.height)c.drawImage(this.detail,0,0,w,h);c.restore();
   }
 }
 
-export function createGround(world,url) {
+export function createGround(world,url,profile={paint:2560,trail:2}) {
   const mask=world.painting,config=mask.config,run={world,config,mask};
   const image=painting(url);
   const drift=createInkDrift();
   const drawFood=createFoodPainter(world.foodField);
-  const contact=createWetContact(world,drift);
+  const contact=profile.trail===2&&profile.paint>1792?createWetContact(world,drift):{layer:{width:0,height:0},stamp(){}};
   let painter,clock=0;
   return {image,get layer(){return painter?.layer;},draw(ctx) {
     if(image.complete && image.naturalWidth) {
-      painter??=new WetPaintingRenderer(image,run,contact.layer);
+      if(!painter){painter=new WetPaintingRenderer(image,run,contact.layer);const ratio=Math.min(1,profile.paint/Math.max(painter.layer.width,painter.layer.height));painter.layer.width=Math.max(1,Math.round(painter.layer.width*ratio));painter.layer.height=Math.max(1,Math.round(painter.layer.height*ratio));}
       painter.draw(ctx);
     }else{
       ctx.fillStyle='#eee5d1';ctx.fillRect(0,0,world.width,world.height);
     }
-    drift.draw(ctx,world.time,true);
+    if(profile.trail===2)drift.draw(ctx,world.time,true);
     drawFood(ctx,this.bounds);
   },update(dt,renderer,player) {
-    drift.update(world,dt);
+    if(profile.trail===2)drift.update(world,dt);
     clock+=dt;
     if(clock>=1/config.renderHz){
       contact.stamp(world,renderer,player,image,painter);

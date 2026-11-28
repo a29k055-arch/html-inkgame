@@ -7,7 +7,7 @@ export function createCamera(canvas,meter=null) {
   const camera={x:0,y:0,scale:1};
   let zoomRatio=1,offsetX=0,offsetY=0,inspected=null,dragon=false;
   let motion=null,cachedWidth=0,cachedHeight=0,top=0;
-  let growthScale=1,manualZoom=false;
+  let growthScale=1,manualZoom=false,mode="staged",allowZoom=true;
   function ranges(w) {
     const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
     if(width!==cachedWidth||height!==cachedHeight){
@@ -28,10 +28,10 @@ export function createCamera(canvas,meter=null) {
     }
     // Give a growing mote room to see its next meal. Once the player sets a
     // zoom, keep their framing until the next pond.
-    if(!manualZoom&&!inspected&&w.kind==='trial'){
-      const radius=2*Math.sqrt(Math.max(1,p.mass));
-      const desired=Math.min(1,70/radius);
-      growthScale=lerp(growthScale,desired,1-Math.exp(-dt*1.65));
+    if(!manualZoom&&!inspected&&!w.tutorial){
+      const radius=2*Math.sqrt(Math.max(1,p.mass??(p.r/2)**2));
+      const desired=mode==="fixed"?1:mode==="auto"?Math.min(1,36/radius):radius<70?1:radius<140?.78:radius<260?.57:.42;
+      growthScale=lerp(growthScale,Math.max(desired,Math.min(1,overview*1.7/initial)),1-Math.exp(-dt*1.65));
     }
     const targetScale=clamp(initial*growthScale*zoomRatio*(dragon ? .74 : 1),overview,initial*9);
     let t=1;
@@ -58,7 +58,7 @@ export function createCamera(canvas,meter=null) {
   }
   function zoom(w,factor,x,y) {
     const {width,height,initial,overview}=ranges(w),box=canvas.getBoundingClientRect();
-    if(!Number.isFinite(factor)||factor<=0||factor===1)return;
+    if(!allowZoom||!Number.isFinite(factor)||factor<=0||factor===1)return;
     manualZoom=true;
     const formScale=growthScale*(dragon ? .74 : 1);
     // Accumulate wheel/pinch events even if they arrive before the next paint.
@@ -93,7 +93,11 @@ export function createCamera(canvas,meter=null) {
     cachedWidth=cachedHeight=0;inspected=motion=null;dragon=w.player.form==='dragon';
     growthScale=1;manualZoom=false;zoomRatio=1;offsetX=offsetY=0;return update(w);
   }
-  return {update,zoom,inspect,follow,introduce,reset};
+  return {update,zoom,inspect,follow,introduce,reset,
+    configure(next,manual){if(mode!==next||allowZoom!==manual){mode=next;allowZoom=manual;manualZoom=false;zoomRatio=1;offsetX=offsetY=0;inspected=null;travel(.35);}},
+    screenToWorld(w,x,y){const box=canvas.getBoundingClientRect(),{width,height}=ranges(w),p=w.player;
+      return {x:clamp(camera.x+(x-box.left-width/2)/camera.scale,p.r,w.width-p.r),y:clamp(camera.y+(y-box.top-height/2)/camera.scale,p.r,w.height-p.r)};
+    }};
 }
 
 export function createMinimap(canvas,onInspect) {
@@ -119,7 +123,7 @@ export function createMinimap(canvas,onInspect) {
   const terrain=document.createElement('canvas'),map=terrain.getContext('2d');
   let lastWorld=null,nextMapTime=0;
   return (world,camera,view,paintLayer)=>{
-    const w=canvas.clientWidth||120,h=canvas.clientHeight||80,dpr=Math.min(window.devicePixelRatio||1,2);
+    const w=canvas.clientWidth||120,h=canvas.clientHeight||80,dpr=Math.min(window.devicePixelRatio||1,1);
     const resized=canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr);
     if(resized){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
     const scale=Math.min((w-9)/world.width,(h-9)/world.height);
@@ -131,7 +135,7 @@ export function createMinimap(canvas,onInspect) {
     // camera rectangle and player at the display frame rate while reusing the map.
     if(resized||world!==lastWorld||world.time>=nextMapTime||world.status==='won'){
       if(terrain.width!==canvas.width||terrain.height!==canvas.height){terrain.width=canvas.width;terrain.height=canvas.height;}
-      lastWorld=world;nextMapTime=world.time+.1;
+      lastWorld=world;nextMapTime=world.time+.22;
       map.setTransform(dpr,0,0,dpr,0,0);map.clearRect(0,0,w,h);
       map.fillStyle='#f1e7d3';map.fillRect(ox,oy,mapW,mapH);
       if(paintLayer)map.drawImage(paintLayer,ox,oy,mapW,mapH);

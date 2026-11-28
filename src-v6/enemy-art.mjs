@@ -114,7 +114,8 @@ function spineFrame(context, image, frame, radius) {
 
 export function createEnemyArt() {
   const phases = new WeakMap();
-  const blue=makePigment('61,157,184'),red=makePigment('183,76,75'),grey=makePigment('51,61,62');
+  let blue,red,grey;
+  function materials(){if(!blue){blue=makePigment('61,157,184');red=makePigment('183,76,75');grey=makePigment('51,61,62');}}
   function corona(c,e,phase,t,scale,material){
     const r=e.r,extent=r*auraExtent;
     c.save();c.translate(e.x,e.y);
@@ -141,7 +142,7 @@ export function createEnemyArt() {
     }
     c.restore();
   }
-  let urchin, spines, vortex, urchinDetail, vortexThroat;
+  let urchin, spines, vortex, urchinDetail, vortexThroat,smallUrchin,smallVortex;
   // At pond scale a rival may only be five screen pixels wide. Bake its
   // actual painting, coloured wash and particle motion together, so hundreds
   // of little rivals sample a single modest texture instead of multiple
@@ -178,7 +179,12 @@ export function createEnemyArt() {
     }
     return levels;
   }
-  const ready = Promise.all([
+  const ready=Promise.all([
+    loadPainting(new URL('./art/light/urchin-ink.webp',import.meta.url)).then(im=>smallUrchin=im),
+    loadPainting(new URL('./art/light/vortex-ink.webp',import.meta.url)).then(im=>smallVortex=im)
+  ]);
+  let fullReady;
+  function prepareFull(){return fullReady??=Promise.all([
     loadPainting(enemyArtFiles.urchin).then(image => {
       urchin = image;
       urchinDetail = softCenter(image, .51, .66);
@@ -188,22 +194,44 @@ export function createEnemyArt() {
       vortex = image;
       vortexThroat = softCenter(image, .25, .63);
     })
-  ]).then(()=>{
+  ]);}
+  function detailed(){
+    materials();if(thumbnails.size)return;
     for(const type of ['spike','hole']){
       thumbnails.set(type,[buildThumbnail(type,false),buildThumbnail(type,true)]);
     }
-  });
+  }
 
-  function draw(context, enemy, worldTime, scale = 1, edible=false) {
+  const halos=new Map();
+  function softHalo(color){
+    if(halos.has(color))return halos.get(color);
+    const im=document.createElement('canvas');im.width=im.height=64;const c=im.getContext('2d');
+    const g=c.createRadialGradient(32,32,19,32,32,32);
+    g.addColorStop(0,'rgba('+color+',0)');g.addColorStop(.36,'rgba('+color+',.45)');g.addColorStop(1,'rgba('+color+',0)');
+    c.fillStyle=g;c.fillRect(0,0,64,64);halos.set(color,im);return im;
+  }
+  function draw(context, enemy, worldTime, scale = 1, edible=false, detail=3) {
     const hole = enemy.type === 'hole';
-    if (hole ? !vortex : !spines && !urchin) return false;
+    if (hole ? !smallVortex : !smallUrchin) return false;
+    if(!vortex||!urchin||!spines)detail=Math.min(1,detail);
     let phase = phases.get(enemy);
     if (phase === undefined) {
       phase = phaseFor(enemy.id);
       phases.set(enemy, phase);
     }
+    if(detail<2){
+      const r=enemy.r,extent=r/coreFraction[enemy.type];
+      context.save();context.translate(enemy.x,enemy.y);
+      const color=edible?'61,157,184':'183,76,75';
+      if(detail){square(context,softHalo(color),r*1.32);}
+      else {context.strokeStyle='rgba('+color+',.85)';context.lineWidth=Math.max(1/scale,r*.07);context.beginPath();context.arc(0,0,r,0,TAU);context.stroke();}
+      if(hole){context.rotate(phase+worldTime*.04);square(context,smallVortex,extent);}
+      else square(context,smallUrchin,extent);
+      context.restore();return true;
+    }
+    detailed();
     const tile=thumbnails.get(enemy.type);
-    if(tile&&enemy.r*scale<=34&&!(enemy.absorption&&worldTime-enemy.absorption.lastAt<.6)){
+    if(tile&&(detail===2||enemy.r*scale<=34)&&!(enemy.absorption&&worldTime-enemy.absorption.lastAt<.6)){
       const cycle=worldTime/(2.6+.3*Math.sin(phase))+phase/TAU;
       const frame=Math.floor((cycle-Math.floor(cycle))*frames),radius=enemy.r*compositeExtent;
       const px=radius*scale*2,level=tile[Number(edible)][px>56?0:px>28?1:px>14?2:px>7?3:4];
@@ -251,7 +279,9 @@ export function createEnemyArt() {
     context.restore();
     return true;
   }
-  function drawBubble(c,shot,t,scale){
+  function drawBubble(c,shot,t,scale,detail=3){
+    if(detail<2){c.strokeStyle='rgba(55,65,66,.5)';c.lineWidth=1/scale;c.beginPath();c.arc(shot.x,shot.y,shot.r,0,TAU);c.stroke();return;}
+    materials();
     c.save();
     // The dying membrane thins to nothing; its interior stays clear and
     // the ink grains travel over the expanding edge just like a rival's wash.
@@ -259,5 +289,5 @@ export function createEnemyArt() {
     corona(c,shot,shot.angle||0,t+shot.age,scale,grey);
     c.restore();
   }
-  return {ready,draw,drawBubble};
+  return {ready,prepareFull,draw,drawBubble};
 }

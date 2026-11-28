@@ -7,7 +7,7 @@ import {LEVELS, TUTORIALS, TRIAL} from './levels.mjs';
 import {StartTransition, START_TRANSITIONS} from '../src-v5/ink/start-transitions.js';
 import {fadeLessonScene} from './lesson-scenes.mjs';
 
-const artwork = n => new URL('../assets/artworks/v4-cropped/' + n + '.png',import.meta.url).href;
+const artwork = n => new URL('./art/paintings/' + n + '.webp',import.meta.url).href;
 export const paintings = POND_ARTWORKS.map(a=>artwork(a.id));
 const icons = Object.fromEntries(['fish','shrimp','turtle','dragon'].map(n=>[n,new URL('./art/'+n+'-icon.webp',import.meta.url).href]));
 const translations = {

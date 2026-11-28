@@ -1,11 +1,13 @@
 import {HeadFirstPainter,captureForm,prepareDragonGlide} from './creature-painter.mjs';
 import {LIVING_RIGS,preloadLivingCreatures} from '../src-v5/ink/living-painter.js';
 import {PondEffects} from '../src-v5/reveal/pond-effects.js';
-import {preloadPondPickups,drawPondPickup,pondPickupExtent} from '../src-v5/reveal/pickups.js';
+import {preloadPlants,drawPlant,plantExtent} from './plants.mjs';
 import {canEat,magnetReach} from './sim.mjs';
 import {createEnemyArt} from './enemy-art.mjs';
 import {createGround,createPondInk} from './pond-ink.mjs';
 import {visibleFood} from './food-field.mjs';
+import {defaultQuality,qualityLevel,profile} from './preferences.mjs';
+import {lightInk,simpleAnimals} from './light-ink.mjs';
 
 const TAU=Math.PI*2;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -63,7 +65,7 @@ class PondPainter extends HeadFirstPainter {
   visualPadding(e){return e.type==='spike'||e.type==='hole'?e.r*1.36+6:super.visualPadding(e);}
   draw(c,e,...args){
     if(e.type!=='spike'&&e.type!=='hole')return super.draw(c,e,...args);
-    this.enemyArt.draw(c,e,this.pond.time,this.camera.scale*Math.min(window.devicePixelRatio||1,2),canEat(this.pond.player,e));
+    this.enemyArt.draw(c,e,this.pond.time,this.camera.scale*Math.min(window.devicePixelRatio||1,2),canEat(this.pond.player,e),this.detail||2);
   }
 }
 
@@ -122,10 +124,10 @@ function flowFromPrey(c,w,e,z){
   c.restore();
 }
 
-function drawProjectiles(c,w,z,art) {
+function drawProjectiles(c,w,z,art,detail) {
   for(const s of w.shots){
     if(s.type==='bubble'){
-      art.drawBubble(c,s,w.time,z);
+      art.drawBubble(c,s,w.time,z,detail);
     }else{
       c.save();c.translate(s.x,s.y);
       c.rotate(s.angle||0);c.fillStyle='rgba(38,42,36,.73)';c.beginPath();
@@ -154,7 +156,7 @@ function drawMote(c,d){
 // The native fluid is a transparent image and must be composited in the
 // same stack as a painted animal. A global fluid overlay would leak through
 // the leaves, while a background-only fluid would disappear below blue prey.
-function drawPond(renderer,arena,w,npcs,effects,art){
+function drawPond(renderer,arena,w,npcs,effects,art,settings){
   const c=renderer.ctx,cam=renderer.camera,z=cam.scale,hero=arena.player;
   const food=[],threats=[],dragons=[];
   for(const e of arena.entities){
@@ -167,7 +169,7 @@ function drawPond(renderer,arena,w,npcs,effects,art){
   const paintCreature=e=>npcs.draw(c,e);
   const showPlants=kind=>{
     for(const item of arena.items){
-      if(item.kind===kind&&renderer.visible(item,pondPickupExtent(item)))drawPondPickup(c,item);
+      if(item.kind===kind&&renderer.visible(item,plantExtent(item)))drawPlant(c,item);
     }
   };
   const drawHero=()=>{
@@ -189,7 +191,7 @@ function drawPond(renderer,arena,w,npcs,effects,art){
     paintCreature(e);
     if(e.sipLastAt!==undefined)flowFromPrey(c,w,e,z);
   }
-  effects.drawWorld(c,arena,z);drawProjectiles(c,w,z,art);
+  if(settings.aura>=2)effects.drawWorld(c,arena,z);drawProjectiles(c,w,z,art,settings.aura);
   const dragon=hero.form?.species==='dragon';
   if(!dragon)drawHero();
   for(const e of threats.sort(byRadius))paintCreature(e);
@@ -215,29 +217,40 @@ function drawFocus(c,focus,cam,w,h,t) {
 
 export function createRenderer(canvas) {
   const enemyArt=createEnemyArt(),effects=new PondEffects();
-  let quality='high',fieldQuality=quality,ink=null,npcs=null,assets=null,world=null,ground=null;
+  let quality=defaultQuality(),fieldQuality=0,ink=null,npcs=null,assets=null,world=null,ground=null;
   let previousTime=-1,hero=null,proxies=new WeakMap(),preparation=null,forceFallback=false;
+  let basic;
   const prepare=()=>{
-    if(!preparation)preparation=Promise.all([preloadLivingCreatures(),preloadPondPickups(),enemyArt.ready])
-      .then(async ([loaded])=>{await prepareDragonGlide(loaded);assets=loaded;if(npcs)npcs.assets=loaded;})
+    basic??=Promise.all([preloadPlants(),enemyArt.ready]);
+    if(!profile(quality).fluid)return basic;
+    if(!preparation)preparation=Promise.all([preloadLivingCreatures(),basic,enemyArt.prepareFull()])
+      .then(async ([loaded])=>{await prepareDragonGlide(loaded);assets=loaded;})
       .catch(e=>{preparation=null;throw e;});
     return preparation;
   };
   function enter(w,url) {
+    if(ink){ink.renderer.dispose();ink=null;}
     world=w;previousTime=-1;proxies=new WeakMap();effects.clear();
     hero={id:'human',controller:{type:'human'},effects:{},aim:{x:1,y:0},
       x:w.player.x,y:w.player.y,r:w.player.r,form:null,painted:false};
-    ground=createGround(w,url);
-    if(!npcs){npcs=new PondPainter(assets,enemyArt);npcs.ready.then(a=>{if(npcs)npcs.assets=a;}).catch(console.error);}
-    npcs.pond=w;npcs.quality=quality;
-    if(ink)ink.reset(w,ground);
-    else ink=createPondInk(canvas,w,ground,npcs,fieldQuality,forceFallback);
+    const settings=profile(quality);
+    ground=createGround(w,url,settings);
+    if(settings.fluid&&assets){
+      npcs=new PondPainter(assets,enemyArt);npcs.quality=settings.fluid;npcs.detail=settings.aura;
+      ink=createPondInk(canvas,w,ground,npcs,settings.fluid,forceFallback);
+      const renderer=ink.renderer,resize=renderer.resize.bind(renderer);
+      renderer.resize=()=>{resize();const d=Math.min(devicePixelRatio||1,settings.dpr);canvas.width=Math.round(renderer.viewW*d);canvas.height=Math.round(renderer.viewH*d);renderer.ctx.setTransform(d,0,0,d,0,0);};
+      renderer.resize();
+    }else{
+      npcs=simpleAnimals(enemyArt,settings);ink=lightInk(canvas,w,ground,settings);
+    }
+    npcs.pond=w;fieldQuality=quality;
   }
   function syncHero(p) {
     const species=p.form==='ink'?null:p.form;
     const rig=species?(p.activeItem?.rigId||LIVING_RIGS[species]):null;
     if((hero.form?.rigId??null)!==rig){
-      const painted=hero.painted?captureForm(npcs,hero,ink.renderer):null;
+      const painted=hero.painted&&!ink.renderer.light?captureForm(npcs,hero,ink.renderer):null;
       hero.outgoingPaint=painted?{id:'morph',morphGhost:painted,x:hero.x,y:hero.y,r:hero.r,opacity:1}:null;
       hero.morphStarted=painted?world.time:undefined;
     }
@@ -276,22 +289,20 @@ export function createRenderer(canvas) {
     }
     const hw=canvas.clientWidth/(2*view.scale)+12,hh=canvas.clientHeight/(2*view.scale)+12;
     const bounds={left:view.x-hw,top:view.y-hh,right:view.x+hw,bottom:view.y+hh,
-      pixelScale:view.scale*Math.min(devicePixelRatio||1,2)};
-    ground.bounds=view.scale<.48?bounds:null;
+      pixelScale:view.scale*Math.min(devicePixelRatio||1,profile(quality).dpr)};
+    ground.bounds=profile(quality).aura<2||view.scale<.48?bounds:null;
     const foods=ground.bounds?[]:[...visibleFood(w.foodField,bounds.left,bounds.top,bounds.right,bounds.bottom)];
     for(const d of w.drops)foods.push({x:d.x,y:d.y,r:d.r,rot:d.angle||0,alpha:d.ready?.74:.28,shape:d.shape||'circle'});
     return {player:hero,entities:[hero,...animals,...w.enemies],items:plants,foods,
       waves:[],speed:()=>w.speed,magnetField:{active:hero.effects.magnet,reach:w.player.r+magnetReach(w.player)}};
   }
   function render(w,view,options={}) {
-    if(world!==w)enter(w,options.artwork);
+    if(world!==w||fieldQuality!==quality||(ink?.renderer.light&&profile(quality).fluid&&assets))enter(w,options.artwork);
     const renderer=ink.renderer;
     if(renderer.viewW!==innerWidth||renderer.viewH!==innerHeight)renderer.resize();
     // The dye lives in the pond. Zooming changes how it is sampled on screen;
     // rebuilding its simulation grid here would erase a still-wet trail.
-    if(!renderer.fallback&&fieldQuality!==quality){
-      renderer.setQuality(quality);fieldQuality=quality;
-    }
+    const settings=profile(quality);
     renderer.mobile=document.body.dataset.controls?document.body.classList.contains('mobile'):matchMedia('(pointer:coarse)').matches;
     const dt=previousTime<0?1/60:clamp(w.time-previousTime,0,.1);
     previousTime=w.time;
@@ -302,13 +313,13 @@ export function createRenderer(canvas) {
     if(dt>0||cameraMoved)ink.step(dt,hero);
     if(dt>0){
       ground.update(dt,renderer,hero);
-      effects.update(dt,arena,viewport);
+      if(settings.aura>=2)effects.update(dt,arena,viewport);
     }
-    drawPond(renderer,arena,w,npcs,effects,enemyArt);
+    drawPond(renderer,arena,w,npcs,effects,enemyArt,settings);
     hero.painted=true;
     const c=renderer.ctx;
     drawPaperEdge(c,cam,width,height,w);
-    effects.drawScreen(c,hero,viewport,cam);
+    if(settings.aura>=2)effects.drawScreen(c,hero,viewport,cam);
     drawFocus(c,options.focus,cam,width,height,w.time);
     const reveal=clamp(options.reveal||0,0,1),im=ground.image;
     if(reveal>0&&im.complete&&im.naturalWidth){
@@ -317,25 +328,25 @@ export function createRenderer(canvas) {
       c.drawImage(im,-cam.x*cam.scale,-cam.y*cam.scale,w.width*cam.scale,w.height*cam.scale);c.restore();
     }
     Object.assign(window.bokuMetrics??={},{
-      backend:renderer.fallback?'V5 Canvas':'V5 LivingInkFluid',heroPreset:renderer.trail.presetKey,
-      heroTrailMode:renderer.fallback?'canvas-fallback':'gpu-cloud',livingInk:renderer.fluid.livingInkMetrics,
+      quality,backend:renderer.light?'Light Canvas':renderer.fallback?'V5 Canvas':'V5 LivingInkFluid',heroPreset:renderer.trail.presetKey,
+      heroTrailMode:renderer.light?(settings.trail?'short-canvas':'none'):renderer.fallback?'canvas-fallback':'gpu-cloud',livingInk:renderer.fluid.livingInkMetrics,
       artwork:im.currentSrc||im.src,living:npcs.metrics,renderedFrames:(window.bokuMetrics?.renderedFrames||0)+1
     });
   }
   function setQuality(value){
-    const next=value==='low'?'performance':value;
-    if(!['high','balanced','performance'].includes(next)||quality===next)return;
-    quality=next;if(npcs)npcs.quality=next;
+    const next=qualityLevel(value);
+    if(quality===next)return;
+    quality=next;prepare().catch(console.error);
   }
   function onRenderError() {
     if(!ink||ink.renderer.fallback)return;
     forceFallback=true;const old=ink.renderer;old.npcs=null;old.dispose();
-    ink=createPondInk(canvas,world,ground,npcs,fieldQuality,true);
+    ink=createPondInk(canvas,world,ground,npcs,profile(quality).fluid||'performance',true);
   }
   document.addEventListener('boku:render-error',onRenderError);
-  return {render,setQuality,prepare,get mapLayer(){return ground?.layer;},dispose(){
+  function release(){if(ink)ink.renderer.dispose();ink=null;npcs=null;world=null;ground=null;hero=null;}
+  return {render,setQuality,prepare,release,get mapLayer(){return ground?.layer;},dispose(){
     document.removeEventListener('boku:render-error',onRenderError);
-    if(ink)ink.renderer.dispose();
-    ink=null;npcs=null;world=null;
+    release();
   }};
 }

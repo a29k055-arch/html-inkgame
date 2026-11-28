@@ -2,6 +2,7 @@ import {LoadingScroll} from '../src-v5/ui/loading-scroll.js';
 import {HomeArtwork} from '../src-v5/ink/home-artwork.js';
 import {setupGallery} from '../src-v5/ui/gallery-records.js';
 import {applyTranslations,setLanguage,getLanguage,t,artTitle} from '../src-v5/ui/i18n.js';
+import {defaultQuality,isTouchDevice,qualityLevel,homeQuality} from './preferences.mjs';
 import {POND_ARTWORKS} from './artworks.mjs';
 import {V4_ARTWORKS} from '../src-v5/data/v4-artworks.js';
 import {createBambooLoader} from '../assets/ui/bamboo-scroll/bamboo-scroll.js?v=4296ecc';
@@ -12,12 +13,14 @@ const words={zh:{assets:'游戏资源',file:'正在加载',ready:'素材就绪',
  ja:{assets:'ゲーム素材',file:'読み込み中',ready:'素材の準備完了',prepare:'動きを準備しています',elapsed:'経過',retry:'再試行'},
  en:{assets:'Game assets',file:'Loading',ready:'Assets ready',prepare:'Preparing animation',elapsed:'Elapsed',retry:'Retry'}};
 const art=galleryIDs.map(id=>{
-  const original=V4_ARTWORKS.find(a=>a.id===id);
+  const source=V4_ARTWORKS.find(a=>a.id===id);
+  const original={...source,src:new URL("./art/paintings/"+source.file+".webp",import.meta.url).href};
   const titles=POND_ARTWORKS.find(a=>a.id===original.file)?.titles;
   return titles?{...original,titles,title:titles.zh,label:titles.zh,titleKind:'catalogue'}:original;
 });
 const defaultPainting=art.find(entry=>entry.id==='ink-13');
-const cfg={bgmVolume:.28,volume:.3,bgmMuted:false,sfxMuted:false,bgmTrack:'shuffle',sfxStyle:'water',quality:'high',controls:'auto',homeVisual:'paper',backgroundPolicy:'fixed',...coverSettings()};
+const cfg={bgmVolume:.28,volume:.3,bgmMuted:false,sfxMuted:false,bgmTrack:'shuffle',sfxStyle:'water',quality:defaultQuality(),movement:isTouchDevice()?'tap':'stick',cameraMode:'staged',manualZoom:true,controls:'auto',homeVisual:'paper',backgroundPolicy:'fixed',...coverSettings()};
+cfg.quality=qualityLevel(cfg.quality);
 let state={phase:'start',loadedBytes:0,totalBytes:0,completed:0,total:0,preparation:0},visible=true;
 let bamboo=null,album=null,ink=null,picture=null,pointerTime=0,lastFrame=0,ending=false,done=false,host=false,settingsOnly=false;
 const action=(name,value)=>window.frameElement?.openingAction?.(name,value);
@@ -95,6 +98,21 @@ $('settings').addEventListener('close',()=>{if(settingsOnly){settingsOnly=false;
 $('resetData').onclick=()=>$('resetConfirm').showModal();
 $('cancelReset').onclick=()=>$('resetConfirm').close();
 $('confirmReset').onclick=()=>{resetPondSave();parent.location.reload();};
+const extraWords={
+ zh:{quality:['1 · 极简','2 · 流畅','3 · 标准','4 · 精细','5 · 极致'],detail:['较旧或卡顿设备：无粒子与拖尾，简化动物绘制。','手机推荐（含 iPhone 12 等）：柔和边缘，无拖尾；30 帧目标。','较新手机：短墨尾、柔光；45 帧目标。','电脑推荐：完整流体墨尾、适量粒子，缩减渲染分辨率。','高性能电脑：完整流体、完整粒子和高分辨率。'],move:'操作设置',method:'移动方式',moves:['点击目的地','拖动摇杆'],cam:'视角设置',mode:'镜头模式',modes:['分档拉远','连续自动','固定距离'],manual:'允许手动缩放',hint:'放大时镜头回到墨球；缩小可探索更广的区域。'},
+ ja:{quality:['1 · 最軽量','2 · 軽量','3 · 標準','4 · 高画質','5 · 最高画質'],detail:['古い端末向け：粒子・墨の軌跡なし。','スマホ推奨（iPhone 12 など）：柔らかな輪郭、軌跡なし。30fps を目安。','新しいスマホ：短い墨の軌跡と淡い光。45fps を目安。','PC推奨：流体の墨と控えめな粒子、描画解像度を調整。','高性能PC：すべての墨・粒子エフェクトと高解像度。'],move:'操作設定',method:'移動方法',moves:['タップした場所へ移動','スティックで移動'],cam:'カメラ設定',mode:'カメラの動き',modes:['段階的にズームアウト','自動ズーム','距離を固定'],manual:'手動ズームを許可',hint:'拡大すると自分の墨に戻ります。縮小すると広い範囲を見渡せます。'},
+ en:{quality:['1 · Minimal','2 · Smooth','3 · Standard','4 · Detail','5 · Ultra'],detail:['Older or struggling devices: no particles or trails.','Recommended for phones (including iPhone 12): soft edges, no trail, targets 30 fps.','Newer phones: short trail and soft glow, targets 45 fps.','Recommended for PCs: fluid trail, reduced particles and resolution.','Powerful PCs: full fluid, particles and high resolution.'],move:'Movement settings',method:'Movement method',moves:['Tap to move','Drag joystick'],cam:'Camera settings',mode:'Camera mode',modes:['Stepped zoom','Continuous auto','Fixed distance'],manual:'Allow manual zoom',hint:'Zooming in returns to your ink. Zoom out to see further.'}
+};
+function extraPrefs(){
+ const l=extraWords[getLanguage()]||extraWords.zh;
+ for(const [id,values] of [['quality',l.quality],['movement',l.moves],['camera-mode',l.modes]]) Array.from($(id).options).forEach((o,i)=>o.textContent=values[i]);
+ $('quality-detail').textContent=l.detail[cfg.quality-1];
+ for(const [id,key] of [['movement-heading','move'],['movement-label','method'],['camera-heading','cam'],['camera-label','mode'],['manual-label','manual'],['camera-detail','hint']])$(id).textContent=l[key];
+ $('layout-label').textContent=({zh:'界面布局',ja:'画面レイアウト',en:'Interface layout'})[getLanguage()]||'Interface layout';$('movement').value=cfg.movement;$('camera-mode').value=cfg.cameraMode;$('manual-zoom').checked=cfg.manualZoom;
+}
+$('movement').onchange=e=>{cfg.movement=e.target.value;persist();};
+$('camera-mode').onchange=e=>{cfg.cameraMode=e.target.value;persist();};
+$('manual-zoom').onchange=e=>{cfg.manualZoom=e.target.checked;persist();};
 $('controls').onchange=e=>{cfg.controls=e.target.value;persist();};
 document.addEventListener('pointerdown',()=>action('unmute'),{passive:true});
 function persist(){updateSettings({...cfg,language:getLanguage()});action('preferences',{...cfg});}
@@ -103,7 +121,7 @@ function displayPrefs(){
  $('sfxVolume').value=Math.round(cfg.volume*100);$('sfxValue').textContent=$('sfxVolume').value+'%';
  $('sfxStyle').value=cfg.sfxStyle;
  for(const channel of ['bgm','sfx'])$(channel+'Mute').setAttribute('aria-pressed',String(cfg[channel+'Muted']));
- $('controls').value=cfg.controls;$('backgroundPolicy').value=cfg.backgroundPolicy;$('quality').value=cfg.quality;$('homeVisual').value=cfg.homeVisual;$('bgmTrack').value=cfg.bgmTrack;
+ $('controls').value=cfg.controls;$('backgroundPolicy').value=cfg.backgroundPolicy;$('quality').value=cfg.quality;extraPrefs();$('homeVisual').value=cfg.homeVisual;$('bgmTrack').value=cfg.bgmTrack;
  $('backgroundCaption').textContent=cfg.homeVisual==='painting'&&picture?artTitle(picture):'';
 }
 const japaneseSettings={
@@ -130,7 +148,7 @@ for(const [id,key] of [['bgmVolume','bgmVolume'],['sfxVolume','volume']])$(id).o
  cfg[key]=Number(e.target.value)/100;
  cfg[key==='volume'?'sfxMuted':'bgmMuted']=cfg[key]===0;displayPrefs();persist();
 };
-$('quality').onchange=e=>{cfg.quality=e.target.value;ink?.setQuality(cfg.quality);persist();};
+$('quality').onchange=e=>{cfg.quality=Number(e.target.value);if(cfg.homeVisual==='painting')background(picture?.id||cfg.backgroundId).then(startBackgroundLoop);extraPrefs();persist();};
 $('bgmTrack').onchange=e=>{cfg.bgmTrack=e.target.value;persist();};
 $('sfxStyle').onchange=e=>{cfg.sfxStyle=e.target.value;persist();};
 for(const channel of ['sfx','bgm'])$(channel+'Mute').onclick=()=>{cfg[channel+'Muted']=!cfg[channel+'Muted'];displayPrefs();persist();};
@@ -141,7 +159,9 @@ async function background(id){
  const entry=art.find(a=>a.id===id)||defaultPainting;
  const image=new Image();image.src=entry.src;
  try{await image.decode();if(revision!==current)return;document.body.dataset.homeVisual='painting';
-   ink??=new HomeArtwork($('homeFluid'),cfg.quality);ink.resize();ink.setBackground(image);picture=entry;
+   if(cfg.quality>=4){$('homeFluid').style.backgroundImage='none';ink??=new HomeArtwork($('homeFluid'),homeQuality(cfg.quality));ink.resize();ink.setBackground(image);}
+    else {ink?.dispose();ink=null;$('homeFluid').style.backgroundImage='url('+image.src+')';$('homeFluid').style.backgroundSize='cover';$('homeFluid').style.backgroundPosition='center';}
+    picture=entry;
    cfg.backgroundId=entry.id;displayPrefs();
  }catch{if(current===revision){cfg.homeVisual='paper';document.body.dataset.homeVisual='paper';displayPrefs();}}
 }

@@ -1,19 +1,22 @@
 import {prefetchV5Resources,resourceBytes} from '../src-v5/reveal/resource-loader.js';
-import {preloadLivingCreatures} from '../src-v5/ink/living-painter.js';
-import {POND_PICKUP_VARIANTS} from '../src-v5/reveal/pickups.js';
+import {defaultQuality,profile,qualityLevel} from './preferences.mjs';
+import {coverSettings} from './opening-save.mjs';
+import {plantURLs} from './plants.mjs';
 import {BGM_TRACKS} from '../src-v5/reveal/bgm-audio.js';
 import {LIVING_VARIANTS} from '../src-v5/game/living-rigs.js';
 
 const root=new URL('../',import.meta.url);
-function bootImages(){
+function bootImages(full){
  const files=['assets/home/menu-reference.png','assets/home/brush.svg','assets/ui/cloud-lines.svg',
   'assets/ui/bamboo-scroll/bamboo-slip.png',
-  ...[2,1,3,4,6,7,5].map(n=>'assets/artworks/v4-cropped/'+n+'.png'),
+  ...[2,1,3,4,6,7,5].map(n=>'src-v6/art/paintings/'+n+'.webp'),
   ...['01','02'].map(n=>'assets/effects/start/start-'+n+'.webp'),
   ...Object.values(LIVING_VARIANTS).flat().map(id=>'src-v6/art/forms/'+id+'.webp'),
-  ...['fish-icon','shrimp-icon','turtle-icon','dragon-icon','urchin-ink','vortex-ink','urchin-breath'].map(n=>'src-v6/art/'+n+'.webp'+(n.startsWith('urchin-')?'?paint=2':''))
+  ...['fish-icon','shrimp-icon','turtle-icon','dragon-icon'].map(n=>'src-v6/art/'+n+'.webp'),
+  ...['urchin-ink','vortex-ink'].map(n=>'src-v6/art/light/'+n+'.webp'),
+  ...(full?['urchin-ink','vortex-ink','urchin-breath'].map(n=>'src-v6/art/'+n+'.webp'+(n.startsWith('urchin-')?'?paint=2':'')):[])
  ];
- return [...new Set([...files.map(f=>new URL(f,root).href),...Object.values(POND_PICKUP_VARIANTS).flat().map(item=>item.src)])];
+ return [...new Set([...files.map(f=>new URL(f,root).href),...plantURLs])];
 }
 function resourceName(address){
  try{return decodeURIComponent(new URL(address,root).pathname.split('/').slice(-2).join('/'));}catch{return String(address);}
@@ -24,8 +27,9 @@ async function withWorkers(items,count,run){
  }));
 }
 async function loadResources(report,prepare){
- const files=bootImages(),lengths=new Map(),loaded=new Map(),unknownSizes=new Set(files);
- let rigBytes=0,rigExpected=resourceBytes,rigFiles=0,rigTotal=0,extraFiles=0,current='',extraBytes=0,lastReported=-Infinity;
+ const full=Boolean(profile(qualityLevel(coverSettings().quality??defaultQuality())).fluid);
+ const files=bootImages(full),lengths=new Map(),loaded=new Map(),unknownSizes=new Set(files);
+ let rigBytes=0,rigExpected=full?resourceBytes:0,rigFiles=0,rigTotal=0,extraFiles=0,current='',extraBytes=0,lastReported=-Infinity;
  const started=performance.now();
  function snapshot(phase,force=false,prep=0){
    const now=performance.now();if(!force&&now-lastReported<50)return;lastReported=now;
@@ -59,12 +63,12 @@ async function loadResources(report,prepare){
    }
    throw failure;
  });
- const rigs=prefetchV5Resources({fetcher:(url,options)=>{current=resourceName(url);return fetch(url,options);},onProgress(q){
+ const rigs=full?prefetchV5Resources({fetcher:(url,options)=>{current=resourceName(url);return fetch(url,options);},onProgress(q){
    rigBytes=q.loadedBytes;rigExpected=q.totalBytes;rigFiles=q.completed;rigTotal=q.total;snapshot('download');
- }});
+ }}):Promise.resolve();
  await Promise.all([artwork,rigs]);
  current='';snapshot('download-ready',true);
- await Promise.all([preloadLivingCreatures({onProgress:q=>{snapshot('prepare',true,q.progress??q.loaded/q.total);}}),prepare?.()]);
+ await prepare?.();
  snapshot('ready',true,1);
 }
 

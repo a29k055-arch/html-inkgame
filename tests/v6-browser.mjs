@@ -369,6 +369,11 @@ async function exercise(endpoint,mobile) {
         assert.deepEqual(languageAfterInit,['ja','ja','ja']);
       }
     }
+    if(mobile){
+      assert.equal(await js(coverDoc+'.querySelector("#movement").value'),'tap');
+      assert.ok([2,3].includes(Number(await js(coverDoc+'.querySelector("#quality").value'))));
+      await js(`(()=>{const e=${coverDoc}.querySelector('#movement');e.value='stick';e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    }
     await click('#closeSettings',true);
     await click('#grindBtn',true);
     await waitVisible('#library');
