@@ -30,11 +30,11 @@ send(canvas,'pointerdown',finger(1,100,200));
 send(canvas,'pointermove',finger(1,101,200));
 assert.deepEqual(input.read(),rest,'A resting thumb tolerates a pixel of drift');
 send(canvas,'pointermove',finger(1,116,200));
-assert.ok(input.read().x>.10 && input.read().x<.15,'A quarter drag should creep');
+assert.ok(input.read().x>.09 && input.read().x<.12,'A quarter drag should creep');
 send(canvas,'pointermove',finger(1,132,200));
-assert.ok(input.read().x>.34 && input.read().x<.39,'A half drag stays below half speed');
+assert.ok(input.read().x>.30 && input.read().x<.34,'A half drag stays below half speed');
 send(canvas,'pointermove',finger(1,148,200));
-assert.ok(input.read().x>.61 && input.read().x<.69);
+assert.ok(input.read().x>.60 && input.read().x<.65);
 send(canvas,'pointermove',finger(1,164,200));
 assert.equal(input.read().x,1);
 send(actionButton,'pointerdown',finger(2,350,500));
@@ -161,7 +161,7 @@ for(const [width,height,barBottom] of [[1440,900,53],[390,844,43],[844,390,53]])
   w.player.mass=10000;
   for(let i=0;i<180;i++)lens.update(w,1/60);
   const grown=lens.update(w).scale;
-  assert.ok(grown<base*.60 && grown>base*.54);
+  assert.ok(Math.abs(grown*200-base*2*Math.sqrt(156))<.01,'Automatic camera holds the same screen radius');
   lens.zoom(w,1.3,550,400);
   for(let i=0;i<30;i++)lens.update(w,1/60);
   const manual=lens.update(w).scale;
@@ -172,27 +172,67 @@ for(const [width,height,barBottom] of [[1440,900,53],[390,844,43],[844,390,53]])
 
 {
   const surface=new Surface(),p={x:0,y:0,r:25,vx:0,vy:0};
+  let scrollY=0;
   const tap=createInput({canvas:surface,actionButton:new Surface(),joystick:new Surface(),stick:new Surface(),active:()=>true,
-    zoom:()=>{},targetAt:(x,y)=>({x,y}),getPlayer:()=>p});
+    zoom:()=>{},targetAt:(x,y)=>({x,y:y+scrollY}),getPlayer:()=>p});
   tap.setMode('tap');
-  send(surface,'pointerdown',finger(70,100,0));send(surface,'pointerup',finger(70,100,0));
+  send(surface,'pointerdown',finger(70,100,0));assert.equal(tap.read().x,1);
+  send(surface,'pointermove',finger(70,0,100));
+  assert.equal(tap.read().y,1,'The target follows an ongoing drag before release');
+  scrollY=-250;
+  assert.equal(tap.read().y,-1,'While held, the point follows the camera under the finger');
+  scrollY=0;
+  send(surface,'pointerup',finger(70,100,0));
   assert.equal(tap.read().x,1); assert.equal(tap.read().x,1);
+  scrollY=250;
+  assert.equal(tap.read().y,0,'After release, camera movement cannot change the world target');
   p.x=100;assert.equal(tap.read().x,0);
   send(surface,'pointerdown',finger(71,100,100));send(surface,'pointerdown',finger(72,120,100));
   send(surface,'pointerup',finger(72,120,100));send(surface,'pointerup',finger(71,100,100));
   assert.deepEqual(tap.read(),rest,'Pinch must not set a destination');
+  send(surface,'pointerdown',{...mouse,button:2,buttons:2});
+  assert.deepEqual(tap.read(),rest);
+  assert.equal(surface.dispatchEvent(new Event('contextmenu',{cancelable:true})),false);
+  assert.equal(surface.dispatchEvent(new Event('selectstart',{cancelable:true})),false);
+  send(surface,'pointerdown',finger(73,150,100));send(surface,'pointercancel',finger(73,150,100));
+  assert.deepEqual(tap.read(),rest,'A cancelled gesture leaves no target');
+}
+
+{
+  // Drive the normal fixed-step pond with a held stroke and a released target.
+  const surface=new Surface();
+  const w=createWorld({tutorial:true,spawnItems:false,width:2400,height:1800,
+    player:{x:550,y:810,mass:216},speed:132});
+  const tap=createInput({canvas:surface,actionButton:new Surface(),joystick:new Surface(),stick:new Surface(),
+    active:()=>true,zoom:()=>{},targetAt:(x,y)=>({x,y}),getPlayer:()=>w.player});
+  tap.setMode('tap');
+  const swim=frames=>{for(let i=0;i<frames;i++)stepWorld(w,tap.read(),1/60);};
+  send(surface,'pointerdown',{...mouse,clientX:1030,clientY:810});swim(35);
+  assert.ok(w.player.x>575&&w.player.y===810);
+  send(surface,'pointermove',{...mouse,clientX:600,clientY:1200});swim(35);
+  assert.ok(w.player.vy>80&&w.player.vx<15);
+  send(surface,'pointerup',{...mouse,buttons:0,clientX:620,clientY:1100});swim(420);
+  assert.ok(Math.hypot(w.player.x-620,w.player.y-1100)<4,'World target reached after release');
+  assert.ok(Math.hypot(w.player.vx,w.player.vy)<.2);
 }
 
 {
   const canvas={clientWidth:1100,clientHeight:800,getBoundingClientRect:()=>({left:0,top:0})};
   const w={width:4000,height:6000,player:{x:2000,y:3000,r:25,mass:156,form:'ink'}};
   const camera=createCamera(canvas);
-  camera.configure('fixed',false);const base=camera.reset(w).scale;
-  w.player.mass=10000;
+  camera.configure('staged',false);const base=camera.reset(w).scale;
+  w.player.mass=900;
   for(let i=0;i<180;i++)camera.update(w,1/60);
   assert.equal(camera.update(w).scale,base);
   camera.zoom(w,.5,550,400);assert.equal(camera.update(w).scale,base);
+  w.player.mass=10000;
+  for(let i=0;i<90;i++)camera.update(w,1/60);
+  assert.equal(camera.update(w).scale,base*.57);
   camera.configure('auto',true);
   for(let i=0;i<180;i++)camera.update(w,1/60);
-  assert.ok(camera.update(w).scale<base*.7);
+  assert.ok(camera.update(w).scale<base*.2);
+  w.player.mass=1e9;
+  for(let i=0;i<300;i++)camera.update(w,1/60);
+  const fullMap=(800-12-9)/w.height;
+  assert.ok(Math.abs(camera.update(w).scale-1.12*fullMap)<.0001);
 }

@@ -2,7 +2,7 @@ import {prefetchV5Resources,resourceBytes} from '../src-v5/reveal/resource-loade
 import {defaultQuality,profile,qualityLevel} from './preferences.mjs';
 import {coverSettings} from './opening-save.mjs';
 import {plantURLs} from './plants.mjs';
-import {BGM_TRACKS} from '../src-v5/reveal/bgm-audio.js';
+import {BGM_TRACKS} from './bgm.mjs';
 import {LIVING_VARIANTS} from '../src-v5/game/living-rigs.js';
 
 const root=new URL('../',import.meta.url);
@@ -13,8 +13,8 @@ function bootImages(full){
   ...['01','02'].map(n=>'assets/effects/start/start-'+n+'.webp'),
   ...Object.values(LIVING_VARIANTS).flat().map(id=>'src-v6/art/forms/'+id+'.webp'),
   ...['fish-icon','shrimp-icon','turtle-icon','dragon-icon'].map(n=>'src-v6/art/'+n+'.webp'),
-  ...['urchin-ink','vortex-ink'].map(n=>'src-v6/art/light/'+n+'.webp'),
-  ...(full?['urchin-ink','vortex-ink','urchin-breath'].map(n=>'src-v6/art/'+n+'.webp'+(n.startsWith('urchin-')?'?paint=2':'')):[])
+  ...['urchin-ink','vortex-ink'].map(n=>'src-v6/art/'+n+'.webp'+(n.startsWith('urchin-')?'?paint=2':'')),
+  ...(full?['src-v6/art/urchin-breath.webp?paint=2']:[])
  ];
  return [...new Set([...files.map(f=>new URL(f,root).href),...plantURLs])];
 }
@@ -31,7 +31,7 @@ function timeoutSignal(ms){
  const controller=new AbortController();setTimeout(()=>controller.abort(),ms);return controller.signal;
 }
 async function loadResources(report,prepare){
- const full=Boolean(profile(qualityLevel(coverSettings().quality??defaultQuality())).fluid);
+ const full=qualityLevel(coverSettings().quality??defaultQuality())>=4;
  const files=bootImages(full),lengths=new Map(),loaded=new Map(),unknownSizes=new Set(files);
  let rigBytes=0,rigExpected=full?resourceBytes:0,rigFiles=0,rigTotal=0,extraFiles=0,current='',extraBytes=0,lastReported=-Infinity;
  const started=performance.now();
@@ -81,7 +81,7 @@ export function connectOpening({getLanguage,onPlay,onHelp,onGallery,onLanguage,o
  let active=true,ready=false,loading=null,state={phase:'start'},failure=null,returnFromSettings=null;
  const send=(message)=>frame.contentWindow?.postMessage({scope:'boku-v6-cover',...message},location.origin);
  function status(){send({type:'state',value:state});}
- function init(){send({type:'init',tracks:BGM_TRACKS.map(({id,label})=>({id,label}))});status();if(failure)send({type:'error',message:failure});}
+ function init(){send({type:'init',tracks:BGM_TRACKS.map(({id,label,titles,author})=>({id,label,titles,author}))});status();if(failure)send({type:'error',message:failure});}
  function hide(){
    active=false;scene.inert=false;frame.hidden=true;delete frame.dataset.settingsOnly;
    send({type:'visibility',open:false});

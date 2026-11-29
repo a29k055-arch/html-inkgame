@@ -12,7 +12,7 @@ export const radius = mass => 2 * Math.sqrt(Math.max(0, mass));
 // The dragon keeps the head and body size of the original 1,750-ink form.
 export const DRAGON_RADIUS = radius(1750) * 1.16;
 export const playerRadius = (mass,form) => form==='dragon'?DRAGON_RADIUS:radius(mass)*(form==='fish'?.85:1);
-const forms = { fish: 12, shrimp: 12, turtle: 12, dragon: 20 };
+const forms = { fish: 12, shrimp: 12, turtle: 24, dragon: 20 };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const touching = (a, b, tolerance = 0) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= (a.r + b.r + tolerance) ** 2;
@@ -102,7 +102,7 @@ export function spawnDrop(w, def) {
   return d;
 }
 function flowerSites(w,leaf) {
-  const r=Math.min(15,leaf.r*.18);
+  const r=Math.min(15,leaf.baseRadius*.18)*(leaf.r/leaf.baseRadius);
   const petalRadius=r*1.225;
   const centre=leaf.angle+(w.rigSeed%113)*.037+leaf.x*.013+leaf.y*.017;
   const arc=2*Math.asin(petalRadius/(leaf.r+petalRadius));
@@ -133,7 +133,7 @@ function placeFlower(leaf) {
 }
 export function spawnLeaf(w, def) {
   const leaf = body(w, def, 'leaf');
-  leaf.r = def.r ?? 66; leaf.capacity = def.capacity ?? w.flowerMass;
+  leaf.r = def.r ?? 66; leaf.baseRadius=leaf.r; leaf.capacity = def.capacity ?? w.flowerMass;
   leaf.stored = def.stored ?? 0; leaf.flowers = [];
   leaf.sites=flowerSites(w,leaf);
   const count = Array.isArray(def.flowers) ? def.flowers.length : def.flowers ?? 0;
@@ -153,7 +153,7 @@ export function createWorld(config = {}) {
     spawnItems:config.spawnItems ?? !config.tutorial, nextItem:config.nextItem ?? 9,
     itemInterval:config.itemInterval ?? 13, flowerMass:config.flowerMass ?? 30,
     idCounter:0,sequence:0,events:[],cueTimes:new Map(),contacts:new Map(),
-    enemies:[], enemySweep:[], drops:[], leaves:[], items:[], departingItems:[], shots:[], safePath:[],
+    enemies:[], enemySweep:[], drops:[], leaves:[], detachedFlowers:[], items:[], departingItems:[], shots:[], safePath:[],
     largest:0, majorRemaining:0, held:false, waitRelease:false, nextJet:0, bubbleDelay:0,
     emissionRng:(rigSeed^0x2ef54bc1)>>>0,
     travel:0, recordedMove:false};
@@ -184,6 +184,42 @@ function bank(w,leaf,ink) {
   }
   return amount;
 }
+function adaptLeaves(w) {
+  if(w.tutorial)return;
+  const growth=clamp(1+Math.log2(Math.max(1,w.player.mass/(START_MASS*8)))*.32,1,3.4);
+  let adapted=false;
+  for(const leaf of w.leaves){
+    // The large authored sanctuaries keep their shape. Smaller pads open
+    // gradually with the growing ink, and keep their original stem anchors.
+    if(leaf.baseRadius>=220)continue;
+    const target=Math.max(leaf.baseRadius,Math.min(leaf.baseRadius*growth,Math.min(w.width,w.height)*.35));
+    if(Math.abs(target-leaf.r)<1)continue;
+    const previous=leaf.r;leaf.r=target;
+    const sites=flowerSites(w,leaf);
+    if(sites.length<leaf.sites.length){leaf.r=previous;continue;}
+    for(const flower of leaf.flowers){
+      const site=sites.find(site=>site.slot===flower.slot);
+      if(site)Object.assign(flower,site);
+    }
+    leaf.sites=sites;
+    adapted=true;
+  }
+  if(!adapted)return;
+  for(let i=0;i<w.leaves.length;i++){
+    const a=w.leaves[i];
+    for(let j=i+1;j<w.leaves.length;j++){
+      const b=w.leaves[j],d=distance(a,b);
+      if(d>=.90*(a.r+b.r)||a.r<=a.baseRadius+1&&b.r<=b.baseRadius+1)continue;
+      const survivor=a.baseRadius>=220?a:b.baseRadius>=220?b:a.r>=b.r?a:b,removed=survivor===a?b:a;
+      for(const flower of removed.flowers)w.detachedFlowers.push({...flower,leafId:removed.id});
+      const transferred=bank(w,survivor,removed.stored);
+      if(removed.stored>transferred)spawnDrop(w,{x:removed.x,y:removed.y,mass:removed.stored-transferred});
+      w.leaves.splice(survivor===a?j:i,1);
+      event(w,'leafMerge',{id:removed.id,survivorId:survivor.id});
+      if(survivor===a)j--;else {i--;break;}
+    }
+  }
+}
 function paidInk(w,shot,mass,vx=0,vy=0) {
   if(mass>EPSILON)spawnDrop(w,{x:clamp(shot.x,3,w.width-3),y:clamp(shot.y,3,w.height-3),
     vx,vy,mass,shape:shot.shape,angle:shot.angle,r:shot.r,delay:.48});
@@ -203,7 +239,7 @@ function shoot(w,type,mass=0,growth=0) {
   const v=bubble?215+emissionRoll(w)*78:(151+emissionRoll(w)*100)*(1+.68*growth);
   const r=bubble?3.9+emissionRoll(w)*2.6:jetRadius;
   const shot=body(w,{type,x:p.x+dx*(p.r+2),y:p.y+dy*(p.r+2),
-    vx:dx*v,vy:dy*v,dx,dy,mass,r,thrust:bubble?1200:815*(1+1.8*growth),angle:emissionRoll(w)*TAU,
+    vx:dx*v,vy:dy*v,dx,dy,mass,r,thrust:bubble?2400:815*(1+1.8*growth),angle:emissionRoll(w)*TAU,
     shape:bubble?'circle':flakeShapes[Math.floor(emissionRoll(w)*flakeShapes.length)],
     lifetime:bubble?.79+.16*emissionRoll(w):.255+.195*emissionRoll(w),age:0},'shot');
   if(type==='spray'){
@@ -256,17 +292,21 @@ function playerStep(w,input,dt) {
   const len=Math.hypot(ix,iy),strength=Math.min(1,len);
   const requested=len>EPSILON?Math.atan2(iy,ix):p.angle;
   const currentSpeed=Math.hypot(p.vx,p.vy);
-  if(input.keyboard && currentSpeed>2 && strength>.015){
+  const animal=p.form!=='ink';
+  const turnRate=p.form==='turtle'?2.6:p.form==='dragon'?3.5:4.8;
+  if((input.keyboard||animal) && currentSpeed>2 && strength>.015){
     // A key changes the requested bearing instantly. Steer through the turn
     // at steady swimming speed so successive quarter-turns describe a circle.
     const bearing=Math.atan2(p.vy,p.vx);
     const turn=Math.atan2(Math.sin(requested-bearing),Math.cos(requested-bearing));
-    p.angle=bearing+clamp(turn,-4.8*dt,4.8*dt);
+    p.angle=bearing+clamp(turn,-turnRate*dt,turnRate*dt);
   }else p.angle=requested;
   p.emitting=w.held&&!w.waitRelease;
   const growth=clamp(Math.log2(Math.max(1,p.mass/START_MASS))/7,0,1);
-  const formSpeed=p.form==='fish'?1.60:p.form==='dragon'?1.18:p.form==='turtle'?.85:1;
-  const cruise=w.speed*(.88+.78*growth)*formSpeed;
+  const lateGrowth=clamp(Math.log2(Math.max(1,p.mass/70000))/2.5,0,1);
+  const formSpeed=p.form==='fish'?2.2:p.form==='dragon'?1.36:p.form==='turtle'?.78:1;
+  const cruise=w.speed*1.10*(.88+.78*growth+.94*lateGrowth)*formSpeed;
+  const boost=.22+.46*growth+.24*lateGrowth;
   let speed=cruise*strength;
   if(p.emitting && !bubbles(p)) {
     // Each visible flake is paid for once at launch. A larger body emits
@@ -278,10 +318,11 @@ function playerStep(w,input,dt) {
         w.nextJet=w.time+(.72+.56*emissionRoll(w))/rate;
         cue(w,'spray',{},'spray',.3);
       }
-      speed+=cruise*(.14+.42*growth);
+      speed+=cruise*boost;
     }else p.emitting=false;
   } else {
     if(p.emitting) {
+      speed+=cruise*strength*boost;
       w.bubbleDelay-=dt;
       if(w.bubbleDelay<=0) {
         shoot(w,'bubble'); event(w,'bubble',{form:p.form}); w.bubbleDelay=.22+emissionRoll(w)*.14;
@@ -292,11 +333,11 @@ function playerStep(w,input,dt) {
   if(speed===0){
     // With no thrust, water drag acts on the actual velocity vector. Releasing a
     // stick mid-turn must keep that tangent, just like releasing the keyboard.
-    const drag=Math.exp(-1.8*dt);
+    const drag=Math.exp(-(p.form==='ink'?4.8:p.form==='turtle'?1.35:1.8)*dt);
     p.vx*=drag;p.vy*=drag;
     if(currentSpeed>.1)p.angle=Math.atan2(p.vy,p.vx);
-  }else if(input.keyboard){
-    const ease=1-Math.exp(-dt*9);
+  }else if(input.keyboard||animal){
+    const ease=1-Math.exp(-dt*(p.form==='turtle'?4.8:animal?7.5:9));
     const nextSpeed=currentSpeed+(speed-currentSpeed)*ease;
     p.vx=dx*nextSpeed;p.vy=dy*nextSpeed;
   }else{
@@ -342,13 +383,13 @@ function projectileStep(w,dt) {
   }
   w.shots=w.shots.filter(s=>!s.done);
 }
-export function magnetReach(p){return p.form==='dragon'?260:158;}
+export function magnetReach(p){return p.form==='dragon'?520:316;}
 function magnet(w,obj,dt,kind) {
   const p=w.player;
   if((p.form!=='shrimp' && p.form!=='dragon') || obj.mass>=p.mass) return;
   const d=distance(obj,p),reach=p.r+magnetReach(p);
   if(!d || d>=reach) return;
-  const speed=(kind==='drop'?205:40)*(p.form==='dragon'?1.25:1) * (.5+.5*(1-d/reach));
+  const speed=(kind==='drop'?410:80)*(p.form==='dragon'?1.25:1) * (.5+.5*(1-d/reach));
   const travel=Math.min(speed*dt,d);
   obj.x+=(p.x-obj.x)*travel/d; obj.y+=(p.y-obj.y)*travel/d;
   cue(w,'magnet',{target:kind,id:obj.id,form:p.form},'magnet:'+kind,.5);
@@ -392,7 +433,7 @@ function foods(w) {
         const dist2=(d.x-b.x)**2+(d.y-b.y)**2;
         if((!player||d.mass<b.mass) && dist2<=(b.r+d.r)**2){
           removeFood(field,d);b.mass+=d.mass;
-          if(player){syncPlayer(p);event(w,'eat',{target:'drop',id:d.id,mass:d.mass});}
+          if(player){syncPlayer(p);event(w,'eat',{target:'drop',id:d.id,mass:d.mass,x:d.x,y:d.y,r:d.r});}
           else b.r=radius(b.mass);
         }else if(attracts && d.mass<p.mass && dist2<reach*reach){
           removeFood(field,d);spawnDrop(w,{x:d.x,y:d.y,mass:d.mass,shape:d.shape,r:d.r,angle:d.rot});
@@ -407,7 +448,7 @@ function foods(w) {
     if(!d.ready) continue;
     if(d.mass<p.mass && touching(p,d)) {
       p.mass+=d.mass;syncPlayer(p);d.done=true;
-      event(w,'eat',{target:'drop',id:d.id,mass:d.mass});
+      event(w,'eat',{target:'drop',id:d.id,mass:d.mass,x:d.x,y:d.y,r:d.r});
       continue;
     }
     for(const e of w.enemies){
@@ -415,12 +456,14 @@ function foods(w) {
     }
   }
   w.drops=w.drops.filter(d=>!d.done);
-  for(const leaf of w.leaves){
-    leaf.flowers=leaf.flowers.filter(f=>{
-      if(!touching(p,f)) return true;
-      p.mass+=f.mass; syncPlayer(p); event(w,'flower',{id:leaf.id,mass:f.mass});return false;
-    });
+  function keepFlower(f,leafId){
+    if(!touching(p,f))return true;
+    p.mass+=f.mass;syncPlayer(p);
+    event(w,'flower',{id:leafId,flowerId:f.id,mass:f.mass,x:f.x,y:f.y,r:f.r});
+    return false;
   }
+  for(const leaf of w.leaves)leaf.flowers=leaf.flowers.filter(f=>keepFlower(f,leaf.id));
+  w.detachedFlowers=w.detachedFlowers.filter(f=>keepFlower(f,f.leafId));
 }
 function contact(w,a,b,next) {
   const key=a.id<b.id?a.id+'/'+b.id:b.id+'/'+a.id;
@@ -521,14 +564,12 @@ function playerContacts(w,dt,next) {
       const amount=Math.min(p.mass,e.mass,c.base*(e.type==='spike'?.10:.19)*dt);
       p.mass-=amount;e.mass+=amount*(e.type==='spike'?-1:1);
       syncPlayer(p);e.r=radius(e.mass);
-      if(e.type==='hole'){
-        if(!c.absorption || w.time-c.absorption.lastAt>dt*1.5){
-          c.absorption={amount:0,startedAt:w.time,lastAt:w.time};
-        }
-        c.absorption.amount+=amount;c.absorption.lastAt=w.time;
-        e.absorption=c.absorption;
+      if(!c.absorption || w.time-c.absorption.lastAt>dt*1.5){
+        c.absorption={amount:0,startedAt:w.time,lastAt:w.time};
       }
-      cue(w,'damage',{id:e.id,target:e.type,mass:amount},'damage:'+e.id,.5);
+      c.absorption.amount+=amount;c.absorption.lastAt=w.time;
+      e.absorption=c.absorption;e.damageLastAt=p.lastDamageAt=w.time;
+      cue(w,'damage',{id:e.id,target:e.type,mass:amount,x:e.x,y:e.y,r:e.r},'damage:'+e.id,.5);
     }
     const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy);
     const overlap=p.r+e.r-d-.3;
@@ -570,15 +611,11 @@ export function sendDragonFromBank(w,target,options={}){
   const angle=Math.atan2(py-y,px-x),speed=options.rescue?87:75;
   return spawnItem(w,{type:'dragon',id:options.id,rigId:options.rigId,
     x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,angle,arriving:true,rescue:!!options.rescue,
-    route:{x:px,y:py,speed,entering:true,follow:!!options.rescue}});
+    route:{x:px,y:py,speed,entering:true}});
 }
 function swimDragon(w,item,dt){
   const route=item.route;
   if(route.entering && item.x>=0 && item.x<=w.width && item.y>=0 && item.y<=w.height)route.entering=false;
-  if(route.follow){
-    route.x=w.player.x;route.y=w.player.y;
-    if(distance(item,w.player)<Math.max(65,w.player.r+42))route.follow=false;
-  }
   if(!route.entering&&distance(route,item)<35){
     // Choose a distant interior waypoint so it swims back through the pond
     // instead of despawning at a bank or turning in tiny circles.
@@ -633,10 +670,13 @@ function itemStep(w,dt) {
   for(const item of w.items) {
     swimItem(w,item,dt);
     if(Math.abs(item.vx)+Math.abs(item.vy)>.01) item.angle=Math.atan2(item.vy,item.vx);
-    if(!item.route?.entering && distance(w.player,item)<=w.player.r && w.player.inventory.length<3){
-      w.player.inventory.push(item);item.picked=true;item.pickedAt=w.time;
-      w.departingItems.push(item);
-      event(w,'pickup',{id:item.id,form:item.type});
+    if(!item.route?.entering && distance(w.player,item)<=w.player.r){
+      if(w.player.inventory.length>=3)cue(w,'inventoryFull',{id:item.id,form:item.type},'inventoryFull',2.5);
+      else{
+        w.player.inventory.push(item);item.picked=true;item.pickedAt=w.time;
+        w.departingItems.push(item);
+        event(w,'pickup',{id:item.id,form:item.type,slot:w.player.inventory.length,x:item.x,y:item.y,r:item.r});
+      }
     }
   }
   w.items=w.items.filter(i=>!i.picked && (i.type==='dragon'||
@@ -667,6 +707,7 @@ function offerStalemateDragon(w){
 function tick(w,input,dt) {
   w.time+=dt;
   playerStep(w,input,dt);
+  adaptLeaves(w);
   for(const l of w.leaves) bank(w,l,l.capacity*dt/30);
   projectileStep(w,dt);drift(w,dt);foods(w);itemStep(w,dt);
   const contacts=new Map();

@@ -22,7 +22,7 @@ function articulateTurtle(c) {
   const neck=c.layers.find(layer=>layer.kind==='head');
   c.buildPose=function(){
     const lagged=this.angleAt(this.time-.15);
-    const neckTurn=clamp(turnDelta(lagged,this.heading),-.90,.90);
+    const neckTurn=clamp(turnDelta(lagged,this.heading),-.55,.55);
     this.shellHeading=this.heading-neckTurn;
     this.neckTurn=neckTurn;
     const theta=this.shellHeading+Math.PI-sourceAngle;

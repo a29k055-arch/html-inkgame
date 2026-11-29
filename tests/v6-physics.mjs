@@ -5,7 +5,7 @@ import {HeadFirstPainter,steerCreature} from '../src-v6/creature-painter.mjs';
 import {LIVING_VARIANTS} from '../src-v5/game/living-rigs.js';
 import {makeLevel} from '../src-v6/levels.mjs';
 import {visibleFood} from '../src-v6/food-field.mjs';
-import {createWorld,stepWorld,useItem,spawnItem,spawnEnemy,spawnDrop,radius,playerRadius,DRAGON_RADIUS,canEat} from '../src-v6/sim.mjs';
+import {createWorld,stepWorld,useItem,spawnItem,spawnEnemy,spawnDrop,radius,playerRadius,DRAGON_RADIUS,canEat,magnetReach,sendDragonFromBank} from '../src-v6/sim.mjs';
 const tick=(w,input={},seconds=1)=>{for(let i=0;i<Math.round(seconds*60);i++)stepWorld(w,input,1/60);};
 const base=(extra={})=>createWorld({width:1600,height:900,player:{x:500,y:400,mass:100},tutorial:true,spawnItems:false,...extra});
 const near=(a,b,tol=1e-7)=>assert.ok(Math.abs(a-b)<tol,`${a} differs from ${b}`);
@@ -452,8 +452,8 @@ test('keyboard turns are rounded and both controls coast along their actual rele
    tick(t,{keyboard},1);
    const dx=t.player.x-x,dy=t.player.y-y;
    near(dx*vy-dy*vx,0,1e-6);
-   assert.ok(Math.hypot(dx,dy)>entry*.43 && Math.hypot(dx,dy)<entry*.49);
-   assert.ok(Math.hypot(t.player.vx,t.player.vy)<entry*.18);
+   assert.ok(Math.hypot(dx,dy)>entry*.18 && Math.hypot(dx,dy)<entry*.22);
+   assert.ok(Math.hypot(t.player.vx,t.player.vy)<entry*.02);
  }
 });
 test('four successive cardinal key turns can draw a full circle at swimming speed',()=>{
@@ -472,5 +472,60 @@ test('four successive cardinal key turns can draw a full circle at swimming spee
  const radii=points.map(p=>Math.hypot(p.x-cx,p.y-cy));
  assert.ok(Math.max(...radii)/Math.min(...radii)<1.05);
  assert.ok(Math.hypot(w.player.x-start.x,w.player.y-start.y)<1);
+});
+test('rescue dragon follows its own waypoint after entering and never chases player motion',()=>{
+ const w=base({tutorial:false}),p=w.player;
+ const d=sendDragonFromBank(w,p,{rescue:true}),target={x:d.route.x,y:d.route.y};
+ p.x=1200;p.y=760;
+ tick(w,{},1);
+ near(d.route.x,target.x);near(d.route.y,target.y);
+ for(let i=0;i<800&&d.route.entering;i++)tick(w,{},1/60);
+ assert.equal(d.route.entering,false);
+ const course={x:d.route.x,y:d.route.y};
+ p.x=900;p.y=300;
+ tick(w,{},.15);
+ near(d.route.x,course.x);near(d.route.y,course.y);
+});
+test('transformed inertia preserves gradual turns and turtle coasts longest',()=>{
+ const sample=form=>{
+  const w=base({width:3000,height:2000});
+  if(form!=='ink')activate(w,form);
+  tick(w,{x:1},1);const prior=w.player.vx,x=w.player.x;
+  tick(w,{},1);return {coast:(w.player.x-x)/prior,entry:prior};
+ };
+ const ink=sample('ink'),fish=sample('fish'),turtle=sample('turtle');
+ assert.ok(fish.coast>ink.coast*2);
+ assert.ok(turtle.coast>fish.coast&&turtle.entry<ink.entry);
+ const t=base();activate(t,'turtle');near(t.player.formTime,24);
+ const w=base();activate(w,'fish');tick(w,{x:1},1);
+ tick(w,{x:-1},1/60);
+ assert.ok(w.player.vx>0&&Math.abs(w.player.angle)<.1,'Animal cannot instantaneously reverse');
+ assert.equal(magnetReach({form:'shrimp'}),316);
+ assert.equal(magnetReach({form:'dragon'}),520);
+});
+test('small pads scale, overlapping pads merge and detached flowers freeze and remain harvestable',()=>{
+ const w=base({tutorial:false,width:10000,height:6000,player:{x:5000,y:3000,mass:216},
+   leaves:[{id:'a',x:700,y:600,r:80,flowers:1,stored:12},{id:'b',x:1000,y:600,r:75,flowers:1},{id:'large',x:2000,y:1000,r:250}]});
+ const a=w.leaves[0],b=w.leaves[1],large=w.leaves[2];
+ const initial=a.flowers[0].r;
+ w.player.mass=50000;w.player.r=radius(w.player.mass);tick(w,{},1/60);
+ assert.ok(a.r>a.baseRadius&&a.flowers[0].r>initial);
+ assert.equal(large.r,250);
+ assert.equal(w.leaves.length,2);assert.ok(!w.leaves.includes(b));
+ const f=w.detachedFlowers[0];assert.ok(f&&f.leafId==='b');
+ const old={x:f.x,y:f.y,r:f.r,mass:f.mass};
+ w.player.mass=90000;w.player.r=radius(w.player.mass);tick(w,{},1);
+ for(const key of Object.keys(old))near(f[key],old[key]);
+ w.player.mass=216;w.player.r=radius(w.player.mass);w.player.x=f.x;w.player.y=f.y;
+ tick(w,{},1/60);
+ assert.equal(w.detachedFlowers.length,0);near(w.player.mass,216+f.mass);
+});
+test('damage maintains fresh timestamps and item capacity reports a throttled cue',()=>{
+ const w=base({enemies:[{id:'red',type:'spike',x:549,y:400,mass:225}]});
+ tick(w,{},1/60);
+ near(w.player.lastDamageAt,w.time);near(w.enemies[0].damageLastAt,w.time);
+ const q=base();for(const type of ['fish','shrimp','turtle','dragon'])spawnItem(q,{type,x:500,y:400});
+ tick(q,{},1);assert.equal(q.events.filter(e=>e.type==='inventoryFull').length,1);
+ assert.deepEqual(q.events.filter(e=>e.type==='pickup').map(e=>e.slot),[1,2,3]);
 });
 console.log(JSON.stringify(counts,null,2));

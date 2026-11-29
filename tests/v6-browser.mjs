@@ -337,6 +337,17 @@ async function exercise(endpoint,mobile) {
     await click('#settingsBtn',true);
     const coverDoc='document.querySelector("#v6-opening").contentDocument';
     await until(()=>js(coverDoc+'.querySelector("#settings").open'),'original V5 settings opened');
+    assert.equal(await js(coverDoc+'.querySelectorAll("[role=tab]").length'),5);
+    await click('#settings-tab-display',true);
+    assert.equal(await js(coverDoc+'.querySelector("#fps").value'),'60');
+    assert.equal(await js(coverDoc+'.querySelector("#resolution").value'),'1080');
+    assert.equal(await js(coverDoc+'.querySelector("#show-rim").checked'),true);
+    await click('#settings-tab-camera',true);
+    assert.equal(await js(coverDoc+'.querySelector("#camera-mode").value'),'auto');
+    assert.equal(await js(coverDoc+'.querySelectorAll("#camera-mode option").length'),2);
+    await click('#settings-tab-audio',true);
+    assert.ok(await js(coverDoc+'.querySelector("#bgmTrack option[value=none]")!==null'));
+    await click('#settings-tab-general',true);
     for(const lang of ['en','ja','zh']){
       // The native select commits on different keys on Linux and Windows.
       // Select the real option, then exercise the same public DOM events on both.
@@ -510,7 +521,20 @@ async function exercise(endpoint,mobile) {
     const view=await js('({w:document.querySelector("#world").width,h:document.querySelector("#world").height,map:document.querySelector("#minimap").width,slots:document.querySelectorAll("#inventory .slot:not([hidden])").length})');
     assert.ok(view.w>100 && view.h>100 && view.map>25);
     assert.equal(await js('document.querySelectorAll("#inventory .slot:not([hidden]):disabled").length'),0);
-    await click('#pause');await waitVisible('#options');await click('#exit-run');await waitVisible('#library');
+    await click('#pause');await waitVisible('#options');
+    if(mobile){
+      await click('#pause-settings');
+      await until(()=>js(coverDoc+'.querySelector("#settings").open'),'in-game settings');
+      assert.equal(await js(coverDoc+'.querySelector("#resetData").hidden'),true);
+      await click('#settings-tab-display',true);
+      await js(`(()=>{const d=${coverDoc};for(const [id,value] of [['quality','3'],['resolution','720'],['fps','45']]){const el=d.getElementById(id);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));}})()`);
+      await click('#closeSettings',true);
+      await click('#resume');
+      await until(()=>js('window.bokuMetrics?.quality===3 && window.bokuMetrics?.resolution===720'),'independent effect quality and resolution applied');
+      assert.ok(await js('["short-gpu","none"].includes(window.bokuMetrics.heroTrailMode)'));
+      await click('#pause');await waitVisible('#options');
+    }
+    await click('#exit-run');await waitVisible('#library');
     await click('#back-cover');
     await enterCatalogue(s);
     const textures=['urchin-ink.webp','vortex-ink.webp'];

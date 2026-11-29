@@ -1,14 +1,14 @@
 /* The author's 183 × 1436 bamboo texture sets every slat's proportions. */
 #library {
   isolation:isolate;color:#30271e;background:radial-gradient(ellipse at 50% 0,#69523b,#493727 82%);
-  --paper:#e8dfca;--top-edge:max(64px,calc(env(safe-area-inset-top) + 53px));
-  --bottom-edge:max(12px,env(safe-area-inset-bottom));
+  --paper:#e8dfca;--top-edge:max(calc(1.3dvh + 7px),env(safe-area-inset-top));
+  --bottom-edge:max(calc(1.3dvh + 2px),env(safe-area-inset-bottom));
   --slip-height:calc(100dvh - var(--top-edge) - var(--bottom-edge));
   --slip-width:calc(var(--slip-height) * 183 / 1436);
 }
 #library .catalog-nav {
-  position:absolute;inset:0 0 auto;height:var(--top-edge);padding:0 max(12px,env(safe-area-inset-left));
-  display:flex;align-items:center;pointer-events:none;z-index:8;
+  position:absolute;top:max(8px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));
+  width:max-content;height:auto;display:flex;pointer-events:none;z-index:8;
 }
 #back-cover {
   pointer-events:auto;display:inline-flex;align-items:center;gap:.55em;min-height:44px;
@@ -20,11 +20,17 @@
 #back-cover:hover {background:#66482c;}
 #library #slips {
   --slip-height:inherit;--slip-width:inherit;--slip-gap:1px;--bamboo-selection-lift:6px;position:absolute;box-sizing:border-box;
-  inset:calc(var(--top-edge) - 8px) 0 0;width:auto;max-width:none;height:auto;
+  inset:0;width:auto;max-width:none;height:auto;
   scrollbar-width:none;transition:opacity .24s ease-out;
 }
 #slips::-webkit-scrollbar {display:none;}
-#slips .bamboo-level-track {filter:none;padding:8px 0 var(--bottom-edge);margin-inline:auto;}
+#slips .bamboo-level-track {filter:none;padding:var(--top-edge) 3px var(--bottom-edge);margin-inline:auto;}
+#slips .bamboo-level {
+  --slip-grow:1;--slip-lift:0px;
+  transform:translateY(var(--slip-lift)) scale(var(--slip-grow));
+  transition:transform .215s cubic-bezier(.22,.72,.19,1);
+}
+#slips .bamboo-level[aria-pressed=true] {--slip-lift:calc(-1 * var(--bamboo-selection-lift));--slip-grow:1.025;z-index:2;}
 #slips .bamboo-level::before {background-size:contain;}
 #slips .bamboo-level[aria-pressed=true]::after {content:none;}
 #slips .bamboo-level[aria-pressed=true]::before {filter:brightness(1.08);}
@@ -57,8 +63,9 @@ html[lang=en] #slips .slip-completion {font-size:clamp(7px,1.35dvh,13px);}
 #slips .bamboo-future {position:absolute;left:50%;bottom:23%;transform:translateX(-50%);font-size:clamp(11px,1.5dvh,16px);white-space:nowrap;color:#5e4b32;}
 #slips [data-kind=tutorial] .bamboo-level-name,#preview-slip[data-kind=tutorial] .bamboo-level-name {color:#763925;}
 @media(hover:hover) and (pointer:fine){
-  #slips .bamboo-level::before {transition:scale .21s ease-out,filter .18s ease-out;}
-  #slips .bamboo-level:not(:disabled):hover::before {scale:1.025;filter:brightness(1.09);}
+  #slips .bamboo-level::before {transition:filter .18s ease-out;}
+  #slips .bamboo-level:not(:disabled):hover {--slip-grow:1.025;z-index:2;}
+  #slips .bamboo-level:not(:disabled):hover::before {filter:brightness(1.09);}
   #slips .bamboo-level:not(:disabled):hover .bamboo-level-name {color:#772f1d;}
 }
 #library .catalog-turn {
@@ -118,8 +125,6 @@ html[lang=en] #slips :is([data-kind=level],[data-upcoming]) .bamboo-level-name,h
   #slips .bamboo-level-name,#preview-slip .bamboo-level-name {font-size:clamp(23px,4dvh,34px);}
 }
 @media (max-height:460px) {
-  #library {--top-edge:max(52px,calc(env(safe-area-inset-top) + 46px));--bottom-edge:8px;}
-  #slips .bamboo-level-track {padding:8px 0 var(--bottom-edge);}
   #slips .bamboo-level-name {font-size:clamp(18px,6vh,26px);}
   #slips :is([data-kind=level],[data-upcoming]) .bamboo-level-name {font-size:min(10dvh,calc(var(--slip-width) * .79));}
   #catalog-preview .catalog-copy {font-size:14px;line-height:1.55;}

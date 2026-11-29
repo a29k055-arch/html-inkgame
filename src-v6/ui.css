@@ -83,3 +83,45 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
 @media(max-width:445px) {
   body[data-version=v6] #revealMeter header {font-size:9px;column-gap:2px;}
 }
+
+/* The feedback wash lives below the HUD; it needs no per-frame canvas pass. */
+#damage-edge {
+  --red-edge:clamp(24px,10vmin,86px);
+  position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;
+  background:
+    linear-gradient(to right,#a331326e,transparent) left center / var(--red-edge) 100% no-repeat,
+    linear-gradient(to left,#a331326e,transparent) right center / var(--red-edge) 100% no-repeat,
+    linear-gradient(to bottom,#a331326e,transparent) center top / 100% var(--red-edge) no-repeat,
+    linear-gradient(to top,#a331326e,transparent) center bottom / 100% var(--red-edge) no-repeat;
+  transition:opacity .28s ease;
+}
+#damage-edge.active {opacity:1;transition-duration:.12s;}
+#pond-toast {
+  position:absolute;left:50%;top:max(66px,calc(env(safe-area-inset-top) + 57px));
+  transform:translateX(-50%);width:max-content;max-width:calc(100% - 270px);
+  box-sizing:border-box;padding:8px 14px;border-radius:11px;color:#394034;
+  background:#f7f1e2ed;border:1px solid #b5a78a8a;box-shadow:0 3px 12px #423b2915;
+  font-size:clamp(12px,1.15vw,15px);line-height:1.55;text-align:center;
+  pointer-events:none;text-wrap:balance;animation:pond-toast-in .22s ease both;
+}
+#pond-toast[hidden] {display:none;}
+@keyframes pond-toast-in {from {opacity:0;translate:0 -4px;} to {opacity:1;translate:0 0;}}
+#inventory .slot {position:relative;}
+#inventory .slot::after {
+  position:absolute;right:-2px;bottom:-1px;display:grid;place-items:center;
+  width:19px;height:19px;background:#4e5347;color:#fbf5e6;
+  border:1px solid #e8e1ca;border-radius:6px;
+  font:600 11px/1 system-ui,sans-serif;pointer-events:none;
+}
+#inventory .slot:nth-child(1)::after {content:"1";}
+#inventory .slot:nth-child(2)::after {content:"2";}
+#inventory .slot:nth-child(3)::after {content:"3";}
+.mobile #inventory .slot::after {display:none;}
+@media(max-width:700px){
+  #pond-toast{
+    top:max(56px,calc(env(safe-area-inset-top) + 46px));left:12px;transform:none;
+    max-width:calc(100% - 110px);padding:6px 10px;font-size:12px;
+  }
+}
+@media(pointer:coarse){#inventory .slot::after {display:none;}}
+@media(prefers-reduced-motion:reduce){#pond-toast{animation:none;}#damage-edge{transition:none;}}

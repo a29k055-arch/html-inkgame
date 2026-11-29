@@ -133,7 +133,7 @@ export function createGround(world,url,profile={paint:2560,trail:2}) {
   const image=painting(url);
   const drift=createInkDrift();
   const drawFood=createFoodPainter(world.foodField);
-  const contact=profile.trail===2&&profile.paint>1792?createWetContact(world,drift):{layer:{width:0,height:0},stamp(){}};
+  const contact=profile.wetContact===true?createWetContact(world,drift):{layer:{width:0,height:0},stamp(){}};
   let painter,clock=0;
   return {image,get layer(){return painter?.layer;},draw(ctx) {
     if(image.complete && image.naturalWidth) {
@@ -154,7 +154,7 @@ export function createGround(world,url,profile={paint:2560,trail:2}) {
   }};
 }
 
-export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=false) {
+export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=false,shortWake=false) {
   const renderer=createRevealRenderer(canvas,quality,{world,ground,npcPainter:npcs,TrailClass:CometTrail,
     collisionOutline:{enabled:false}},forceFallback);
   // The pool camera only projects the finished wet field. Its independent
@@ -163,7 +163,7 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
   let solver=null;
   const prepareSolver=p=>{
     const width=renderer.viewW,height=renderer.viewH,shortSide=Math.min(width,height);
-    const frame=renderer.inkFrame=p.form?.species==='dragon'?npcs.playerFrame(p):null;
+    const frame=renderer.inkFrame=p.form?.species==='dragon'?npcs.playerFrame?.(p):null;
     // Keep all articulated dragon emitters, including a tail longer than a
     // viewport, inside the simulation regardless of its swimming direction.
     const cx=frame?(frame.minX+frame.maxX)/2:p.x,cy=frame?(frame.minY+frame.maxY)/2:p.y;
@@ -197,7 +197,7 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
     if(!renderer.fallback)c.globalAlpha*=.55;
     c.drawImage(source,solver.x,solver.y,width,height);
     c.restore();
-    if(renderer.fallback)return;
+    if(renderer.fallback||shortWake)return;
     const reach=Math.max(12,p.r*2.5);
     const sx=source.width/width,sy=source.height/height;
     patch.clearRect(0,0,nearInk.width,nearInk.height);
@@ -222,8 +222,9 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
       const profile=inherited();
       // A released stick stops the source, not the evaporation clock of dye
       // already on the water. V5 raised both decay and containment at rest.
-      frameProfile={...profile,decay:Math.min(profile.decay??.16,.42)*(1-.15*jetMix),
-        tailFade:Math.min(profile.tailFade??0,.31),wakeRetention:1};
+      frameProfile=shortWake?{...profile,decay:Math.max(profile.decay??.16,1.8),tailFade:.85,wakeRetention:.26}
+        :{...profile,decay:Math.min(profile.decay??.16,.42)*(1-.15*jetMix),
+          tailFade:Math.min(profile.tailFade??0,.31),wakeRetention:1};
       return frameProfile;
     };
   }
@@ -242,15 +243,14 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
     jetMix+=(Number(released)-jetMix)*(1-Math.exp(-dt*(released?10:2)));
     frameProfile=null;
     if(renderer.fallback){
-      renderer.trail.preset={...nativeTrail,life:.68+.38*jetMix,maxLife:1.1+.68*jetMix,
-        length:90+55*jetMix,opacity:.22+.04*jetMix};
+      renderer.trail.preset={...nativeTrail,opacity:0};
     }
     renderer.step(dt,p);
     if(renderer.fallback)return;
     // V5's shrimp lives in a glass bubble. V6 also wets the painted animal
     // inside that bubble. Use the measured, deformed rig sections, not the disk.
     if(p.form?.species==='shrimp' && dt>0) {
-      const record=npcs.records.get(p),pose=npcs.playerPose(p),cam=fluid.livingCamera;
+      const record=npcs.records?.get(p),pose=npcs.playerPose?.(p),cam=fluid.livingCamera;
       if(record && pose && cam) {
         const {creature,calibration,anchor,scale}=record;
         const sections=calibration.bodySections.map(s=>{

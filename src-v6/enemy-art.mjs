@@ -116,11 +116,11 @@ export function createEnemyArt() {
   const phases = new WeakMap();
   let blue,red,grey;
   function materials(){if(!blue){blue=makePigment('61,157,184');red=makePigment('183,76,75');grey=makePigment('51,61,62');}}
-  function corona(c,e,phase,t,scale,material){
+  function corona(c,e,phase,t,scale,material,detail=3){
     const r=e.r,extent=r*auraExtent;
     c.save();c.translate(e.x,e.y);
     square(c,material.wash,extent);
-    if(r*scale>=2.5){
+    if(detail>=3&&r*scale>=2.5){
       c.rotate(phase+t*(e.type==='hole'?.079:.046));
       if(r*scale<88){
         // At overview scale each fleck moves a fraction of a screen pixel
@@ -180,20 +180,14 @@ export function createEnemyArt() {
     return levels;
   }
   const ready=Promise.all([
-    loadPainting(new URL('./art/light/urchin-ink.webp',import.meta.url)).then(im=>smallUrchin=im),
-    loadPainting(new URL('./art/light/vortex-ink.webp',import.meta.url)).then(im=>smallVortex=im)
+    loadPainting(enemyArtFiles.urchin).then(im=>{smallUrchin=urchin=im;}),
+    loadPainting(enemyArtFiles.vortex).then(im=>{smallVortex=vortex=im;})
   ]);
   let fullReady;
   function prepareFull(){return fullReady??=Promise.all([
-    loadPainting(enemyArtFiles.urchin).then(image => {
-      urchin = image;
-      urchinDetail = softCenter(image, .51, .66);
-    }),
+    ready.then(()=>{urchinDetail=softCenter(urchin,.51,.66);}),
     loadPainting(enemyArtFiles.spines).then(image => { spines = image; }),
-    loadPainting(enemyArtFiles.vortex).then(image => {
-      vortex = image;
-      vortexThroat = softCenter(image, .25, .63);
-    })
+    ready.then(()=>{vortexThroat=softCenter(vortex,.25,.63);})
   ]);}
   function detailed(){
     materials();if(thumbnails.size)return;
@@ -231,7 +225,7 @@ export function createEnemyArt() {
     }
     detailed();
     const tile=thumbnails.get(enemy.type);
-    if(tile&&(detail===2||enemy.r*scale<=34)&&!(enemy.absorption&&worldTime-enemy.absorption.lastAt<.6)){
+    if(tile&&enemy.r*scale<=34&&!(enemy.absorption&&worldTime-enemy.absorption.lastAt<.6)){
       const cycle=worldTime/(2.6+.3*Math.sin(phase))+phase/TAU;
       const frame=Math.floor((cycle-Math.floor(cycle))*frames),radius=enemy.r*compositeExtent;
       const px=radius*scale*2,level=tile[Number(edible)][px>56?0:px>28?1:px>14?2:px>7?3:4];
@@ -244,7 +238,7 @@ export function createEnemyArt() {
     }
     // The simulation radius is stable when a tip or a thin painted mist moves.
     const radius = enemy.r / coreFraction[enemy.type];
-    corona(context,enemy,phase,worldTime,scale,edible?blue:red);
+    corona(context,enemy,phase,worldTime,scale,edible?blue:red,detail);
     context.save();
     context.translate(enemy.x, enemy.y);
     if (hole) {
@@ -286,7 +280,7 @@ export function createEnemyArt() {
     // The dying membrane thins to nothing; its interior stays clear and
     // the ink grains travel over the expanding edge just like a rival's wash.
     c.globalAlpha*=Math.min(1,Math.max(0,(shot.lifetime-shot.age)/.14));
-    corona(c,shot,shot.angle||0,t+shot.age,scale,grey);
+    corona(c,shot,shot.angle||0,t+shot.age,scale,grey,detail);
     c.restore();
   }
   return {ready,prepareFull,draw,drawBubble};

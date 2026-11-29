@@ -1,4 +1,8 @@
 /* The full V5 painting, brush menu and opening panels are styled by its shipped stylesheet. */
+/* V5 LoadingScroll sets an inline z-index of 9. Keep the paper doors and
+   rollers over the loading panel; the actionable failure overlay stays above both. */
+body[data-version=v6] #homeScroll {z-index:10;}
+body[data-version=v6] #loading.load-failed {z-index:11!important;}
 #loading .loading-panel {width:min(370px,87vw);gap:4px}
 #loading #loadProgress {position:absolute;width:1px!important;height:1px;margin:0;clip-path:inset(100%);overflow:hidden}
 #bamboo-load {display:block;width:100%;height:58px}
@@ -19,4 +23,26 @@ html[data-settings-only] #stage{visibility:hidden;pointer-events:none;}
 #loading .loading-panel{bottom:max(3px,env(safe-area-inset-bottom,0px));}
 #bamboo-load{height:clamp(20px,7.2dvh,32px);}}
 
-.preference-heading{font-size:1em;margin:12px 0 3px;border-bottom:1px solid #b6a78b;padding-bottom:4px}.preference-note{font-size:.8em;line-height:1.45;margin:0 0 8px;color:#685d48}#settings .panel{max-height:88dvh;overflow:auto}
+/* Settings: a stable footer and five short pages fit portrait and landscape screens. */
+#settings{overflow:hidden;scrollbar-gutter:auto;max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}
+#settings .panel{box-sizing:border-box;width:min(580px,calc(100vw - 24px));height:min(560px,calc(100dvh - 24px));display:flex;flex-direction:column;gap:12px;padding:clamp(12px,3vw,28px);overflow:hidden}
+#settings-title{flex-shrink:0;font-size:clamp(20px,4vw,28px)}
+#settings-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;flex-shrink:0;border-bottom:1px solid #a7957559}
+#settings-tabs button{font:inherit;font-size:clamp(10px,2.65vw,14px);line-height:1.2;padding:8px 2px 10px;min-height:40px;color:#73684f;outline-offset:-3px;border:0;border-bottom:2px solid transparent;background:transparent;cursor:pointer}
+#settings-tabs button[aria-selected=true]{color:#3d4536;border-bottom-color:#58664d;background:#b8bba21e;font-weight:600}
+.settings-content{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable}
+.settings-page{display:grid;align-content:start;gap:10px;padding:3px 6px 8px 1px}
+.settings-page[hidden],#settings [hidden]{display:none!important}
+#settings .settings-page label{padding-bottom:8px;border-bottom:1px solid #92856418;min-height:44px;gap:8px}
+#settings .settings-page select{min-width:0;max-width:62%;text-overflow:ellipsis}
+#settings .settings-page input[type=checkbox]{width:20px;height:20px;accent-color:#58664d;flex-shrink:0}
+#settings .settings-page input[type=range]{min-width:0;accent-color:#58664d}
+#settings .preference-note{font-size:12px;line-height:1.5;color:#685d48;margin-top:-6px;padding-bottom:2px}
+#rim-opacity-value{width:42px;flex-shrink:0;text-align:right;font-variant-numeric:tabular-nums}
+.settings-footer{display:flex;align-items:stretch;gap:8px;flex-shrink:0;border-top:1px solid #a7957559;padding-top:10px}
+#settings .settings-footer button{flex:1;min-width:0;min-height:42px;margin:0;padding:8px 3px;font-size:clamp(11px,2.8vw,14px);line-height:1.35}
+#settings .settings-footer #resetData{color:#976c57;font-size:inherit}
+#settings .settings-footer #closeSettings{flex:1.15}
+@media(max-height:440px){#settings .panel{gap:6px;padding:9px 16px}#settings-title{font-size:19px}#settings-tabs button{min-height:33px;padding:5px 2px}#settings .settings-footer{padding-top:6px}#settings .settings-footer button{min-height:34px}}
+
+#settings .music-credits{font-size:11px;color:#756a55;text-underline-offset:3px;line-height:1.5}

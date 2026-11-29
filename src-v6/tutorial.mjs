@@ -56,7 +56,7 @@ const actionClue={
 export function tutorialHint(t,lang='zh',touch=false,movement='stick'){
   if(t.phase==='intro')return introductions[t.index][lang];
   if((t.phase==='hold'||t.phase==='fade-out'||t.done)&&results[t.key])return results[t.key][lang];
-  if(t.key==='move'&&movement==='tap')return line('点击右侧淡蓝圈，墨球会游向目的地。可在设置切换拖动摇杆。','右の水色の輪をタップすると、墨がそこへ泳ぎます。設定でスティック操作にも変更できます。','Tap the blue rival to swim toward it. Switch to joystick controls in Settings.')[lang];
+  if(t.key==='move'&&movement==='tap')return line('点一下右侧的淡蓝圈。按住拖动可随时改向，松手后会游到最后指的位置。','右の水色の輪をタップしてみましょう。押したまま動かすと方向が変わり、離すと最後に指した場所まで泳ぎます。','Tap the blue rival on the right. Hold and drag to steer. Release to swim to the last spot you pointed at.')[lang];
   if(t.key==='move')return (touch?touchMove:keyboardMove)[lang];
   if(t.key==='jet'&&!touch)return keyboardJet[lang];
   if(t.key==='eat'&&movement==='tap')return line('点击淡蓝圈的中心，贴住它吸收墨量。','水色の輪の中心をタップし、触れたまま墨を吸収しましょう。','Tap the centre of the blue rival and stay in contact to absorb ink.')[lang];

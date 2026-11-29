@@ -1,4 +1,5 @@
 import {createLevelScroll} from '../assets/ui/bamboo-scroll/bamboo-scroll.js?v=4296ecc';
+import {bindCatalogueCords} from './catalog-cords.mjs';
 import {POND_ARTWORKS} from './artworks.mjs';
 import {LEVELS,TUTORIALS,TRIAL} from './levels.mjs';
 
@@ -36,7 +37,8 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
   const start=$('start'),back=$('preview-back'),image=$('preview-art');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   let current=null, flight=null;
-  const bamboo=createLevelScroll(slips,entries.map(entry=>({name:'',locked:entry.kind==='future'})),show);
+  const bamboo=createLevelScroll(slips,entries.map(entry=>({name:'',locked:entry.kind==='future'})),show,{liftPx:0});
+  bindCatalogueCords(slips,bamboo.buttons);
   bamboo.buttons.forEach((button,i)=>{
     const entry=entries[i];
     if(entry.kind==='future')button.dataset.upcoming='true';
@@ -128,6 +130,7 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
     const old=current;
     flight?.cancel();flight=null;current=null;
     preview.hidden=true;slips.inert=false;library.dataset.view='scroll';
+    for(const button of bamboo.buttons)button.setAttribute('aria-pressed','false');
     if(focus&&old!==null)bamboo.buttons[old].focus({preventScroll:true});
   }
   function open(group,index=0){

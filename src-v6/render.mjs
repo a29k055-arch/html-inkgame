@@ -69,59 +69,23 @@ class PondPainter extends HeadFirstPainter {
   }
 }
 
-function flowToVortex(c,w,e,z) {
-  const transfer=e.absorption;
-  if(!transfer||w.time-transfer.lastAt>.20||transfer.amount<=0)return;
-  const p=w.player,theta=Math.atan2(e.y-p.y,e.x-p.x),dx=Math.cos(theta),dy=Math.sin(theta);
-  const ax=p.x+dx*p.r*.57,ay=p.y+dy*p.r*.57,bx=e.x-dx*e.r*.12,by=e.y-dy*e.r*.12;
-  const width=Math.min(e.r,p.r)*.37,age=w.time-transfer.startedAt;
-  const fade=clamp(age*8+.16,0,1)*clamp(1-(w.time-transfer.lastAt)/.20,0,1);
-  c.save();c.globalAlpha=fade;c.lineCap='round';
-  // Individual wet threads converge at the lip and are drawn into its centre.
-  for(let i=-2;i<=2;i++){
-    const wave=Math.sin(w.time*5+i*1.83),s=i/2;
-    const bend=width*(s*.78+wave*.20);
-    c.strokeStyle=i===0?'rgba(23,28,26,.62)':'rgba(49,58,51,.31)';
-    c.lineWidth=Math.max(.8/z,width*(i===0?.32:.14));
-    c.beginPath();c.moveTo(ax-dy*s*width,ay+dx*s*width);
-    c.bezierCurveTo(ax+(bx-ax)*.38-dy*bend,ay+(by-ay)*.38+dx*bend,
-      ax+(bx-ax)*.76+dy*bend,ay+(by-ay)*.76-dx*bend,bx,by);c.stroke();
-    const u=(w.time*1.62+i*.21+1)%1,slip=(1-u)*(s*width+wave*.13*width);
-    const x=ax+(bx-ax)*u-dy*slip,y=ay+(by-ay)*u+dx*slip;
-    c.fillStyle='rgba(29,36,31,.79)';c.beginPath();c.ellipse(x,y,Math.max(1.4/z,width*.34)*(1-u*.48),
-      Math.max(.8/z,width*.13),theta,0,TAU);c.fill();
+// Draw one continuous, feathered link between the two physical centres.
+function inkLink(c,receiver,donor,t,z,red,alpha=1){
+  const dx=donor.x-receiver.x,dy=donor.y-receiver.y,d=Math.hypot(dx,dy);
+  if(d*z<1)return;
+  const width=clamp(Math.min(receiver.r||10,donor.r||8)*.12,.75/z,3.5/z);
+  const bend=Math.min(d*.12,7/z)*Math.sin(t*5);
+  const mx=(receiver.x+donor.x)/2-dy/d*bend,my=(receiver.y+donor.y)/2+dx/d*bend;
+  const rgb=red?'174,62,62':'48,143,177';
+  c.save();c.globalAlpha*=alpha;c.lineCap='round';
+  for(const [scale,opacity] of [[4,.10],[2.2,.19],[1,.66]]){
+    c.lineWidth=width*scale;c.strokeStyle='rgba('+rgb+','+opacity+')';
+    c.beginPath();c.moveTo(receiver.x,receiver.y);c.quadraticCurveTo(mx,my,donor.x,donor.y);c.stroke();
   }
-  // The same integer comes from the simulation's transferred mass at both ends.
-  const amount=Math.floor(transfer.amount);
-  if(amount>=1 && z*(e.r+p.r)>26){
-    c.font='600 '+(clamp((e.r+p.r)*z*.21,12,18)/z)+'px serif';c.textAlign='center';
-    c.lineWidth=2.8/z;c.strokeStyle='rgba(245,236,214,.92)';
-    for(const [body,sign,color] of [[p,'−','#934b40'],[e,'+','#3c4941']]){
-      const y=body.y-body.r-7/z;c.strokeText(sign+amount,body.x,y);c.fillStyle=color;c.fillText(sign+amount,body.x,y);
-    }
-  }
-  c.restore();
-}
-
-function flowFromPrey(c,w,e,z){
-  const age=w.time-e.sipLastAt;
-  if(!Number.isFinite(age)||age>.19)return;
-  const p=w.player,dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy);
-  if(d<.5||d*z<4)return;
-  const nx=dx/d,ny=dy/d,bx=p.x-nx*p.r*.72,by=p.y-ny*p.r*.72;
-  const width=Math.min(e.r,p.r)*.19;
-  c.save();c.lineCap='round';c.globalAlpha=Math.max(0,1-age/.19);
-  for(let i=0;i<3;i++){
-    const side=(i-1)*width*.7,bend=Math.sin(w.time*6+i*2)*width;
-    const x=e.x-ny*side,y=e.y+nx*side;
-    const g=c.createLinearGradient(x,y,bx,by);
-    g.addColorStop(0,'rgba(42,97,111,0)');g.addColorStop(.28,'rgba(49,94,98,.35)');
-    g.addColorStop(.84,'rgba(39,56,56,.45)');g.addColorStop(1,'rgba(32,43,40,0)');
-    c.strokeStyle=g;c.lineWidth=Math.max(.62/z,width*(i===1?.48:.25));
-    c.beginPath();c.moveTo(x,y);
-    c.quadraticCurveTo((x+bx)*.5-ny*bend,(y+by)*.5+nx*bend,bx,by);c.stroke();
-  }
-  c.restore();
+  // Wet pigment pulses from the donating body back to the absorbing centre.
+  const u=1-((t*1.75)%1),v=1-u;
+  const x=v*v*receiver.x+2*v*u*mx+u*u*donor.x,y=v*v*receiver.y+2*v*u*my+u*u*donor.y;
+  c.fillStyle='rgba('+rgb+',.9)';c.beginPath();c.arc(x,y,width*1.7,0,TAU);c.fill();c.restore();
 }
 
 function drawProjectiles(c,w,z,art,detail) {
@@ -156,7 +120,7 @@ function drawMote(c,d){
 // The native fluid is a transparent image and must be composited in the
 // same stack as a painted animal. A global fluid overlay would leak through
 // the leaves, while a background-only fluid would disappear below blue prey.
-function drawPond(renderer,arena,w,npcs,effects,art,settings){
+function drawPond(renderer,arena,w,npcs,effects,art,settings,transfers){
   const c=renderer.ctx,cam=renderer.camera,z=cam.scale,hero=arena.player;
   const food=[],threats=[],dragons=[];
   for(const e of arena.entities){
@@ -169,16 +133,23 @@ function drawPond(renderer,arena,w,npcs,effects,art,settings){
   const paintCreature=e=>npcs.draw(c,e);
   const showPlants=kind=>{
     for(const item of arena.items){
-      if(item.kind===kind&&renderer.visible(item,plantExtent(item)))drawPlant(c,item);
+      if(item.kind===kind&&renderer.visible(item,plantExtent(item))){
+        c.save();
+        if(kind==='leaf'){
+          const gap=Math.hypot(w.player.x-item.x,w.player.y-item.y)-item.r;
+          c.globalAlpha*=.42+.58*clamp(gap/Math.max(8,w.player.r*.28),0,1);
+        }
+        drawPlant(c,item);c.restore();
+      }
     }
   };
   const drawHero=()=>{
     if(hero.dead)return;
-    renderer.trail.draw(c,'ink',{...cam,width:renderer.viewW,height:renderer.viewH});
+    // The trail is the actual GPU-fluid field; low settings have no synthetic wake.
     renderer.drawWorldInk(c);
     if(hero.outgoingPaint)paintCreature(hero.outgoingPaint);
     if(hero.form)npcs.drawPlayer(c,hero);
-    drawPlayerRim(c,w.player,z);
+    if(settings.showRim){c.save();c.globalAlpha*=settings.rimOpacity;drawPlayerRim(c,w.player,z);c.restore();}
   };
   c.clearRect(0,0,renderer.viewW,renderer.viewH);c.fillStyle='#e7dfcc';
   c.fillRect(0,0,renderer.viewW,renderer.viewH);
@@ -189,16 +160,27 @@ function drawPond(renderer,arena,w,npcs,effects,art,settings){
   showPlants('flower');
   for(const e of food.sort(byRadius)){
     paintCreature(e);
-    if(e.sipLastAt!==undefined)flowFromPrey(c,w,e,z);
+
   }
   if(settings.aura>=2)effects.drawWorld(c,arena,z);drawProjectiles(c,w,z,art,settings.aura);
   const dragon=hero.form?.species==='dragon';
   if(!dragon)drawHero();
   for(const e of threats.sort(byRadius))paintCreature(e);
-  for(const e of threats)if(e.type==='hole')flowToVortex(c,w,e,z);
+
   showPlants('leaf');
   dragons.forEach(paintCreature);
   if(dragon)drawHero();
+  for(const e of w.enemies){
+    if(!renderer.visible(e,e.r+12))continue;
+    const damageAge=w.time-(e.damageLastAt??e.absorption?.lastAt??-Infinity);
+    const sipAge=w.time-(e.sipLastAt??-Infinity);
+    if(damageAge<.20)inkLink(c,e,w.player,w.time,z,true,1-damageAge/.20);
+    else if(sipAge<.20)inkLink(c,w.player,e,w.time,z,false,1-sipAge/.20);
+  }
+  for(const e of transfers){
+    const age=w.time-e.time;
+    if(age<.32)inkLink(c,w.player,e,w.time,z,false,1-age/.32);
+  }
   c.restore();renderer.endWorldClip();
 }
 
@@ -217,40 +199,50 @@ function drawFocus(c,focus,cam,w,h,t) {
 
 export function createRenderer(canvas) {
   const enemyArt=createEnemyArt(),effects=new PondEffects();
-  let quality=defaultQuality(),fieldQuality=0,ink=null,npcs=null,assets=null,world=null,ground=null;
+  let quality=defaultQuality(),resolution=1080,showRim=true,rimOpacity=1,fieldQuality=0,ink=null,npcs=null,assets=null,world=null,ground=null;
   let previousTime=-1,hero=null,proxies=new WeakMap(),preparation=null,forceFallback=false;
-  let basic;
+  let basic,transfers=[],transferCursor=0,fieldResolution=0;
+  const renderProfile=()=>({...profile(quality),resolution,paint:resolution===720?1280:2560,wetContact:quality===5,showRim,rimOpacity});
   const prepare=()=>{
     basic??=Promise.all([preloadPlants(),enemyArt.ready]);
-    if(!profile(quality).fluid)return basic;
+    if(quality<4)return basic;
     if(!preparation)preparation=Promise.all([preloadLivingCreatures(),basic,enemyArt.prepareFull()])
       .then(async ([loaded])=>{await prepareDragonGlide(loaded);assets=loaded;})
       .catch(e=>{preparation=null;throw e;});
     return preparation;
   };
+  function sizeOutput(renderer,settings){
+    const resize=renderer.resize.bind(renderer);
+    renderer.resize=()=>{
+      resize();
+      const d=Math.min(devicePixelRatio||1,settings.resolution/Math.min(renderer.viewW,renderer.viewH));
+      canvas.width=Math.round(renderer.viewW*d);canvas.height=Math.round(renderer.viewH*d);
+      renderer.ctx.setTransform(d,0,0,d,0,0);
+    };
+    renderer.resize();
+  }
   function enter(w,url) {
     if(ink){ink.renderer.dispose();ink=null;}
-    world=w;previousTime=-1;proxies=new WeakMap();effects.clear();
+    world=w;previousTime=-1;proxies=new WeakMap();effects.clear();transfers=[];transferCursor=w.events.length;
     hero={id:'human',controller:{type:'human'},effects:{},aim:{x:1,y:0},
       x:w.player.x,y:w.player.y,r:w.player.r,form:null,painted:false};
-    const settings=profile(quality);
+    const settings=renderProfile();
     ground=createGround(w,url,settings);
-    if(settings.fluid&&assets){
-      npcs=new PondPainter(assets,enemyArt);npcs.quality=settings.fluid;npcs.detail=settings.aura;
-      ink=createPondInk(canvas,w,ground,npcs,settings.fluid,forceFallback);
-      const renderer=ink.renderer,resize=renderer.resize.bind(renderer);
-      renderer.resize=()=>{resize();const d=Math.min(devicePixelRatio||1,settings.dpr);canvas.width=Math.round(renderer.viewW*d);canvas.height=Math.round(renderer.viewH*d);renderer.ctx.setTransform(d,0,0,d,0,0);};
-      renderer.resize();
+    if(settings.fluid&&(quality===3||assets)){
+      npcs=quality>=4?new PondPainter(assets,enemyArt):simpleAnimals(enemyArt,settings);
+      npcs.quality=settings.fluid;npcs.detail=settings.aura;
+      ink=createPondInk(canvas,w,ground,npcs,settings.fluid,forceFallback,quality===3);
+      sizeOutput(ink.renderer,settings);
     }else{
       npcs=simpleAnimals(enemyArt,settings);ink=lightInk(canvas,w,ground,settings);
     }
-    npcs.pond=w;fieldQuality=quality;
+    npcs.pond=w;fieldQuality=quality;fieldResolution=resolution;
   }
   function syncHero(p) {
     const species=p.form==='ink'?null:p.form;
     const rig=species?(p.activeItem?.rigId||LIVING_RIGS[species]):null;
     if((hero.form?.rigId??null)!==rig){
-      const painted=hero.painted&&!ink.renderer.light?captureForm(npcs,hero,ink.renderer):null;
+      const painted=hero.painted&&fieldQuality>=4&&!ink.renderer.light?captureForm(npcs,hero,ink.renderer):null;
       hero.outgoingPaint=painted?{id:'morph',morphGhost:painted,x:hero.x,y:hero.y,r:hero.r,opacity:1}:null;
       hero.morphStarted=painted?world.time:undefined;
     }
@@ -287,9 +279,10 @@ export function createRenderer(canvas) {
       plants.push({x:l.x,y:l.y,r:l.r,renderSize:l.r*2.1,kind:'leaf',variant:0});
       for(const f of l.flowers)plants.push({x:f.x,y:f.y,r:f.r,renderSize:f.r*2.45,kind:'flower',variant:f.slot%3});
     }
+    for(const f of w.detachedFlowers||[])plants.push({x:f.x,y:f.y,r:f.r,renderSize:f.r*2.45,kind:'flower',variant:f.slot%3});
     const hw=canvas.clientWidth/(2*view.scale)+12,hh=canvas.clientHeight/(2*view.scale)+12;
     const bounds={left:view.x-hw,top:view.y-hh,right:view.x+hw,bottom:view.y+hh,
-      pixelScale:view.scale*Math.min(devicePixelRatio||1,profile(quality).dpr)};
+      pixelScale:view.scale*Math.min(devicePixelRatio||1,resolution/Math.min(canvas.clientWidth,canvas.clientHeight))};
     ground.bounds=profile(quality).aura<2||view.scale<.48?bounds:null;
     const foods=ground.bounds?[]:[...visibleFood(w.foodField,bounds.left,bounds.top,bounds.right,bounds.bottom)];
     for(const d of w.drops)foods.push({x:d.x,y:d.y,r:d.r,rot:d.angle||0,alpha:d.ready?.74:.28,shape:d.shape||'circle'});
@@ -297,12 +290,12 @@ export function createRenderer(canvas) {
       waves:[],speed:()=>w.speed,magnetField:{active:hero.effects.magnet,reach:w.player.r+magnetReach(w.player)}};
   }
   function render(w,view,options={}) {
-    if(world!==w||fieldQuality!==quality||(ink?.renderer.light&&profile(quality).fluid&&assets))enter(w,options.artwork);
+    if(world!==w||fieldQuality!==quality||fieldResolution!==resolution||(ink?.renderer.light&&quality>=4&&assets))enter(w,options.artwork);
     const renderer=ink.renderer;
     if(renderer.viewW!==innerWidth||renderer.viewH!==innerHeight)renderer.resize();
     // The dye lives in the pond. Zooming changes how it is sampled on screen;
     // rebuilding its simulation grid here would erase a still-wet trail.
-    const settings=profile(quality);
+    const settings=renderProfile();
     renderer.mobile=document.body.dataset.controls?document.body.classList.contains('mobile'):matchMedia('(pointer:coarse)').matches;
     const dt=previousTime<0?1/60:clamp(w.time-previousTime,0,.1);
     previousTime=w.time;
@@ -315,7 +308,15 @@ export function createRenderer(canvas) {
       ground.update(dt,renderer,hero);
       if(settings.aura>=2)effects.update(dt,arena,viewport);
     }
-    drawPond(renderer,arena,w,npcs,effects,enemyArt,settings);
+    // One-off pickups and the final enemy mouthful remain visible briefly
+    // after the corresponding simulation body disappears.
+    for(;transferCursor<w.events.length;transferCursor++){
+      const event=w.events[transferCursor];
+      if(['eat','flower','pickup'].includes(event.type)&&Number.isFinite(event.x)&&Number.isFinite(event.y))
+        transfers.push({x:event.x,y:event.y,r:event.r||6,time:event.time});
+    }
+    transfers=transfers.filter(e=>w.time-e.time<.32).slice(-32);
+    drawPond(renderer,arena,w,npcs,effects,enemyArt,settings,transfers);
     hero.painted=true;
     const c=renderer.ctx;
     drawPaperEdge(c,cam,width,height,w);
@@ -328,10 +329,13 @@ export function createRenderer(canvas) {
       c.drawImage(im,-cam.x*cam.scale,-cam.y*cam.scale,w.width*cam.scale,w.height*cam.scale);c.restore();
     }
     Object.assign(window.bokuMetrics??={},{
-      quality,backend:renderer.light?'Light Canvas':renderer.fallback?'V5 Canvas':'V5 LivingInkFluid',heroPreset:renderer.trail.presetKey,
-      heroTrailMode:renderer.light?(settings.trail?'short-canvas':'none'):renderer.fallback?'canvas-fallback':'gpu-cloud',livingInk:renderer.fluid.livingInkMetrics,
+      quality,resolution,backend:renderer.light?'Light Canvas':renderer.fallback?'V5 Canvas':'V5 LivingInkFluid',heroPreset:renderer.trail.presetKey,
+      heroTrailMode:renderer.fallback?'none':quality===3?'short-gpu':'gpu-cloud',livingInk:renderer.fluid.livingInkMetrics,
       artwork:im.currentSrc||im.src,living:npcs.metrics,renderedFrames:(window.bokuMetrics?.renderedFrames||0)+1
     });
+  }
+  function setDisplay(prefs){
+    resolution=Number(prefs.resolution)===720?720:1080;showRim=prefs.showRim!==false;rimOpacity=clamp(Number(prefs.rimOpacity??1),0,1);setQuality(prefs.quality);
   }
   function setQuality(value){
     const next=qualityLevel(value);
@@ -341,11 +345,12 @@ export function createRenderer(canvas) {
   function onRenderError() {
     if(!ink||ink.renderer.fallback)return;
     forceFallback=true;const old=ink.renderer;old.npcs=null;old.dispose();
-    ink=createPondInk(canvas,world,ground,npcs,profile(quality).fluid||'performance',true);
+    ink=createPondInk(canvas,world,ground,npcs,profile(quality).fluid||'performance',true,quality===3);
+    sizeOutput(ink.renderer,renderProfile());
   }
   document.addEventListener('boku:render-error',onRenderError);
   function release(){if(ink)ink.renderer.dispose();ink=null;npcs=null;world=null;ground=null;hero=null;}
-  return {render,setQuality,prepare,release,get mapLayer(){return ground?.layer;},dispose(){
+  return {render,setQuality,setDisplay,prepare,release,get mapLayer(){return ground?.layer;},dispose(){
     document.removeEventListener('boku:render-error',onRenderError);
     release();
   }};

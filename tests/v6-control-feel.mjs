@@ -22,14 +22,16 @@ function stroke(mass,emitting,form){
 
 const small=stroke(START_MASS,false),large=stroke(START_MASS*164,false);
 const smallJet=stroke(START_MASS,true),largeJet=stroke(START_MASS*164,true);
+const massive=stroke(300000,false),massiveJet=stroke(300000,true);
 const fish=stroke(START_MASS,false,'fish'),fishBubble=stroke(START_MASS,true,'fish');
 assert.equal(small.paid,0);assert.equal(large.paid,0);
-assert.ok(small.speed>99&&small.speed<101);
-assert.ok(smallJet.speed/small.speed>1.13&&smallJet.speed/small.speed<1.15);
+assert.ok(small.speed>109&&small.speed<111);
+assert.ok(smallJet.speed/small.speed>1.21&&smallJet.speed/small.speed<1.23);
 assert.ok(large.speed/small.speed>1.85&&large.speed/small.speed<1.9);
-assert.ok(largeJet.speed/large.speed>1.54&&largeJet.speed/large.speed<1.57);
-assert.ok(Math.abs(fish.speed/small.speed-1.6)<1e-6);
-assert.equal(fishBubble.paid,0);assert.equal(fishBubble.speed,fish.speed);
+assert.ok(largeJet.speed/large.speed>1.67&&largeJet.speed/large.speed<1.69);
+assert.ok(Math.abs(fish.speed/small.speed-2.2)<1e-6);
+assert.equal(fishBubble.paid,0);assert.ok(fishBubble.speed>fish.speed*1.21);
+assert.ok(massive.speed>large.speed*1.4&&massiveJet.speed>massive.speed*1.8);
 assert.ok(smallJet.paid>=17&&smallJet.paid<=22);
 assert.ok(largeJet.paid>=22&&largeJet.paid<=28);
 assert.ok(largeJet.paid>smallJet.paid&&largeJet.paid<smallJet.paid*1.5);
@@ -50,4 +52,4 @@ for(const seed of [1,19,263,401])for(const r of [45,80,125])for(const [x,y] of [
     gap.push(nearest/petal);
   }
 }
-console.log({small,smallJet,large,largeJet,fish,flowerLayouts:gap.length/3});
+console.log({small,smallJet,large,largeJet,massive,massiveJet,fish,flowerLayouts:gap.length/3});

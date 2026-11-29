@@ -22,4 +22,11 @@ export function unlockedArtworks(){return new Set(galleryIDs.filter(id=>getSave(
 export function fragmentIds(){return [];}
 export function restoreArtwork(){return false;}
 
-export function resetPondSave(){try{localStorage.removeItem(progressKey);localStorage.removeItem(settingsKey);}catch{}}
+export function resetPondSave(){
+ // Preserve every user preference including language and sound-mute migration.
+ try{
+   const progress=read(progressKey), retained={};
+   for(const key of ['lang','sound'])if(Object.prototype.hasOwnProperty.call(progress,key))retained[key]=progress[key];
+   localStorage.setItem(progressKey,JSON.stringify(retained));
+ }catch{}
+}

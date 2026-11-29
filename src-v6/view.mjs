@@ -7,7 +7,8 @@ export function createCamera(canvas,meter=null) {
   const camera={x:0,y:0,scale:1};
   let zoomRatio=1,offsetX=0,offsetY=0,inspected=null,dragon=false;
   let motion=null,cachedWidth=0,cachedHeight=0,top=0;
-  let growthScale=1,manualZoom=false,mode="staged",allowZoom=true;
+  let growthScale=1,manualZoom=false,mode='auto',allowZoom=true;
+  let stageScale=1,homeRadius=1;
   function ranges(w) {
     const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
     if(width!==cachedWidth||height!==cachedHeight){
@@ -26,12 +27,22 @@ export function createCamera(canvas,meter=null) {
     if(transformed!==dragon){
       dragon=transformed;travel(dragon ? .85 : .7);
     }
-    // Give a growing mote room to see its next meal. Once the player sets a
-    // zoom, keep their framing until the next pond.
-    if(!manualZoom&&!inspected&&!w.tutorial){
-      const radius=2*Math.sqrt(Math.max(1,p.mass??(p.r/2)**2));
-      const desired=mode==="fixed"?1:mode==="auto"?Math.min(1,36/radius):radius<70?1:radius<140?.78:radius<260?.57:.42;
-      growthScale=lerp(growthScale,Math.max(desired,Math.min(1,overview*1.7/initial)),1-Math.exp(-dt*1.65));
+    if(!manualZoom&&!inspected){
+      const radius=p.mass>0?2*Math.sqrt(p.mass):p.r;
+      const floor=Math.min(1,overview*1.12/initial);
+      if(mode==='auto'){
+        // Constant apparent diameter as the mote grows. Leave a small reserve
+        // above a full-map view, still available to the manual zoom control.
+        const wanted=clamp(homeRadius/radius,floor,1.6);
+        growthScale=lerp(growthScale,wanted,1-Math.exp(-Math.max(0,dt)*4));
+      }else{
+        const next=radius<70?1:radius<140?.78:radius<260?.57:.42;
+        if(stageScale!==next){
+          stageScale=next;
+          if(!motion)travel(.7);
+        }
+        growthScale=Math.max(floor,stageScale);
+      }
     }
     const targetScale=clamp(initial*growthScale*zoomRatio*(dragon ? .74 : 1),overview,initial*9);
     let t=1;
@@ -91,10 +102,18 @@ export function createCamera(canvas,meter=null) {
   }
   function reset(w){
     cachedWidth=cachedHeight=0;inspected=motion=null;dragon=w.player.form==='dragon';
+    homeRadius=w.player.mass>0?2*Math.sqrt(w.player.mass):w.player.r;
+    stageScale=1;
     growthScale=1;manualZoom=false;zoomRatio=1;offsetX=offsetY=0;return update(w);
   }
   return {update,zoom,inspect,follow,introduce,reset,
-    configure(next,manual){if(mode!==next||allowZoom!==manual){mode=next;allowZoom=manual;manualZoom=false;zoomRatio=1;offsetX=offsetY=0;inspected=null;travel(.35);}},
+    configure(next,manual=true){
+      const chosen=next==='staged'?'staged':'auto';
+      if(mode!==chosen||allowZoom!==manual){
+        mode=chosen;allowZoom=manual;manualZoom=false;zoomRatio=1;
+        offsetX=offsetY=0;inspected=null;travel(.35);
+      }
+    },
     screenToWorld(w,x,y){const box=canvas.getBoundingClientRect(),{width,height}=ranges(w),p=w.player;
       return {x:clamp(camera.x+(x-box.left-width/2)/camera.scale,p.r,w.width-p.r),y:clamp(camera.y+(y-box.top-height/2)/camera.scale,p.r,w.height-p.r)};
     }};
@@ -145,6 +164,7 @@ export function createMinimap(canvas,onInspect) {
         dot(map,leaf.x,leaf.y,Math.max(1.45,leaf.r*scale),'#799477');
         for(const flower of leaf.flowers)dot(map,flower.x,flower.y,.8,'#fff0c5');
       }
+      for(const flower of world.detachedFlowers||[])dot(map,flower.x,flower.y,.8,'#fff0c5');
       for(const e of world.enemies){
         const r=Math.max(1.05,Math.min(3.2,e.r*scale));
         dot(map,e.x,e.y,r,e.mass<world.player.mass?'#427e8a':'#996759');

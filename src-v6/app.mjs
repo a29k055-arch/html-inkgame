@@ -7,13 +7,14 @@ import {createUI,paintings} from './ui.mjs';
 import {createInput} from './input.mjs';
 import {createCamera,createMinimap} from './view.mjs';
 import {createInkSound} from './sound.mjs';
-import {defaultQuality,profile} from './preferences.mjs';
+import {defaultQuality} from './preferences.mjs';
+import {createFeedback} from './feedback.mjs';
 import {connectOpening} from './opening.mjs';
 
 const canvas=document.querySelector('#world');
 const draw=createRenderer(canvas),camera=createCamera(canvas,document.querySelector('#revealMeter'));
 const minimap=createMinimap(document.querySelector('#minimap'),(x,y)=>{if(running())camera.inspect(world,x,y);});
-const sound=createInkSound();
+const sound=createInkSound(),feedback=createFeedback();
 const STEP=1/60;
 let world=null,tutorial=null,kind='level',index=0,seed=0;
 let tutorialEntrySeed=0,liveLessonChange=false;
@@ -21,7 +22,7 @@ let switching=false,ending=false,resultOpen=false,endedTime=0,accumulator=0,prev
 let readStamp=null;
 let eventOffset=0,scaleMax=1,lastHint='';
 let lastBloomPaintAt=0;
-let opening,quality=defaultQuality(),movement="stick",nextPaint=0,paintElapsed=0;
+let opening,quality=defaultQuality(),fps=60,movement="stick",nextPaint=0,paintElapsed=0;
 const ui=createUI({
   onStart:(k,i)=>start(k,i),
   onRestart:()=>kind==='tutorial' ? start('tutorial',0,{replaySeed:tutorialEntrySeed}) : start(kind,index,{keepSeed:true}),
@@ -31,12 +32,12 @@ const ui=createUI({
     if(!running())return;
     if(useItem(world,slot)){input.blockAction();hudAt=0;}
   },
-  onPause:()=>{input.reset();accumulator=0;previous=0;readStamp=null;},
+  onPause:()=>{feedback.suspend();input.reset();accumulator=0;previous=0;readStamp=null;},
   onLanguage:lang=>{opening?.setLanguage(lang);lastHint='';hudAt=0;},
   onSound:enabled=>{sound.setEnabled(enabled);if(enabled)sound.unlock();},
   onSettings:onReturn=>opening.showSettings(onReturn),
   onCover:()=>{input.reset();opening.show();},
-  onLeave:()=>changeScene(()=>{world=null;tutorial=null;ending=false;draw.release();showLessonBeat(null);ui.home();},Boolean(tutorial))
+  onLeave:()=>changeScene(()=>{feedback.clear();world=null;tutorial=null;ending=false;draw.release();showLessonBeat(null);ui.home();},Boolean(tutorial))
 });
 const input=createInput({
   canvas,actionButton:document.querySelector('#action'),joystick:document.querySelector('#joystick'),stick:document.querySelector('#stick'),
@@ -53,8 +54,8 @@ opening=connectOpening({
   onLanguage:lang=>{if(ui.lang!==lang)ui.setLanguage(lang);},
   onSoundUnlock:()=>sound.unlock(),
   onPreferences:prefs=>{
-    sound.configure(prefs);if(prefs.quality){quality=prefs.quality;draw.setQuality(quality);}
-    movement=prefs.movement||"stick";input.setMode(movement);camera.configure(prefs.cameraMode||"staged",prefs.manualZoom!==false);
+    sound.configure(prefs);if(prefs.quality){quality=prefs.quality;draw.setDisplay(prefs);}fps=[0,30,45,60].includes(Number(prefs.fps))?Number(prefs.fps):60;nextPaint=0;
+    movement=prefs.movement||"stick";input.setMode(movement);camera.configure(prefs.cameraMode||"auto",prefs.manualZoom!==false);
     document.body.dataset.controls=prefs.controls||'auto';
     document.body.classList.toggle('mobile',prefs.controls==='mobile'||(prefs.controls!=='pc'&&matchMedia('(pointer:coarse)').matches));
   },
@@ -90,7 +91,7 @@ function start(nextKind,nextIndex,{keepSeed=false,continuation=false,replaySeed}
     eventOffset=world.events.length;
     scaleMax=Math.max(1,Math.ceil(Math.max(world.largest,world.player.mass)*1.25));
     ending=false;resultOpen=false;endedTime=0;hudAt=0;lastHint='';
-    ui.begin(kind,index);camera.reset(world);
+    ui.begin(kind,index);feedback.begin({mobile:document.body.classList.contains("mobile")||matchMedia("(pointer:coarse)").matches,movement,lang:ui.lang,tutorial:Boolean(tutorial)});camera.reset(world);
     if(!(tutorial&&continuation))camera.introduce(world,3);
     refresh(true);paint(0);
   },nextKind==='tutorial'||Boolean(tutorial),continuation);
@@ -103,7 +104,7 @@ function advanceTutorial(completed){
       start('tutorial',index+1,{continuation:true});
       return;
     }
-    ending=true;resultOpen=true;input.reset();
+    ending=true;resultOpen=true;feedback.clear();input.reset();
     showLessonBeat(null);ui.result(true,world.time);
     return;
   }
@@ -131,10 +132,11 @@ function update(){
   if(world.player.form!==lastForm)input.blockAction();
   const events=world.events.slice(eventOffset);eventOffset=world.events.length;
   if(ui.soundEnabled!==false)sound.events(events,world.player);
+  feedback.update(world,events,ui.lang);
   if(tutorial){
     if(updateTutorial(tutorial,world,events)){advanceTutorial(true);return;}
   }else if(world.status!=='playing'){
-    ending=true;endedTime=0;lastBloomPaintAt=0;input.reset();
+    ending=true;endedTime=0;lastBloomPaintAt=0;feedback.clear();input.reset();
     if(world.status==='won')ui.complete(kind,index);
     refresh(true);
   }
@@ -186,8 +188,8 @@ function frame(now){
   }
   if((!switching||liveLessonChange)&&now>=hudAt){refresh();hudAt=now+80;}
   paintElapsed+=dt;
-  const interval=1000/profile(quality).fps;
-  if(now>=nextPaint-2){
+  const interval=fps?1000/fps:0;
+  if(!fps||now>=nextPaint-2){
     paint(paintElapsed);paintElapsed=0;
     nextPaint=Math.max(now, nextPaint+interval);
     if(nextPaint<=now)nextPaint=now+interval;
@@ -196,7 +198,8 @@ function frame(now){
 window.addEventListener('keydown',e=>{
   if(!world||switching||e.repeat)return;
   if(e.key==='Escape'&&!ending){e.preventDefault();ui.setPaused(!ui.paused);input.reset();}
-  if(running()&&['Digit1','Digit2','Digit3'].includes(e.code)) {
+  if(running()&&/^(Digit|Numpad)[1-3]$/.test(e.code)) {
+    e.preventDefault();
     if(useItem(world,Number(e.code.slice(-1))-1)){input.blockAction();hudAt=0;}
   }
 });

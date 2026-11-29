@@ -2,7 +2,7 @@ import {LoadingScroll} from '../src-v5/ui/loading-scroll.js';
 import {HomeArtwork} from '../src-v5/ink/home-artwork.js';
 import {setupGallery} from '../src-v5/ui/gallery-records.js';
 import {applyTranslations,setLanguage,getLanguage,t,artTitle} from '../src-v5/ui/i18n.js';
-import {defaultQuality,isTouchDevice,qualityLevel,homeQuality} from './preferences.mjs';
+import {defaultPreferences,normalizePreferences,homeQuality} from './preferences.mjs';
 import {POND_ARTWORKS} from './artworks.mjs';
 import {V4_ARTWORKS} from '../src-v5/data/v4-artworks.js';
 import {createBambooLoader} from '../assets/ui/bamboo-scroll/bamboo-scroll.js?v=4296ecc';
@@ -19,8 +19,7 @@ const art=galleryIDs.map(id=>{
   return titles?{...original,titles,title:titles.zh,label:titles.zh,titleKind:'catalogue'}:original;
 });
 const defaultPainting=art.find(entry=>entry.id==='ink-13');
-const cfg={bgmVolume:.28,volume:.3,bgmMuted:false,sfxMuted:false,bgmTrack:'shuffle',sfxStyle:'water',quality:defaultQuality(),movement:isTouchDevice()?'tap':'stick',cameraMode:'staged',manualZoom:true,controls:'auto',homeVisual:'paper',backgroundPolicy:'fixed',...coverSettings()};
-cfg.quality=qualityLevel(cfg.quality);
+const cfg=normalizePreferences(coverSettings());
 let state={phase:'start',loadedBytes:0,totalBytes:0,completed:0,total:0,preparation:0},visible=true;
 let bamboo=null,album=null,ink=null,picture=null,pointerTime=0,lastFrame=0,ending=false,done=false,host=false,settingsOnly=false;
 const action=(name,value)=>window.frameElement?.openingAction?.(name,value);
@@ -90,32 +89,100 @@ $('home').addEventListener('keydown',e=>{
  e.preventDefault();menu[(Math.max(0,i)+(e.key==='ArrowDown'?1:menu.length-1))%menu.length].focus();
 });
 $('grindBtn').onclick=()=>action('play');
-$('settingsBtn').onclick=()=>$('settings').showModal();
+const settingsTabs=[...document.querySelectorAll('[data-settings-tab]')];
+function selectSettingsTab(id,focus=false){
+  for(const button of settingsTabs){
+    const selected=button.dataset.settingsTab===id;
+    button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
+    $(button.getAttribute('aria-controls')).hidden=!selected;
+    if(selected&&focus)button.focus();
+  }
+  document.querySelector('.settings-content').scrollTop=0;
+}
+for(const button of settingsTabs){
+  button.onclick=()=>selectSettingsTab(button.dataset.settingsTab);
+  button.onkeydown=e=>{
+    const current=settingsTabs.indexOf(button);
+    const next=e.key==='ArrowRight'?(current+1)%settingsTabs.length:e.key==='ArrowLeft'?(current+settingsTabs.length-1)%settingsTabs.length:e.key==='Home'?0:e.key==='End'?settingsTabs.length-1:-1;
+    if(next<0)return;e.preventDefault();selectSettingsTab(settingsTabs[next].dataset.settingsTab,true);
+  };
+}
+function openPreferences(inside=false){
+  settingsOnly=inside;displayPrefs();selectSettingsTab('general');
+  if(!$('settings').open)$('settings').showModal();
+}
+$('settingsBtn').onclick=()=>openPreferences();
 $('closeSettings').onclick=()=>$('settings').close();
 $('materialNoticeBtn').onclick=()=>$('materialNotice').showModal();
 $('closeMaterialNotice').onclick=()=>$('materialNotice').close();
 $('settings').addEventListener('close',()=>{if(settingsOnly){settingsOnly=false;action('settings-closed');}});
-$('resetData').onclick=()=>$('resetConfirm').showModal();
+$('resetData').onclick=()=>{if(!settingsOnly)$('resetConfirm').showModal();};
 $('cancelReset').onclick=()=>$('resetConfirm').close();
-$('confirmReset').onclick=()=>{resetPondSave();parent.location.reload();};
+$('confirmReset').onclick=()=>{if(!settingsOnly){resetPondSave();parent.location.reload();}};
 const extraWords={
- zh:{quality:['1 · 极简','2 · 流畅','3 · 标准','4 · 精细','5 · 极致'],detail:['较旧或卡顿设备：无粒子与拖尾，简化动物绘制。','手机推荐（含 iPhone 12 等）：柔和边缘，无拖尾；30 帧目标。','较新手机：短墨尾、柔光；45 帧目标。','电脑推荐：完整流体墨尾、适量粒子，缩减渲染分辨率。','高性能电脑：完整流体、完整粒子和高分辨率。'],move:'操作设置',method:'移动方式',moves:['点击目的地','拖动摇杆'],cam:'视角设置',mode:'镜头模式',modes:['分档拉远','连续自动','固定距离'],manual:'允许手动缩放',hint:'放大时镜头回到墨球；缩小可探索更广的区域。'},
- ja:{quality:['1 · 最軽量','2 · 軽量','3 · 標準','4 · 高画質','5 · 最高画質'],detail:['古い端末向け：粒子・墨の軌跡なし。','スマホ推奨（iPhone 12 など）：柔らかな輪郭、軌跡なし。30fps を目安。','新しいスマホ：短い墨の軌跡と淡い光。45fps を目安。','PC推奨：流体の墨と控えめな粒子、描画解像度を調整。','高性能PC：すべての墨・粒子エフェクトと高解像度。'],move:'操作設定',method:'移動方法',moves:['タップした場所へ移動','スティックで移動'],cam:'カメラ設定',mode:'カメラの動き',modes:['段階的にズームアウト','自動ズーム','距離を固定'],manual:'手動ズームを許可',hint:'拡大すると自分の墨に戻ります。縮小すると広い範囲を見渡せます。'},
- en:{quality:['1 · Minimal','2 · Smooth','3 · Standard','4 · Detail','5 · Ultra'],detail:['Older or struggling devices: no particles or trails.','Recommended for phones (including iPhone 12): soft edges, no trail, targets 30 fps.','Newer phones: short trail and soft glow, targets 45 fps.','Recommended for PCs: fluid trail, reduced particles and resolution.','Powerful PCs: full fluid, particles and high resolution.'],move:'Movement settings',method:'Movement method',moves:['Tap to move','Drag joystick'],cam:'Camera settings',mode:'Camera mode',modes:['Stepped zoom','Continuous auto','Fixed distance'],manual:'Allow manual zoom',hint:'Zooming in returns to your ink. Zoom out to see further.'}
+ zh:{
+  tabs:['常规','音效与音乐','画面质量','操作设置','视角设置'],tabList:'设置分类',
+  effect:'特效质量',quality:['1 · 极简','2 · 流畅','3 · 标准','4 · 精细','5 · 极致'],
+  detail:['无拖尾和粒子，保留清晰画面。','柔和边缘光效，无拖尾。','短而轻的原生流体墨尾、柔光。','推荐电脑：流体墨尾、适量粒子。','完整流体墨尾及粒子。'],
+  resolution:'分辨率',fps:'帧率上限',unlimited:'无上限',rim:'显示自身体型圈',opacity:'体型圈透明度',
+  method:'移动方式',moves:['点击目的地','摇杆'],layout:'界面布局',
+  mode:'镜头模式',modes:['连续自动','分档自动'],manual:'允许手动缩放',hint:'连续自动使墨球在屏幕上的大小保持稳定；分档自动按成长阶段调整视野。手动放大时镜头回到自身。',
+  resetSettings:'重置设置',resetData:'重置记录',resetQuestion:'确定重置游戏记录？',resetWarning:'删除已完成的教学和关卡记录。保留所有设置。',resetConfirm:'确认重置',noMusic:'不播放',musicCredits:'音乐来源及许可：Charlie Huang / PeriTune'
+ },
+ ja:{
+  tabs:['一般','音と音楽','画面品質','操作','カメラ'],tabList:'設定の分類',
+  effect:'エフェクト品質',quality:['1 · 最軽量','2 · 軽量','3 · 標準','4 · 高品質','5 · 最高品質'],
+  detail:['軌跡・粒子エフェクトなし。画面の鮮明さは維持。','柔らかな輪郭、軌跡なし。','短く軽い流体の墨の軌跡と淡い光。','PC推奨：流体の墨と適度な粒子。','すべての墨・粒子エフェクト。'],
+  resolution:'解像度',fps:'最大フレームレート',unlimited:'無制限',rim:'自分の大きさの輪を表示',opacity:'輪の不透明度',
+  method:'移動方法',moves:['タップした場所へ移動','スティック'],layout:'画面レイアウト',
+  mode:'カメラの動き',modes:['連続自動ズーム','段階的な自動ズーム'],manual:'手動ズームを許可',hint:'連続ズームは墨の画面上の大きさを保ちます。段階ズームは成長に合わせて視野を変えます。手動で拡大すると自分に戻ります。',
+  resetSettings:'設定を初期化',resetData:'記録を消去',resetQuestion:'プレイ記録を消去しますか？',resetWarning:'チュートリアルとステージのクリア記録を消去します。設定は維持されます。',resetConfirm:'消去する',noMusic:'再生しない',musicCredits:'音楽クレジット：Charlie Huang / PeriTune'
+ },
+ en:{
+  tabs:['General','Audio','Display','Controls','Camera'],tabList:'Settings categories',
+  effect:'Effects quality',quality:['1 · Minimal','2 · Smooth','3 · Standard','4 · Detail','5 · Ultra'],
+  detail:['No trails or particles. Retains crisp artwork.','Soft glow, no trail.','Short lightweight native fluid trail and soft glow.','Recommended for PCs: fluid trail and moderate particles.','Full fluid trail and particle effects.'],
+  resolution:'Resolution',fps:'Frame rate limit',unlimited:'Unlimited',rim:'Show player size ring',opacity:'Ring opacity',
+  method:'Movement method',moves:['Tap to move','Joystick'],layout:'Interface layout',
+  mode:'Camera mode',modes:['Continuous auto','Stepped auto'],manual:'Allow manual zoom',hint:'Continuous auto keeps your ink a steady size on screen. Stepped auto adjusts the view at growth milestones. Manual zoom-in returns to your ink.',
+  resetSettings:'Reset settings',resetData:'Reset records',resetQuestion:'Reset your game records?',resetWarning:'Deletes tutorial and stage completion records. All settings are kept.',resetConfirm:'Reset records',noMusic:'No music',musicCredits:'Music credits: Charlie Huang / PeriTune'
+ }
 };
 function extraPrefs(){
  const l=extraWords[getLanguage()]||extraWords.zh;
- for(const [id,values] of [['quality',l.quality],['movement',l.moves],['camera-mode',l.modes]]) Array.from($(id).options).forEach((o,i)=>o.textContent=values[i]);
+ settingsTabs.forEach((tab,i)=>tab.textContent=l.tabs[i]);$('settings-tabs').setAttribute('aria-label',l.tabList);
+ for(const [id,values] of [['quality',l.quality],['movement',l.moves],['camera-mode',l.modes]])Array.from($(id).options).forEach((o,i)=>o.textContent=values[i]);
  $('quality-detail').textContent=l.detail[cfg.quality-1];
- for(const [id,key] of [['movement-heading','move'],['movement-label','method'],['camera-heading','cam'],['camera-label','mode'],['manual-label','manual'],['camera-detail','hint']])$(id).textContent=l[key];
- $('layout-label').textContent=({zh:'界面布局',ja:'画面レイアウト',en:'Interface layout'})[getLanguage()]||'Interface layout';$('movement').value=cfg.movement;$('camera-mode').value=cfg.cameraMode;$('manual-zoom').checked=cfg.manualZoom;
+ for(const [id,key] of [
+   ['quality-label','effect'],['resolution-label','resolution'],['fps-label','fps'],['fps-unlimited','unlimited'],
+   ['rim-label','rim'],['rim-opacity-label','opacity'],['movement-label','method'],['layout-label','layout'],
+   ['camera-label','mode'],['manual-label','manual'],['camera-detail','hint'],['resetSettings','resetSettings'],['resetData','resetData'],['music-credits','musicCredits']
+ ])$(id).textContent=l[key];
+ const silent=$('bgmTrack').querySelector('option[value=none]');if(silent)silent.textContent=l.noMusic;
+ const confirm=$('resetConfirm');
+ for(const [key,value] of [['resetQuestion',l.resetQuestion],['resetWarning',l.resetWarning],['resetConfirm',l.resetConfirm]])confirm.querySelector('[data-i18n="'+key+'"]').textContent=value;
+ $('movement').value=cfg.movement;$('camera-mode').value=cfg.cameraMode;$('manual-zoom').checked=cfg.manualZoom;
+ $('resolution').value=cfg.resolution;$('fps').value=cfg.fps;$('show-rim').checked=cfg.showRim;
+ $('rim-opacity').value=Math.round(cfg.rimOpacity*100);$('rim-opacity').disabled=!cfg.showRim;
+ $('rim-opacity-value').textContent=$('rim-opacity').value+'%';
+ $('resetData').hidden=settingsOnly;
 }
 $('movement').onchange=e=>{cfg.movement=e.target.value;persist();};
 $('camera-mode').onchange=e=>{cfg.cameraMode=e.target.value;persist();};
 $('manual-zoom').onchange=e=>{cfg.manualZoom=e.target.checked;persist();};
 $('controls').onchange=e=>{cfg.controls=e.target.value;persist();};
+for(const id of ['resolution','fps'])$(id).onchange=e=>{cfg[id]=Number(e.target.value);persist();};
+$('show-rim').onchange=e=>{cfg.showRim=e.target.checked;extraPrefs();persist();};
+$('rim-opacity').oninput=e=>{cfg.rimOpacity=Number(e.target.value)/100;$('rim-opacity-value').textContent=e.target.value+'%';persist();};
+$('resetSettings').onclick=()=>{
+ const defaults=defaultPreferences();
+ for(const key of Object.keys(cfg))delete cfg[key];
+ Object.assign(cfg,defaults);
+ localize(defaults.language,true);
+ chooseBackground().then(startBackgroundLoop);
+};
 document.addEventListener('pointerdown',()=>action('unmute'),{passive:true});
-function persist(){updateSettings({...cfg,language:getLanguage()});action('preferences',{...cfg});}
+function persist(){cfg.language=getLanguage();updateSettings(cfg);action('preferences',{...cfg});}
 function displayPrefs(){
  $('language').value=getLanguage();$('bgmVolume').value=Math.round(cfg.bgmVolume*100);$('bgmValue').textContent=$('bgmVolume').value+'%';
  $('sfxVolume').value=Math.round(cfg.volume*100);$('sfxValue').textContent=$('sfxVolume').value+'%';
@@ -129,7 +196,7 @@ const japaneseSettings={
  homeVisual:'タイトル画面',background:'背景の切り替え',paperHome:'和紙',paintingHome:'絵を表示',
  fixed:'固定',random:'ランダム',rotate:'順番に切り替える',unlockedPool:'解放した絵から選ぶ',
  auto:'自動',pc:'マウス・キーボード',mobile:'タッチ操作',reset:'セーブデータを消去',
- resetQuestion:'セーブデータを消去しますか？',resetWarning:'クリアしたステージと設定が初期化されます。',
+ resetQuestion:'プレイ記録を消去しますか？',resetWarning:'クリアしたステージの記録を消去します。設定は維持されます。',
  resetConfirm:'消去する',loading:'水墨画を準備しています…'
 };
 function refreshLanguage(){
@@ -141,7 +208,10 @@ function refreshLanguage(){
 function localize(lang,notify=false){
  if(!['zh','ja','en'].includes(lang))return;
  if(lang!==getLanguage())setLanguage(lang);refreshLanguage();
- displayPrefs();if(notify)action('language',lang);
+ for(const option of $('bgmTrack').options)if(option.dataset.titles){
+   const titles=JSON.parse(option.dataset.titles);option.textContent=titles[lang]||titles.zh||titles.en||option.value;
+ }
+ displayPrefs();if(notify){action('language',lang);persist();}
 }
 $('language').onchange=e=>localize(e.target.value,true);
 for(const [id,key] of [['bgmVolume','bgmVolume'],['sfxVolume','volume']])$(id).oninput=e=>{
@@ -150,7 +220,7 @@ for(const [id,key] of [['bgmVolume','bgmVolume'],['sfxVolume','volume']])$(id).o
 };
 $('quality').onchange=e=>{cfg.quality=Number(e.target.value);if(cfg.homeVisual==='painting')background(picture?.id||cfg.backgroundId).then(startBackgroundLoop);extraPrefs();persist();};
 $('bgmTrack').onchange=e=>{cfg.bgmTrack=e.target.value;persist();};
-$('sfxStyle').onchange=e=>{cfg.sfxStyle=e.target.value;persist();};
+$('sfxStyle').onchange=()=>{cfg.sfxStyle='water';persist();};
 for(const channel of ['sfx','bgm'])$(channel+'Mute').onclick=()=>{cfg[channel+'Muted']=!cfg[channel+'Muted'];displayPrefs();persist();};
 let revision=0;
 async function background(id){
@@ -159,7 +229,7 @@ async function background(id){
  const entry=art.find(a=>a.id===id)||defaultPainting;
  const image=new Image();image.src=entry.src;
  try{await image.decode();if(revision!==current)return;document.body.dataset.homeVisual='painting';
-   if(cfg.quality>=4){$('homeFluid').style.backgroundImage='none';ink??=new HomeArtwork($('homeFluid'),homeQuality(cfg.quality));ink.resize();ink.setBackground(image);}
+   if(cfg.quality>=4){$('homeFluid').style.backgroundImage='none';ink??=new HomeArtwork($('homeFluid'),homeQuality(cfg.quality));if(ink.fluid.quality!==homeQuality(cfg.quality))ink.setQuality(homeQuality(cfg.quality));else ink.resize();ink.setBackground(image);}
     else {ink?.dispose();ink=null;$('homeFluid').style.backgroundImage='url('+image.src+')';$('homeFluid').style.backgroundSize='cover';$('homeFluid').style.backgroundPosition='center';}
     picture=entry;
    cfg.backgroundId=entry.id;displayPrefs();
@@ -209,16 +279,22 @@ localize(getLanguage());
 window.addEventListener('message',e=>{
  if(e.origin!==location.origin||e.source!==parent||e.data?.scope!=='boku-v6-cover')return;
  const q=e.data;
- if(q.type==='init'){if(!host){host=true;const tracks=[{id:'shuffle',label:'bgmShuffle'},...(q.tracks||[])];
-   for(const tr of tracks){const o=document.createElement('option');o.value=tr.id;o.dataset.i18n=tr.label;$('bgmTrack').append(o);}
+ if(q.type==='init'){if(!host){host=true;const tracks=[{id:'shuffle',label:'bgmShuffle'},{id:'none',label:'none'},...(q.tracks||[]).filter(tr=>!['shuffle','none'].includes(tr.id))];
+   for(const tr of tracks){
+     const o=document.createElement('option');o.value=tr.id;
+     if(tr.titles)o.dataset.titles=JSON.stringify(tr.titles);
+     else if(tr.id!=='none')o.dataset.i18n=tr.label||tr.id;
+     $('bgmTrack').append(o);
+   }
+   if(!tracks.some(tr=>tr.id===cfg.bgmTrack))cfg.bgmTrack='shuffle';
    action('preferences',{...cfg});
  }localize(action('current-language'));}
  else if(q.type==='state'){state=q.value;updateBoot();}
  else if(q.type==='error')fail(q.message);
  else if(q.type==='language')localize(action('current-language'));
  else if(q.type==='settings'){
-   settingsOnly=true;document.documentElement.dataset.settingsOnly='true';$('stage').inert=true;
-   displayPrefs();if(!$('settings').open)$('settings').showModal();
+   document.documentElement.dataset.settingsOnly='true';$('stage').inert=true;
+   openPreferences(true);
  }else if(q.type==='visibility'){
    delete document.documentElement.dataset.settingsOnly;$('stage').inert=false;setVisible(q.open);
  }
