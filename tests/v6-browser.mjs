@@ -449,9 +449,22 @@ async function exercise(endpoint,mobile) {
     if(!mobile){
       await click('#pause');await waitVisible('#options');
       assert.equal(await text('#restart'),'重新开始');
+      // Capture the first HUD reset before live physics can collect a nearby
+      // floating ink speck while the entry transition finishes.
+      await js(`(()=>{
+        window.__restartMass=null;
+        const timer=document.querySelector('#timer');
+        const observer=new MutationObserver(()=>{
+          if(timer.textContent==='0:00'){
+            window.__restartMass=Number(document.querySelector('#mass-value').textContent);
+            observer.disconnect();
+          }
+        });
+        observer.observe(timer,{childList:true,characterData:true,subtree:true});
+      })()`);
       await click('#restart');
-      await until(()=>js('!document.querySelector("#options").open && !document.querySelector("#ink-wipe").getClientRects().length && document.querySelector("#timer").textContent==="0:00"'),'restart same pond');
-      assert.equal(Number(await text('#mass-value')),amountBefore);
+      await until(()=>js('!document.querySelector("#options").open && !document.querySelector("#ink-wipe").getClientRects().length && window.__restartMass!==null'),'restart same pond');
+      assert.equal(await js('window.__restartMass'),amountBefore);
       await until(()=>js('Number(document.querySelector("#timer").textContent.split(":")[1])>=3'),'restart camera pulls back',30000);
     }
     await capture('pond');
