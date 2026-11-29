@@ -1,0 +1,10 @@
+{
+  "name":"墨 — BOKU",
+  "short_name":"BOKU",
+  "start_url":"../v6/",
+  "scope":"../v6/",
+  "display":"standalone",
+  "theme_color":"#ede4d2",
+  "background_color":"#ede4d2",
+  "icons":[{"src":"art/urchin-ink.webp","sizes":"1152x1152","type":"image/webp","purpose":"any"}]
+}

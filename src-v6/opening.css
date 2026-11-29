@@ -23,26 +23,35 @@ html[data-settings-only] #stage{visibility:hidden;pointer-events:none;}
 #loading .loading-panel{bottom:max(3px,env(safe-area-inset-bottom,0px));}
 #bamboo-load{height:clamp(20px,7.2dvh,32px);}}
 
-/* Settings: a stable footer and five short pages fit portrait and landscape screens. */
-#settings{overflow:hidden;scrollbar-gutter:auto;max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}
-#settings .panel{box-sizing:border-box;width:min(580px,calc(100vw - 24px));height:min(560px,calc(100dvh - 24px));display:flex;flex-direction:column;gap:12px;padding:clamp(12px,3vw,28px);overflow:hidden}
-#settings-title{flex-shrink:0;font-size:clamp(20px,4vw,28px)}
-#settings-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;flex-shrink:0;border-bottom:1px solid #a7957559}
-#settings-tabs button{font:inherit;font-size:clamp(10px,2.65vw,14px);line-height:1.2;padding:8px 2px 10px;min-height:40px;color:#73684f;outline-offset:-3px;border:0;border-bottom:2px solid transparent;background:transparent;cursor:pointer}
+/* All tabs and the fixed action row are reachable on narrow touch screens. */
+#settings{overflow:hidden;scrollbar-gutter:auto;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}
+#settings .panel{box-sizing:border-box;width:min(640px,calc(100vw - 20px));height:min(640px,calc(100dvh - 20px));display:flex;flex-direction:column;gap:10px;padding:clamp(12px,3vw,28px);overflow:hidden}
+#settings-title{flex-shrink:0;font-size:clamp(22px,4vw,28px);font-weight:600;letter-spacing:.03em}
+#settings-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;flex-shrink:0;border-bottom:1px solid #a7957559;padding-bottom:3px}
+#settings-tabs button{font:inherit;font-size:clamp(12px,3.1vw,15px);line-height:1.2;padding:7px 3px;min-height:44px;color:#73684f;border:0;border-bottom:2px solid transparent;border-radius:5px 5px 0 0;background:transparent;cursor:pointer}
 #settings-tabs button[aria-selected=true]{color:#3d4536;border-bottom-color:#58664d;background:#b8bba21e;font-weight:600}
-.settings-content{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable}
-.settings-page{display:grid;align-content:start;gap:10px;padding:3px 6px 8px 1px}
+#settings :is(button,select,input,a):focus-visible{outline:2px solid #847451;outline-offset:-2px}
+.settings-content{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:auto;padding:6px 4px;touch-action:pan-y}
+.settings-page{display:grid;align-content:start;gap:8px;padding:3px 3px 8px}
 .settings-page[hidden],#settings [hidden]{display:none!important}
-#settings .settings-page label{padding-bottom:8px;border-bottom:1px solid #92856418;min-height:44px;gap:8px}
-#settings .settings-page select{min-width:0;max-width:62%;text-overflow:ellipsis}
-#settings .settings-page input[type=checkbox]{width:20px;height:20px;accent-color:#58664d;flex-shrink:0}
-#settings .settings-page input[type=range]{min-width:0;accent-color:#58664d}
-#settings .preference-note{font-size:12px;line-height:1.5;color:#685d48;margin-top:-6px;padding-bottom:2px}
+#settings .settings-page label{padding:8px 0;border-bottom:1px solid #92856418;min-height:54px;gap:10px;font-size:16px}
+#settings .settings-page label>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+#settings .settings-page select{min-width:0;max-width:58%;width:auto;min-height:44px;padding:8px;font-size:16px;text-overflow:ellipsis}
+#settings .settings-page input[type=checkbox]{width:28px;height:28px;margin:0 8px;accent-color:#58664d;flex-shrink:0;cursor:pointer}
+#settings .settings-page input[type=range]{min-width:0;min-height:44px;accent-color:#58664d;cursor:pointer}
+#settings .settings-page .mute-btn{min-width:44px;min-height:44px}
+#settings .settings-page .vol-out{min-width:80px;flex-shrink:0}
+#settings .settings-page button.text-link{min-height:44px;font-size:14px}
+#settings .preference-note{font-size:13px;line-height:1.55;color:#685d48;margin-top:-4px;padding-bottom:4px}
 #rim-opacity-value{width:42px;flex-shrink:0;text-align:right;font-variant-numeric:tabular-nums}
-.settings-footer{display:flex;align-items:stretch;gap:8px;flex-shrink:0;border-top:1px solid #a7957559;padding-top:10px}
-#settings .settings-footer button{flex:1;min-width:0;min-height:42px;margin:0;padding:8px 3px;font-size:clamp(11px,2.8vw,14px);line-height:1.35}
-#settings .settings-footer #resetData{color:#976c57;font-size:inherit}
+.settings-footer{display:flex;align-items:stretch;gap:10px;flex-shrink:0;border-top:1px solid #a7957559;padding-top:10px}
+#settings .settings-footer button{flex:1;min-width:0;min-height:48px;margin:0;padding:8px 6px;font-size:15px;line-height:1.35}
 #settings .settings-footer #closeSettings{flex:1.15}
-@media(max-height:440px){#settings .panel{gap:6px;padding:9px 16px}#settings-title{font-size:19px}#settings-tabs button{min-height:33px;padding:5px 2px}#settings .settings-footer{padding-top:6px}#settings .settings-footer button{min-height:34px}}
-
-#settings .music-credits{font-size:11px;color:#756a55;text-underline-offset:3px;line-height:1.5}
+#settings #resetData{justify-self:stretch;min-height:44px;color:#976c57}
+#settings .music-credits{min-height:44px;display:flex;align-items:center;font-size:13px;color:#756a55;text-underline-offset:3px;line-height:1.5}
+#resetSettingsConfirm .panel{width:min(420px,calc(100vw - 24px));gap:18px}
+#resetSettingsConfirm h2{font-size:22px;font-weight:600;letter-spacing:0}
+#resetSettingsConfirm .confirm-actions{display:flex;gap:12px}
+#resetSettingsConfirm .confirm-actions button{flex:1;min-height:48px;padding:8px}
+@media(max-width:430px){#settings .panel{padding:12px;gap:8px}#settings-tabs{gap:2px}#settings-tabs button{font-size:12px;padding:6px 2px}#settings .settings-page label{gap:8px;font-size:15px}#settings .settings-page .vol-row{flex-wrap:wrap}#settings .settings-page .vol-row>span:first-child{flex-basis:100%}#settings .settings-page .vol-row input{flex:1;width:auto}}
+@media(max-height:440px){#settings .panel{gap:5px;padding:8px 12px}#settings-title{font-size:19px}#settings .settings-footer{padding-top:6px}#settings .settings-footer button{min-height:44px}}

@@ -326,7 +326,7 @@ async function exercise(endpoint,mobile) {
     const opening=await enterCatalogue(s,{capture,checkLoad:true});
     assert.equal(await js('document.querySelectorAll("#slips [data-kind=tutorial]").length'),1);
     assert.equal(await js('document.querySelectorAll("#slips [data-kind=trial]").length'),1);
-    assert.equal(await js('document.querySelectorAll("#slips [data-kind=level]").length'),6);
+    assert.equal(await js('document.querySelectorAll("#slips [data-kind=level]").length'),10);
     assert.equal(await js('document.documentElement.scrollWidth<=innerWidth+2'),true);
     assert.equal(await js('getComputedStyle(document.querySelector("#slips .bamboo-level-name")).writingMode'),'vertical-rl');
     const slipImage=await js('document.querySelector("#slips .bamboo-level")?.getBoundingClientRect().height');
@@ -448,7 +448,7 @@ async function exercise(endpoint,mobile) {
     await until(()=>js('!document.querySelector("#ink-wipe").getClientRects().length'),'catalogue ready');
     // The standalone experience is available before finishing the tutorial or a painting.
     await click('#slips [data-kind=trial][data-index="0"]');
-    await waitVisible('#art-note');assert.match(await text('#art-note'),/徐渭《黄甲图》/);
+    await waitVisible('#art-note');assert.match(await text('#art-note'),/唐炗|鱼藻图/);
     await click('#start');
     await waitVisible('#field');await until(()=>js('!document.querySelector("#ink-wipe").getClientRects().length'),'pond ready');
     assert.equal(await visible('#lesson'),false);
@@ -569,6 +569,10 @@ async function endToNextPainting(endpoint) {
     await until(()=>js(q('#paintingView')+'?.dataset.phase==="interactive"'),'experience completed-painting view',25000);
     await click('#paintingContinue');
     await until(()=>showing('#ending'),'experience result');
+    assert.ok(await showing('#end-replay'),'Completed stages expose replay');
+    await click('#end-replay');
+    await until(()=>js(q('#paintingView')+'?.dataset.phase==="interactive"'),'replayed experience completes',25000);
+    await click('#paintingContinue');await until(()=>showing('#ending'),'replayed experience result');
     await click('#end-home');await until(()=>showing('#library'),'experience returns to shelf');await waitClear();
     assert.equal(await js(q(card(1))+'.dataset.locked'),'true','Completing experience must not unlock the second painting.');
     await click(card(0));await click('#start');

@@ -5,11 +5,13 @@ import {plantURLs} from './plants.mjs';
 import {BGM_TRACKS} from './bgm.mjs';
 import {LIVING_VARIANTS} from '../src-v5/game/living-rigs.js';
 
+import {POND_ARTWORKS} from './artworks.mjs';
+
 const root=new URL('../',import.meta.url);
 function bootImages(full){
  const files=['assets/home/menu-reference.png','assets/home/brush.svg','assets/ui/cloud-lines.svg',
   'assets/ui/bamboo-scroll/bamboo-slip.png',
-  ...[2,1,3,4,6,7,5].map(n=>'src-v6/art/paintings/'+n+'.webp'),
+  ...POND_ARTWORKS.map(a=>'src-v6/art/paintings/'+a.id+'.webp'),
   ...['01','02'].map(n=>'assets/effects/start/start-'+n+'.webp'),
   ...Object.values(LIVING_VARIANTS).flat().map(id=>'src-v6/art/forms/'+id+'.webp'),
   ...['fish-icon','shrimp-icon','turtle-icon','dragon-icon'].map(n=>'src-v6/art/'+n+'.webp'),

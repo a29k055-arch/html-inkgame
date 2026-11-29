@@ -1,12 +1,13 @@
 // Repeatable route probes. These are computer pilots, not human play-time estimates.
-// node tests/v6-route.mjs [seeds=3] [seconds=750] [levels=1,2,3,4,5,6]
+// node tests/v6-route.mjs [seeds=3] [seconds=750] [levels=1,2,3,4,5,6,7,8,9,10] [policies=local,direct,idle]
 import assert from 'node:assert/strict';
 import {makeLevel} from '../src-v6/levels.mjs';
 import {createWorld, stepWorld, useItem} from '../src-v6/sim.mjs';
 
 const totalSeeds = Number(process.argv[2] || 3);
 const timeLimit = Number(process.argv[3] || 750);
-const levels = (process.argv[4] || '1,2,3,4,5,6').split(',').map(id=>id==='trial'?id:Number(id));
+const levels = (process.argv[4] || '1,2,3,4,5,6,7,8,9,10').split(',').map(id=>id==='trial'?id:Number(id));
+const policies=(process.argv[5]||'local,direct,idle').split(',');
 const dt = 1 / 30;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -95,6 +96,7 @@ function run(level, seed, policy) {
   let corner = seed % corners.length, first = null, eaten = 0, nextScan = 0, nextEvent = 0;
   let input = {x:0,y:0,action:false}, target = null;
   let maxMass = p.mass;
+  const milestones={};
   const formsUsed=[],majorWashes=[];
   let paintTarget=null,firstLargest=null,majorCleared=null,coverageAtLastMajor=null,coverageAfterBloom=null;
   while (world.status === 'playing' && world.time < timeLimit) {
@@ -152,6 +154,7 @@ function run(level, seed, policy) {
       }
     }
     maxMass = Math.max(maxMass,p.mass);
+    for(const mass of [10000,35000,80000,250000])if(maxMass>=mass&&milestones[mass]===undefined)milestones[mass]=+world.time.toFixed(1);
     if(firstLargest===null&&p.mass>world.largest)firstLargest=+world.time.toFixed(1);
     if(majorCleared===null&&world.majorRemaining===0){
       majorCleared=world.time;coverageAtLastMajor=+world.painting.fraction.toFixed(4);
@@ -173,12 +176,12 @@ function run(level, seed, policy) {
   }
   return {level,seed,policy,status:world.status,elapsed:+world.time.toFixed(1),
     majorWashes,coverage:coverageOnWin,settledCoverage:+world.painting.fraction.toFixed(4),coverageAtLastMajor,coverageAfterBloom,
-    secondsAfterLastMajor:majorCleared===null?null:+(world.time-majorCleared).toFixed(1),remainingMajor:world.enemies.filter(e=>e.cornerBoss||e.major).length,firstLargest,firstEnemy:first === null ? null : +first.toFixed(1),eaten,peak:Math.round(maxMass),
+    secondsAfterLastMajor:majorCleared===null?null:+(world.time-majorCleared).toFixed(1),remainingMajor:world.enemies.filter(e=>e.cornerBoss||e.major).length,firstLargest,firstEnemy:first === null ? null : +first.toFixed(1),eaten,milestones,peak:Math.round(maxMass),
     ...(level==='trial'?{formsUsed,lastThreat:world.events.findLast(e=>e.type==='damage')?.id}:{}),remaining:world.enemies.length,largest:Math.round(world.largest || 0)};
 }
 
 for (const level of levels) {
   for (let seed=1; seed<=totalSeeds; seed++) {
-    for (const policy of ['local','direct','idle']) console.log(JSON.stringify(run(level,seed,policy)));
+    for (const policy of policies) console.log(JSON.stringify(run(level,seed,policy)));
   }
 }

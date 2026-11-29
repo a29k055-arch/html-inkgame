@@ -67,6 +67,18 @@ function makePigment(rgb){
 }
 
 
+// Keep close grains on the original small shared sprite. Repeatedly
+// uploading a large animated scratch canvas can cost more GPU bandwidth
+// than the individual small grains, especially in a software compositor.
+function drawGrains(c,material,t,r){
+  for(const g of material.grains){
+    const age=(t*g.speed+g.offset)%1;
+    const angle=g.angle+g.drift*age,orbit=r*(1+g.span*age);
+    const size=r*g.size*Math.sin(Math.PI*age),d=size*3.2;
+    if(d>.03)c.drawImage(material.fleck,Math.cos(angle)*orbit-d*.5,Math.sin(angle)*orbit-d*.5,d,d);
+  }
+}
+
 function loadPainting(url) {
   const image = new Image();
   image.decoding = 'async';
@@ -129,15 +141,9 @@ export function createEnemyArt() {
         const x=cell*(frame%material.columns),y=cell*Math.floor(frame/material.columns);
         c.drawImage(material.distant,x,y,cell,cell,-extent,-extent,extent*2,extent*2);
       }else{
+        // At a close view keep the original full-resolution live grains.
         square(c,material.wisps,extent);
-        for(const g of material.grains){
-          const age=(t*g.speed+g.offset)%1;
-          const angle=g.angle+g.drift*age,orbit=r*(1+g.span*age);
-          const size=r*g.size*Math.sin(Math.PI*age);
-          const x=Math.cos(angle)*orbit,y=Math.sin(angle)*orbit;
-          const d=size*3.2;
-          if(d>.03)c.drawImage(material.fleck,x-.5*d,y-.5*d,d,d);
-        }
+        drawGrains(c,material,t,r);
       }
     }
     c.restore();
@@ -188,7 +194,7 @@ export function createEnemyArt() {
     ready.then(()=>{urchinDetail=softCenter(urchin,.51,.66);}),
     loadPainting(enemyArtFiles.spines).then(image => { spines = image; }),
     ready.then(()=>{vortexThroat=softCenter(vortex,.25,.63);})
-  ]);}
+  ]).then(detailed);}
   function detailed(){
     materials();if(thumbnails.size)return;
     for(const type of ['spike','hole']){

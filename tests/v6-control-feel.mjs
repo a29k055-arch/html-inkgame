@@ -29,7 +29,7 @@ assert.ok(small.speed>109&&small.speed<111);
 assert.ok(smallJet.speed/small.speed>1.21&&smallJet.speed/small.speed<1.23);
 assert.ok(large.speed/small.speed>1.85&&large.speed/small.speed<1.9);
 assert.ok(largeJet.speed/large.speed>1.67&&largeJet.speed/large.speed<1.69);
-assert.ok(Math.abs(fish.speed/small.speed-2.2)<1e-6);
+assert.ok(Math.abs(fish.speed/small.speed-2.0)<1e-6);
 assert.equal(fishBubble.paid,0);assert.ok(fishBubble.speed>fish.speed*1.21);
 assert.ok(massive.speed>large.speed*1.4&&massiveJet.speed>massive.speed*1.8);
 assert.ok(smallJet.paid>=17&&smallJet.paid<=22);

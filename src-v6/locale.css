@@ -1,9 +1,9 @@
-/* Prefer the regional glyphs for the active language, including form controls. */
-:lang(zh){--boku-serif:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun","Noto Serif CJK SC","Microsoft YaHei",serif;}
-:lang(ja){--boku-serif:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP","Source Han Serif JP","Noto Serif CJK JP","MS PMincho",serif;}
-:lang(en){--boku-serif:Georgia,"Times New Roman",serif;}
-html[lang] body,html[lang] .bamboo-level-name,html[lang] .bamboo-level-no,
-html[lang] button,html[lang] input,html[lang] select,html[lang] option {font-family:var(--boku-serif);}
+/* Keep regional glyphs for each language, with a legible sans-serif UI. */
+:lang(zh){--boku-font:"Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;}
+:lang(ja){--boku-font:"Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP",system-ui,sans-serif;}
+:lang(en){--boku-font:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;}
+html[lang] body,html[lang] .bamboo-level-name,html[lang] #slips .bamboo-level-no,html[lang] #preview-number,html[lang] #library .catalog-turn,
+html[lang] button,html[lang] input,html[lang] select,html[lang] option {font-family:var(--boku-font);}
 #v6-opening[data-settings-only]{background:transparent!important;}
 #pause-actions{display:grid;gap:10px;}
 body.mobile #action kbd{display:none;}

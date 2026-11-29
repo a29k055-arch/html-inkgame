@@ -1,39 +1,59 @@
-import {foodFlow} from './food-field.mjs';
-// At full-map zoom flecks are at most 2 px wide. Draw their actual drift in
-// batches. Harvesting, magnetism and regrowth replace slot references.
+import {foodFlow,MAX_FIELD_RADIUS} from './food-field.mjs';
+
+// Pool currents translate groups of flecks together. Keep the individual
+// shapes and rotation, but rasterise a whole group with one path per shade.
 const TILE=12;
+const SHADES=4,LOW=.42,HIGH=.72;
 const INKS=['rgba(39,35,27,.44)','rgba(39,35,27,.52)','rgba(39,35,27,.60)','rgba(39,35,27,.69)'];
-function addOutline(path,d){
-  if(d.shape==='circle'){path.moveTo(d.homeX+d.r,d.homeY);path.arc(d.homeX,d.homeY,d.r,0,Math.PI*2);return;}
+const shade=d=>Math.max(0,Math.min(SHADES-1,Math.floor((d.alpha-LOW)/(HIGH-LOW)*SHADES)));
+function addOutline(path,d,angle){
+  if(d.shape==='circle'){
+    path.moveTo(d.homeX+d.r,d.homeY);path.arc(d.homeX,d.homeY,d.r,0,Math.PI*2);return;
+  }
   const n=d.shape==='triangle'?3:d.shape==='square'?4:5;
   for(let i=0;i<n;i++){
-    const a=d.rot0-Math.PI/2+i*Math.PI*2/n,x=d.homeX+Math.cos(a)*d.r,y=d.homeY+Math.sin(a)*d.r;
+    const a=d.rot0+angle-Math.PI/2+i*Math.PI*2/n,x=d.homeX+Math.cos(a)*d.r,y=d.homeY+Math.sin(a)*d.r;
     if(i===0)path.moveTo(x,y);else path.lineTo(x,y);
   }
   path.closePath();
 }
 export function createFoodPainter(f){
   const chunks=new Map();
-  let overview=null,lastTime=-Infinity,lastCount=-1;
-  function paintTile(c,tx,ty){
-    const key=ty*Math.ceil(f.columns/TILE)+tx;
+  let overview=null,lastTime=-Infinity,lastVersion=-1;
+  function paintTile(c,tx,ty,pixelScale){
+    const key=ty*f.tileColumns+tx,revision=f.tileVersions[key];
     let tile=chunks.get(key);
-    if(!tile){tile={slots:[],paths:null};chunks.set(key,tile);}
-    let i=0,changed=!tile.paths;
-    for(let y=ty*TILE;y<Math.min((ty+1)*TILE,f.rows);y++){
-      for(let x=tx*TILE;x<Math.min((tx+1)*TILE,f.columns);x++,i++){
-        const d=f.slots[y*f.columns+x];
-        if(tile.slots[i]!==d){tile.slots[i]=d;changed=true;}
-      }
+    if(!tile){
+      tile={revision:-1,groups:Array.from({length:3},()=>({rows:[],angle:Infinity,paths:[]}))};
+      chunks.set(key,tile);
     }
-    if(changed){
-      tile.paths=Array.from({length:3},()=>INKS.map(()=>new Path2D()));
-      for(const d of tile.slots)if(d)addOutline(tile.paths[d.lane][Math.max(0,Math.min(3,Math.floor((d.alpha-.42)/.075)))],d);
+    if(tile.revision!==revision){
+      for(const g of tile.groups){g.rows.length=0;g.angle=Infinity;}
+      for(let y=ty*TILE;y<Math.min((ty+1)*TILE,f.rows);y++)
+        for(let x=tx*TILE;x<Math.min((tx+1)*TILE,f.columns);x++){
+          const d=f.slots[y*f.columns+x];if(d)tile.groups[d.lane].rows.push(d);
+        }
+      tile.revision=revision;
     }
+    // Rebuild only when an outline changed or the phase moved enough to alter
+    // a visible point by ~a quarter pixel. Close zoom keeps rotating outlines,
+    // far zoom reuses them longer; the actual food location is never cached.
+    const angleError=Math.min(.4,.32/Math.max(1,MAX_FIELD_RADIUS*pixelScale));
     for(let lane=0;lane<3;lane++){
-      const {x,y}=foodFlow(f,tx,ty,lane);
-      c.save();c.translate(x,y);
-      for(let j=0;j<INKS.length;j++){c.fillStyle=INKS[j];c.fill(tile.paths[lane][j]);}
+      const g=tile.groups[lane],flow=foodFlow(f,tx,ty,lane);
+      if(!g.rows.length)continue;
+      if(Math.abs(g.angle-flow.angle)>=angleError){
+        g.paths=new Array(SHADES).fill(null);
+        for(const d of g.rows){
+          const k=shade(d),path=g.paths[k]??=new Path2D();
+          addOutline(path,d,flow.angle);
+        }
+        g.angle=flow.angle;
+      }
+      c.save();c.translate(flow.x,flow.y);
+      for(let j=0;j<g.paths.length;j++)if(g.paths[j]){
+        c.fillStyle=INKS[j];c.fill(g.paths[j]);
+      }
       c.restore();
     }
   }
@@ -47,23 +67,25 @@ export function createFoodPainter(f){
         overview=document.createElement('canvas');
         overview.width=Math.ceil(worldWidth*mapScale);overview.height=Math.ceil(worldHeight*mapScale);
       }
-      // At this scale the current moves a fleck less than a fifth of a pixel
-      // between refreshes. Use the real food paths and flow positions. New
-      // harvests invalidate the map immediately instead of leaving stale dots.
-      if(lastCount!==f.count||f.time-lastTime>.15){
+      // A far speck's current only drifts fractions of a pixel between these
+      // refreshes. Slot revisions still catch eaten and replaced food in the
+      // same tick even when the total population happens to stay unchanged.
+      if(lastVersion!==f.version||f.time-lastTime>.20){
         const brush=overview.getContext('2d');
         brush.setTransform(1,0,0,1,0,0);brush.clearRect(0,0,overview.width,overview.height);
         brush.setTransform(overview.width/worldWidth,0,0,overview.height/worldHeight,0,0);
         for(let y=0;y<Math.ceil(f.rows/TILE);y++)
-          for(let x=0;x<Math.ceil(f.columns/TILE);x++)paintTile(brush,x,y);
-        lastTime=f.time;lastCount=f.count;
+          for(let x=0;x<f.tileColumns;x++)paintTile(brush,x,y,mapScale);
+        lastTime=f.time;lastVersion=f.version;
       }
       c.drawImage(overview,0,0,worldWidth,worldHeight);
       return;
     }
-    const lastX=Math.min(Math.ceil(f.columns/TILE)-1,Math.floor(b.right/w));
-    const lastY=Math.min(Math.ceil(f.rows/TILE)-1,Math.floor(b.bottom/h));
-    for(let y=Math.max(0,Math.floor(b.top/h));y<=lastY;y++)
-      for(let x=Math.max(0,Math.floor(b.left/w));x<=lastX;x++)paintTile(c,x,y);
+    // Include the maximum body and current overhang at a tile boundary.
+    const pad=MAX_FIELD_RADIUS+5;
+    const lastX=Math.min(f.tileColumns-1,Math.floor((b.right+pad)/w));
+    const lastY=Math.min(Math.ceil(f.rows/TILE)-1,Math.floor((b.bottom+pad)/h));
+    for(let y=Math.max(0,Math.floor((b.top-pad)/h));y<=lastY;y++)
+      for(let x=Math.max(0,Math.floor((b.left-pad)/w));x<=lastX;x++)paintTile(c,x,y,b.pixelScale);
   };
 }

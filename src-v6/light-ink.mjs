@@ -1,23 +1,47 @@
 import {getRigIcon} from './rig-icons.mjs';
-const sprites=new Map();
+const sprites=new Map(),spriteCircles=new WeakMap();
+function spriteCircle(image){
+  if(spriteCircles.has(image))return spriteCircles.get(image);
+  const w=image.naturalWidth,h=image.naturalHeight,c=document.createElement('canvas');
+  c.width=w;c.height=h;
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);
+  const pixels=ctx.getImageData(0,0,w,h).data;
+  let minX=w,minY=h,maxX=0,maxY=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(pixels[(y*w+x)*4+3]){
+    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+  }
+  let cx=(maxX+minX+1)/2,cy=(maxY+minY+1)/2,r=1;
+  for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
+    if(!pixels[(y*w+x)*4+3])continue;
+    r=Math.max(r,Math.hypot(x+.5-cx,y+.5-cy)+.71);
+  }
+  c.width=c.height=1;
+  const circle={x:cx,y:cy,r};spriteCircles.set(image,circle);return circle;
+}
 const TAU=Math.PI*2;
 export function simpleAnimals(art,quality){
   function image(id){
     if(!sprites.has(id)){const im=new Image();im.decoding='async';im.src=getRigIcon(id);sprites.set(id,im);}
     return sprites.get(id);
   }
+  const orientations=new WeakMap();
   function animal(c,e,species,id){
     const im=image(id);if(!im.complete||!im.naturalWidth)return;
-    const length=e.r*(species==='dragon'?9:species==='shrimp'?3.3:3.1);
-    const h=length*im.naturalHeight/im.naturalWidth;
+    const fit=spriteCircle(im),scale=e.r*.97/fit.r;
+    const length=im.naturalWidth*scale,h=im.naturalHeight*scale;
     c.save();c.globalAlpha*=e.opacity??e.formOpacity??1;c.translate(e.x,e.y);
-    const angle=Math.atan2(e.aim.y,e.aim.x);
-    c.rotate(angle+Math.sin((this?.pond?.time||0)*4)*.035);
+    const desired=Math.atan2(e.aim.y,e.aim.x),time=this?.pond?.time||0;
+    let state=orientations.get(e);if(!state){state={angle:desired,time};orientations.set(e,state);}
+    const delta=Math.atan2(Math.sin(desired-state.angle),Math.cos(desired-state.angle));
+    const dt=Math.max(0,Math.min(.1,time-state.time));
+    state.angle+=delta*(1-Math.exp(-dt*(species==='turtle'?4:species==='fish'?9:12)));state.time=time;
+    const angle=state.angle;
+    c.rotate(angle+Math.sin(time*4)*.035);
     if(species==='shrimp'&&Math.cos(angle)<0)c.scale(1,-1);
-    c.drawImage(im,-length*.8,-h/2,length,h);c.restore();
+    c.drawImage(im,-fit.x*scale,-fit.y*scale,length,h);c.restore();
   }
   return {metrics:{mode:'sprite'},pond:null,camera:null,
-    visualPadding(e){return e.type?e.r*1.39:e.r*10;},
+    visualPadding(e){return e.type?e.r*1.39:e.r*1.08+4;},
     update(dt,arena,camera){this.camera=camera;},
     draw(c,e){if(e.type)return art.draw(c,e,this.pond.time,this.camera.scale,e.mass<this.pond.player.mass,quality.aura);
       if(e.morphGhost)return;animal.call(this,c,e,e.species,e.rigId);},

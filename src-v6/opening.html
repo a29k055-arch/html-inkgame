@@ -31,6 +31,7 @@
 <label><span data-i18n="background"></span><select id="backgroundPolicy"><option value="fixed" data-i18n="fixed"></option><option value="random" data-i18n="random"></option><option value="rotate" data-i18n="rotate"></option><option value="unlocked" data-i18n="unlockedPool"></option></select></label>
 
   <button id="materialNoticeBtn" type="button" class="text-link" data-i18n="materialNotice"></button>
+  <button id="resetData" type="button" class="ink-button secondary"></button>
  </section>
  <section id="settings-audio" class="settings-page" role="tabpanel" aria-labelledby="settings-tab-audio" hidden>
 <label class="vol-row"><span data-i18n="bgmVolume"></span><input type="range" id="bgmVolume" min="0" max="100" step="5"><span class="vol-out"><button id="bgmMute" class="mute-btn" type="button" aria-pressed="false" data-i18n-aria="muteAudio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg></button><output id="bgmValue"></output></span></label>
@@ -45,6 +46,8 @@
   <p id="quality-detail" class="preference-note"></p>
   <label><span id="resolution-label"></span><select id="resolution"><option value="720">720p</option><option value="1080">1080p</option></select></label>
   <label><span id="fps-label"></span><select id="fps"><option value="30">30 FPS</option><option value="45">45 FPS</option><option value="60">60 FPS</option><option value="0" id="fps-unlimited"></option></select></label>
+  <label><span id="fullscreen-label"></span><input id="fullscreen" type="checkbox"></label>
+  <p id="fullscreen-detail" class="preference-note"></p>
   <label><span id="rim-label"></span><input id="show-rim" type="checkbox"></label>
   <label><span id="rim-opacity-label"></span><input id="rim-opacity" type="range" min="0" max="100" step="5"><output id="rim-opacity-value"></output></label>
  </section>
@@ -59,10 +62,10 @@
  </section>
 </div>
 <footer class="settings-footer">
- <button id="resetData" type="button" class="ink-button secondary" data-i18n="reset"></button>
  <button id="resetSettings" type="button" class="ink-button secondary">重置设置</button>
  <button id="closeSettings" type="button" class="ink-button" data-i18n="back"></button>
 </footer></div></dialog>
+<dialog id="resetSettingsConfirm" aria-labelledby="reset-settings-title" aria-describedby="reset-settings-warning"><div class="panel"><h2 id="reset-settings-title"></h2><p id="reset-settings-warning"></p><div class="confirm-actions"><button id="cancelResetSettings" type="button" class="ink-button secondary" data-i18n="back"></button><button id="confirmResetSettings" type="button" class="ink-button"></button></div></div></dialog>
 <dialog id="resetConfirm"><div class="panel"><h2 data-i18n="resetQuestion"></h2><p data-i18n="resetWarning"></p><button id="cancelReset" class="ink-button" data-i18n="back"></button><button id="confirmReset" class="ink-button secondary" data-i18n="resetConfirm"></button></div></dialog>
 <dialog id="materialNotice"><div class="panel material-notice"><h2 data-i18n="materialNotice"></h2><p data-i18n="materialNoticeText"></p><button id="closeMaterialNotice" class="ink-button secondary" data-i18n="back"></button></div></dialog>
 <script type="module">

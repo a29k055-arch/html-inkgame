@@ -34,7 +34,8 @@ const translations = {
   nextPond:['进入下一幅','次のステージへ','Next painting'],firstPond:['进入第一幅画','最初の絵に入る','Enter the first painting'],
   enterTrial:['进入体验关卡','体験ステージへ','Enter trial pond'],
   restart:['重新开始','最初からやり直す','Restart'],
-  retry:['重试此局','同じ配置で再挑戦','Try this layout again'],
+  retry:['重玩本关','このステージをもう一度','Replay level'],
+  replay:['重玩本关','このステージをもう一度','Replay level'],
   elapsed:['用时 {time}','プレイ時間 {time}','Time {time}'],
   tryNote:['再走一次这段水路，试试另一种选择。','同じ水路で、別の進み方を試しましょう。','Return to the same pond and try another route.'],
   studyNote:['可以进入体验关卡，或从第一幅画开始。','体験ステージか、最初の絵に進みましょう。','Explore the trial pond or start the first painting.']
@@ -54,7 +55,7 @@ export function loadProgress(storage) {
   try { data=JSON.parse(storage?.getItem(saveKey) || '{}') || {}; } catch {}
   const indices=(value,n)=>Array.isArray(value)?[...new Set(value.filter(i=>Number.isInteger(i)&&i>=0&&i<n))]:[];
   return {lang:languages.includes(data.lang)?data.lang:chooseLanguage(globalThis.navigator?.languages||[]),
-    sound:data.sound!==false, lessons:indices(data.lessons,4), trial:data.trial===true, levels:indices(data.levels,6)};
+    sound:data.sound!==false, lessons:indices(data.lessons,TUTORIALS.length), trial:data.trial===true, trialPaintings:Array.isArray(data.trialPaintings)?data.trialPaintings.filter(id=>POND_ARTWORKS.some(art=>art.id===id)):(data.trial===true?[5]:[]), levels:indices(data.levels,LEVELS.length)};
 }
 function stageList(kind) { return kind==='tutorial'?TUTORIALS:kind==='trial'?[TRIAL]:LEVELS; }
 function readBrowserStore(){try{return window.localStorage;}catch{return null;}}
@@ -196,7 +197,7 @@ export function createUI(actions={}) {
   }
   function complete(kind,index){
     const meta=stageList(kind)[index];if(!meta)return;
-    if(kind==='trial'){progress.trial=true;write();catalogue.update();return;}
+    if(kind==='trial'){progress.trial=true;const id=POND_ARTWORKS[meta.artworkIndex].id;if(!progress.trialPaintings.includes(id))progress.trialPaintings.push(id);write();catalogue.update();return;}
     const list=kind==='tutorial'?progress.lessons:progress.levels;
     if(!list.includes(index)){list.push(index);write();}
     catalogue.update();
@@ -212,9 +213,10 @@ export function createUI(actions={}) {
     if(lesson){btn.textContent=text('enterTrial');btn.onclick=()=>go('trial',0);}
     else if(!won){btn.textContent=text('retry');btn.onclick=()=>actions.onRetry?.();}
     else if(activeKind==='trial'){btn.textContent=text('firstPond');btn.onclick=()=>go('level',0);}
-    else if(activeIndex<5){btn.textContent=text('nextPond');btn.onclick=()=>go('level',activeIndex+1);}
+    else if(activeIndex<LEVELS.length-1){btn.textContent=text('nextPond');btn.onclick=()=>go('level',activeIndex+1);}
     else{btn.textContent=text('return');btn.onclick=()=>actions.onLeave?.();}
-    $('end-home').hidden=!lesson&&won&&activeIndex===5;
+    $('end-replay').hidden=!won;
+    $('end-home').hidden=!lesson&&won&&activeKind==='level'&&activeIndex===LEVELS.length-1;
   }
   async function result(won,seconds,viewInfo){
     ended={won,seconds};putResult();
@@ -257,6 +259,7 @@ export function createUI(actions={}) {
   }
   $('back-cover').onclick=()=>actions.onCover?.();
   $('end-first').onclick=()=>go('level',0);
+  $('end-replay').onclick=()=>actions.onRestart?.();
   $('restart').onclick=()=>actions.onRestart?.();
   $('resume').onclick=dismissSettings;$('pause-settings').onclick=openSettings;
   $('pause').onclick=()=>pausedState(true);$('exit-run').onclick=()=>actions.onLeave?.();$('end-home').onclick=()=>actions.onLeave?.();

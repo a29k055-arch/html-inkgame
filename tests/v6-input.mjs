@@ -1,3 +1,4 @@
+import {createFullscreen} from '../src-v6/fullscreen.mjs';
 import {createCamera} from '../src-v6/view.mjs';
 // Deterministic pointer ownership regression. The browser/device UI pass is reported separately.
 import assert from 'node:assert/strict';
@@ -161,7 +162,11 @@ for(const [width,height,barBottom] of [[1440,900,53],[390,844,43],[844,390,53]])
   w.player.mass=10000;
   for(let i=0;i<180;i++)lens.update(w,1/60);
   const grown=lens.update(w).scale;
-  assert.ok(Math.abs(grown*200-base*2*Math.sqrt(156))<.01,'Automatic camera holds the same screen radius');
+  assert.ok(grown>base*.30&&grown<base*.65,'Early growth keeps the camera significantly closer than before');
+  w.player.mass=80000;
+  for(let i=0;i<480;i++)lens.update(w,1/60);
+  const middle=lens.update(w).scale;
+  assert.ok(middle<grown&&middle>base*.10);
   lens.zoom(w,1.3,550,400);
   for(let i=0;i<30;i++)lens.update(w,1/60);
   const manual=lens.update(w).scale;
@@ -227,12 +232,24 @@ for(const [width,height,barBottom] of [[1440,900,53],[390,844,43],[844,390,53]])
   camera.zoom(w,.5,550,400);assert.equal(camera.update(w).scale,base);
   w.player.mass=10000;
   for(let i=0;i<90;i++)camera.update(w,1/60);
-  assert.equal(camera.update(w).scale,base*.57);
+  const staged=camera.update(w).scale;
+  assert.ok(staged>base*.30&&staged<base*.65);
   camera.configure('auto',true);
   for(let i=0;i<180;i++)camera.update(w,1/60);
-  assert.ok(camera.update(w).scale<base*.2);
-  w.player.mass=1e9;
-  for(let i=0;i<300;i++)camera.update(w,1/60);
+  assert.ok(camera.update(w).scale>base*.30);
+  w.player.mass=250000;
+  for(let i=0;i<600;i++)camera.update(w,1/60);
   const fullMap=(800-12-9)/w.height;
   assert.ok(Math.abs(camera.update(w).scale-1.12*fullMap)<.0001);
+}
+
+{
+  let enters=0,exits=0;
+  const doc={fullscreenElement:null,documentElement:{requestFullscreen(){enters++;doc.fullscreenElement=this;return Promise.resolve();}},exitFullscreen(){exits++;doc.fullscreenElement=null;return Promise.resolve();}};
+  const fullscreen=createFullscreen(doc);
+  fullscreen.enter(false);assert.equal(enters,0);
+  fullscreen.enter(true);await Promise.resolve();await Promise.resolve();
+  assert.ok(fullscreen.active());
+  fullscreen.leave();assert.equal(exits,1);assert.ok(!fullscreen.active());
+  const unsupported=createFullscreen({documentElement:{}});unsupported.enter(true);unsupported.leave();assert.equal(unsupported.active(),false);
 }

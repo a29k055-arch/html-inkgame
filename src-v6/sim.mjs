@@ -12,7 +12,7 @@ export const radius = mass => 2 * Math.sqrt(Math.max(0, mass));
 // The dragon keeps the head and body size of the original 1,750-ink form.
 export const DRAGON_RADIUS = radius(1750) * 1.16;
 export const playerRadius = (mass,form) => form==='dragon'?DRAGON_RADIUS:radius(mass)*(form==='fish'?.85:1);
-const forms = { fish: 12, shrimp: 12, turtle: 24, dragon: 20 };
+const forms = { fish: 12, shrimp: 12, turtle: 12, dragon: 20 };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const touching = (a, b, tolerance = 0) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= (a.r + b.r + tolerance) ** 2;
@@ -152,6 +152,7 @@ export function createWorld(config = {}) {
     time:0, remainder:0, status:'playing', tutorial:!!config.tutorial,
     spawnItems:config.spawnItems ?? !config.tutorial, nextItem:config.nextItem ?? 9,
     itemInterval:config.itemInterval ?? 13, flowerMass:config.flowerMass ?? 30,
+    sipDurationScale:config.sipDurationScale ?? 1,
     idCounter:0,sequence:0,events:[],cueTimes:new Map(),contacts:new Map(),
     enemies:[], enemySweep:[], drops:[], leaves:[], detachedFlowers:[], items:[], departingItems:[], shots:[], safePath:[],
     largest:0, majorRemaining:0, held:false, waitRelease:false, nextJet:0, bubbleDelay:0,
@@ -251,7 +252,7 @@ function shoot(w,type,mass=0,growth=0) {
 function restoreClearance(w) {
   const p=w.player;
   const clear=pos=>pos.x>=p.r && pos.x<=w.width-p.r && pos.y>=p.r && pos.y<=w.height-p.r &&
-    w.enemies.every(e=>canEat(p,e)||distance(e,pos)>=e.r+p.r-.2);
+    w.enemies.every(e=>canEat(p,e)||distance(e,pos)>=e.r+p.r+.3);
   if(clear(p)) return;
   for(let i=w.safePath.length-1;i>=0;i--) {
     if(clear(w.safePath[i])) {
@@ -293,21 +294,28 @@ function playerStep(w,input,dt) {
   const requested=len>EPSILON?Math.atan2(iy,ix):p.angle;
   const currentSpeed=Math.hypot(p.vx,p.vy);
   const animal=p.form!=='ink';
-  const turnRate=p.form==='turtle'?2.6:p.form==='dragon'?3.5:4.8;
-  if((input.keyboard||animal) && currentSpeed>2 && strength>.015){
+  const turnRate=p.form==='turtle'?1.45:p.form==='fish'?3.8:p.form==='dragon'?3.5:4.8;
+  if(animal&&strength>.015){
+    // Heading is a state even when stationary. This lets the neck and spine
+    // anticipate a turn, rather than snapping when the first thrust arrives.
+    const turn=Math.atan2(Math.sin(requested-p.angle),Math.cos(requested-p.angle));
+    const response=p.form==='turtle'?3.1:7.2;
+    p.angle+=clamp(turn*(1-Math.exp(-dt*response)),-turnRate*dt,turnRate*dt);
+  }else if(input.keyboard && currentSpeed>2 && strength>.015){
     // A key changes the requested bearing instantly. Steer through the turn
     // at steady swimming speed so successive quarter-turns describe a circle.
     const bearing=Math.atan2(p.vy,p.vx);
     const turn=Math.atan2(Math.sin(requested-bearing),Math.cos(requested-bearing));
     p.angle=bearing+clamp(turn,-turnRate*dt,turnRate*dt);
-  }else p.angle=requested;
+  }else if(!animal&&strength>.015)p.angle=requested;
   p.emitting=w.held&&!w.waitRelease;
   const growth=clamp(Math.log2(Math.max(1,p.mass/START_MASS))/7,0,1);
   const lateGrowth=clamp(Math.log2(Math.max(1,p.mass/70000))/2.5,0,1);
-  const formSpeed=p.form==='fish'?2.2:p.form==='dragon'?1.36:p.form==='turtle'?.78:1;
+  const formSpeed=p.form==='fish'?2.0:p.form==='dragon'?1.36:p.form==='turtle'?.64:1;
   const cruise=w.speed*1.10*(.88+.78*growth+.94*lateGrowth)*formSpeed;
   const boost=.22+.46*growth+.24*lateGrowth;
-  let speed=cruise*strength;
+  const throttle=p.form==='fish'?strength*(.68+.32*strength):strength;
+  let speed=cruise*throttle;
   if(p.emitting && !bubbles(p)) {
     // Each visible flake is paid for once at launch. A larger body emits
     // slightly more often; one stroke never sheds a percentage of its mass.
@@ -322,22 +330,47 @@ function playerStep(w,input,dt) {
     }else p.emitting=false;
   } else {
     if(p.emitting) {
-      speed+=cruise*strength*boost;
+      speed+=cruise*throttle*boost;
       w.bubbleDelay-=dt;
       if(w.bubbleDelay<=0) {
         shoot(w,'bubble'); event(w,'bubble',{form:p.form}); w.bubbleDelay=.22+emissionRoll(w)*.14;
       }
     } else w.bubbleDelay=0;
   }
+  // A fast swimmer brakes into a corner. This reduces turning radius and
+  // overshoot without sacrificing the straight-line benefit of its form.
+  if(strength>.015&&(p.form==='fish'||p.form==='turtle')){
+    const alignment=Math.max(0,Math.cos(requested-p.angle));
+    speed*=.38+.62*alignment;
+  }
   const dx=Math.cos(p.angle),dy=Math.sin(p.angle);
   if(speed===0){
     // With no thrust, water drag acts on the actual velocity vector. Releasing a
     // stick mid-turn must keep that tangent, just like releasing the keyboard.
-    const drag=Math.exp(-(p.form==='ink'?4.8:p.form==='turtle'?1.35:1.8)*dt);
+    const drag=Math.exp(-(p.form==='ink'?4.8:p.form==='fish'?2.1:p.form==='turtle'?1.35:1.8)*dt);
     p.vx*=drag;p.vy*=drag;
-    if(currentSpeed>.1)p.angle=Math.atan2(p.vy,p.vx);
-  }else if(input.keyboard||animal){
-    const ease=1-Math.exp(-dt*(p.form==='turtle'?4.8:animal?7.5:9));
+    if(currentSpeed>.1){
+      const bearing=Math.atan2(p.vy,p.vx);
+      if(animal){
+        const turn=Math.atan2(Math.sin(bearing-p.angle),Math.cos(bearing-p.angle));
+        p.angle+=clamp(turn,-turnRate*dt,turnRate*dt);
+      }else p.angle=bearing;
+    }
+  }else if(p.form==='fish'){
+    // A long stroke follows the carp's gradual heading. Small stick
+    // deflections instead brake toward the requested point without forcing
+    // a wide U-turn beside an obstacle.
+    const ease=1-Math.exp(-dt*6.2);
+    const steering=clamp((strength-.28)/.42,0,1);
+    const headGap=Math.atan2(Math.sin(p.angle-requested),Math.cos(p.angle-requested));
+    const bearing=requested+headGap*steering;
+    p.vx+=(Math.cos(bearing)*speed-p.vx)*ease;
+    p.vy+=(Math.sin(bearing)*speed-p.vy)*ease;
+  }else if(animal){
+    const ease=1-Math.exp(-dt*(p.form==='turtle'?3.5:7.5));
+    p.vx+=(dx*speed-p.vx)*ease;p.vy+=(dy*speed-p.vy)*ease;
+  }else if(input.keyboard){
+    const ease=1-Math.exp(-dt*9);
     const nextSpeed=currentSpeed+(speed-currentSpeed)*ease;
     p.vx=dx*nextSpeed;p.vy=dy*nextSpeed;
   }else{
@@ -389,7 +422,10 @@ function magnet(w,obj,dt,kind) {
   if((p.form!=='shrimp' && p.form!=='dragon') || obj.mass>=p.mass) return;
   const d=distance(obj,p),reach=p.r+magnetReach(p);
   if(!d || d>=reach) return;
-  const speed=(kind==='drop'?410:80)*(p.form==='dragon'?1.25:1) * (.5+.5*(1-d/reach));
+  // Fine ink is light enough to be drawn in rapidly. A rival is still a
+  // body in the pond: larger edible opponents respond more sluggishly.
+  const strength=kind==='drop'?410:20*(1-.6*Math.sqrt(obj.mass/p.mass));
+  const speed=strength*(p.form==='dragon'?1.25:1)*(.5+.5*(1-d/reach));
   const travel=Math.min(speed*dt,d);
   obj.x+=(p.x-obj.x)*travel/d; obj.y+=(p.y-obj.y)*travel/d;
   cue(w,'magnet',{target:kind,id:obj.id,form:p.form},'magnet:'+kind,.5);
@@ -537,7 +573,7 @@ function playerContacts(w,dt,next) {
       // rival takes longer. Each transfer is paid exactly once by the donor.
       if(!c.sipRate){
         const seconds=.72+.36*Math.min(1,e.mass/p.mass)+.85*Math.log10(1+e.mass/40)+.61*Math.sqrt(e.mass/1600);
-        c.sipRate=e.mass/seconds;
+        c.sipRate=e.mass/(seconds*Math.max(.01,w.sipDurationScale));
       }
       const amount=Math.min(e.mass,c.sipRate*dt),previousR=e.r;
       p.mass+=amount;e.mass-=amount;e.r=radius(e.mass);syncPlayer(p);
@@ -670,7 +706,7 @@ function itemStep(w,dt) {
   for(const item of w.items) {
     swimItem(w,item,dt);
     if(Math.abs(item.vx)+Math.abs(item.vy)>.01) item.angle=Math.atan2(item.vy,item.vx);
-    if(!item.route?.entering && distance(w.player,item)<=w.player.r){
+    if(!item.route?.entering && touching(w.player,item)){
       if(w.player.inventory.length>=3)cue(w,'inventoryFull',{id:item.id,form:item.type},'inventoryFull',2.5);
       else{
         w.player.inventory.push(item);item.picked=true;item.pickedAt=w.time;

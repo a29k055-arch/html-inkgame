@@ -11,7 +11,8 @@ export function createFoodField(width,height,spacing,seed,massScale=1){
   const columns=Math.max(1,Math.floor(width/spacing)),rows=Math.max(1,Math.floor(height/spacing));
   const field={columns,rows,massScale,cw:width/columns,ch:height/rows,slots:new Array(columns*rows),
     vacant:[],regrowAt:0,rng:(seed^0x63a77521)>>>0,count:columns*rows,
-    time:0,phase:(seed>>>0)%301,tileColumns:Math.ceil(columns/12),flows:[]};
+    time:0,phase:(seed>>>0)%301,tileColumns:Math.ceil(columns/12),flows:[],
+    version:0,tileVersions:new Uint32Array(Math.ceil(columns/12)*Math.ceil(rows/12))};
   for(let i=0;i<field.slots.length;i++)plant(field,i);
   return field;
 }
@@ -30,6 +31,7 @@ function plant(f,i){
     shape,rot,rot0:rot,alpha:.42+.30*random(f),ready:true,
     tileX:Math.floor((i%f.columns)/12),tileY:Math.floor(i/f.columns/12),lane:i%3};
   f.slots[i]=sampleFood(f,flake);
+  changedTile(f,flake);
 }
 
 // Only the occupied/query-visible blocks need a phase update. Translation is
@@ -68,9 +70,14 @@ export function* visibleFood(f,left,top,right,bottom){
   }
 }
 
+function changedTile(f,d){
+  f.version++;
+  f.tileVersions[d.tileX+d.tileY*f.tileColumns]++;
+}
+
 export function removeFood(f,d){
   if(f.slots[d.slot]!==d)return;
-  f.slots[d.slot]=null;f.vacant.push(d.slot);f.count--;
+  f.slots[d.slot]=null;f.vacant.push(d.slot);f.count--;changedTile(f,d);
 }
 
 // Refill already harvested squares slowly, away from bodies. Neither a still

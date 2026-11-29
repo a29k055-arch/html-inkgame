@@ -2,6 +2,7 @@ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 // Cubic Bézier with control points (⅓,0) and (⅔,1). Its x-coordinate is time.
 const ease=t=>t*t*(3-2*t);
 const lerp=(a,b,t)=>a+(b-a)*t;
+export const AUTO_OVERVIEW_MASS=250000;
 
 export function createCamera(canvas,meter=null) {
   const camera={x:0,y:0,scale:1};
@@ -28,20 +29,22 @@ export function createCamera(canvas,meter=null) {
       dragon=transformed;travel(dragon ? .85 : .7);
     }
     if(!manualZoom&&!inspected){
-      const radius=p.mass>0?2*Math.sqrt(p.mass):p.r;
-      const floor=Math.min(1,overview*1.12/initial);
+      const mass=p.mass>0?p.mass:(p.r/2)**2;
+      const homeMass=(homeRadius/2)**2,floor=Math.min(1,overview*1.12/initial);
+      // Keep the pond close through the first meals; approach the widest
+      // automatic view only after a truly large body has been assembled.
+      const progress=clamp(Math.log(Math.max(homeMass,mass)/homeMass)/
+        Math.log(Math.max(homeMass+1,AUTO_OVERVIEW_MASS)/homeMass),0,1)**1.65;
       if(mode==='auto'){
-        // Constant apparent diameter as the mote grows. Leave a small reserve
-        // above a full-map view, still available to the manual zoom control.
-        const wanted=clamp(homeRadius/radius,floor,1.6);
-        growthScale=lerp(growthScale,wanted,1-Math.exp(-Math.max(0,dt)*4));
+        const wanted=Math.exp(Math.log(floor)*progress);
+        growthScale=lerp(growthScale,wanted,1-Math.exp(-Math.max(0,dt)*1.2));
       }else{
-        const next=radius<70?1:radius<140?.78:radius<260?.57:.42;
+        const next=mass<1000?0:mass<10000?.16:mass<50000?.34:mass<150000?.60:mass<AUTO_OVERVIEW_MASS?.83:1;
         if(stageScale!==next){
           stageScale=next;
-          if(!motion)travel(.7);
+          if(!motion)travel(.9);
         }
-        growthScale=Math.max(floor,stageScale);
+        growthScale=Math.exp(Math.log(floor)*stageScale);
       }
     }
     const targetScale=clamp(initial*growthScale*zoomRatio*(dragon ? .74 : 1),overview,initial*9);
@@ -103,7 +106,7 @@ export function createCamera(canvas,meter=null) {
   function reset(w){
     cachedWidth=cachedHeight=0;inspected=motion=null;dragon=w.player.form==='dragon';
     homeRadius=w.player.mass>0?2*Math.sqrt(w.player.mass):w.player.r;
-    stageScale=1;
+    stageScale=0;
     growthScale=1;manualZoom=false;zoomRatio=1;offsetX=offsetY=0;return update(w);
   }
   return {update,zoom,inspect,follow,introduce,reset,

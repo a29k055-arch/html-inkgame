@@ -5,7 +5,6 @@ import {preloadPlants,drawPlant,plantExtent} from './plants.mjs';
 import {canEat,magnetReach} from './sim.mjs';
 import {createEnemyArt} from './enemy-art.mjs';
 import {createGround,createPondInk} from './pond-ink.mjs';
-import {visibleFood} from './food-field.mjs';
 import {defaultQuality,qualityLevel,profile} from './preferences.mjs';
 import {lightInk,simpleAnimals} from './light-ink.mjs';
 
@@ -50,17 +49,7 @@ function drawPaperEdge(c,cam,w,h,world){
 
 class PondPainter extends HeadFirstPainter {
   constructor(assets,enemyArt) {
-    super({assets});this.enemyArt=enemyArt;this.pond=null;this.miniature={id:'player-miniature'};
-  }
-  atlasFrame(q,e){
-    // V5 bakes the same rig into a multi-frame atlas for distant swimmers.
-    // At full-map scale the player's entire animated body fits in that atlas,
-    // so avoid copying a high-definition live mesh across GPU contexts.
-    if(e.id==='human'&&(q.coreRadius*this.camera.scale<8||q.species==='dragon')){
-      this.miniature.species=q.species;
-      return super.atlasFrame(q,this.miniature);
-    }
-    return super.atlasFrame(q,e);
+    super({assets});this.enemyArt=enemyArt;this.pond=null;
   }
   visualPadding(e){return e.type==='spike'||e.type==='hole'?e.r*1.36+6:super.visualPadding(e);}
   draw(c,e,...args){
@@ -69,23 +58,28 @@ class PondPainter extends HeadFirstPainter {
   }
 }
 
-// Draw one continuous, feathered link between the two physical centres.
+// Spiralling ink ribbons between the two physical centres. Only enemy
+// contacts create a link; a small floating ink flake is an ordinary pickup.
 function inkLink(c,receiver,donor,t,z,red,alpha=1){
   const dx=donor.x-receiver.x,dy=donor.y-receiver.y,d=Math.hypot(dx,dy);
   if(d*z<1)return;
-  const width=clamp(Math.min(receiver.r||10,donor.r||8)*.12,.75/z,3.5/z);
-  const bend=Math.min(d*.12,7/z)*Math.sin(t*5);
-  const mx=(receiver.x+donor.x)/2-dy/d*bend,my=(receiver.y+donor.y)/2+dx/d*bend;
-  const rgb=red?'174,62,62':'48,143,177';
-  c.save();c.globalAlpha*=alpha;c.lineCap='round';
-  for(const [scale,opacity] of [[4,.10],[2.2,.19],[1,.66]]){
-    c.lineWidth=width*scale;c.strokeStyle='rgba('+rgb+','+opacity+')';
-    c.beginPath();c.moveTo(receiver.x,receiver.y);c.quadraticCurveTo(mx,my,donor.x,donor.y);c.stroke();
+  const width=clamp(Math.min(receiver.r||10,donor.r||8)*.09,.65/z,2.6/z);
+  const amplitude=Math.min(d*.16,Math.max(4/z,width*4));
+  const nx=-dy/d,ny=dx/d,rgb=red?'174,62,62':'48,143,177';
+  const at=(u,phase)=>{
+    const wave=Math.sin(Math.PI*u)*Math.sin(2.5*TAU*u+t*5+phase)*amplitude;
+    return [receiver.x+dx*u+nx*wave,receiver.y+dy*u+ny*wave];
+  };
+  c.save();c.globalAlpha*=alpha;c.lineCap='round';c.lineJoin='round';
+  for(let strand=0;strand<3;strand++){
+    const phase=strand*TAU/3;c.beginPath();c.moveTo(receiver.x,receiver.y);
+    for(let i=1;i<=16;i++){const [x,y]=at(i/16,phase);c.lineTo(x,y);}
+    c.strokeStyle='rgba('+rgb+',.13)';c.lineWidth=width*3;c.stroke();
+    c.strokeStyle='rgba('+rgb+','+(strand===0?.65:.44)+')';c.lineWidth=width;c.stroke();
+    const u=1-((t*1.35+strand/3)%1),[x,y]=at(u,phase);
+    c.fillStyle='rgba('+rgb+',.8)';c.beginPath();c.arc(x,y,width*1.25,0,TAU);c.fill();
   }
-  // Wet pigment pulses from the donating body back to the absorbing centre.
-  const u=1-((t*1.75)%1),v=1-u;
-  const x=v*v*receiver.x+2*v*u*mx+u*u*donor.x,y=v*v*receiver.y+2*v*u*my+u*u*donor.y;
-  c.fillStyle='rgba('+rgb+',.9)';c.beginPath();c.arc(x,y,width*1.7,0,TAU);c.fill();c.restore();
+  c.restore();
 }
 
 function drawProjectiles(c,w,z,art,detail) {
@@ -174,8 +168,8 @@ function drawPond(renderer,arena,w,npcs,effects,art,settings,transfers){
     if(!renderer.visible(e,e.r+12))continue;
     const damageAge=w.time-(e.damageLastAt??e.absorption?.lastAt??-Infinity);
     const sipAge=w.time-(e.sipLastAt??-Infinity);
-    if(damageAge<.20)inkLink(c,e,w.player,w.time,z,true,1-damageAge/.20);
-    else if(sipAge<.20)inkLink(c,w.player,e,w.time,z,false,1-sipAge/.20);
+    if(sipAge<.20&&sipAge<=damageAge)inkLink(c,w.player,e,w.time,z,false,1-sipAge/.20);
+    else if(damageAge<.20)inkLink(c,e,w.player,w.time,z,true,1-damageAge/.20);
   }
   for(const e of transfers){
     const age=w.time-e.time;
@@ -270,7 +264,7 @@ export function createRenderer(canvas) {
         proxies.set(item,animal);
       }
       animal.aim.x=Math.cos(item.angle);animal.aim.y=Math.sin(item.angle);
-      Object.assign(animal,{x:item.x,y:item.y,vx:item.vx,vy:item.vy,r:item.r,dragonHeadRadius:item.type==='dragon'?item.r*1.10:undefined,opacity:item.opacity??1});
+      Object.assign(animal,{x:item.x,y:item.y,vx:item.vx,vy:item.vy,r:item.r,opacity:item.opacity??1});
       return animal;
     });
     if(hero.outgoingPaint)animals.unshift(hero.outgoingPaint);
@@ -283,8 +277,8 @@ export function createRenderer(canvas) {
     const hw=canvas.clientWidth/(2*view.scale)+12,hh=canvas.clientHeight/(2*view.scale)+12;
     const bounds={left:view.x-hw,top:view.y-hh,right:view.x+hw,bottom:view.y+hh,
       pixelScale:view.scale*Math.min(devicePixelRatio||1,resolution/Math.min(canvas.clientWidth,canvas.clientHeight))};
-    ground.bounds=profile(quality).aura<2||view.scale<.48?bounds:null;
-    const foods=ground.bounds?[]:[...visibleFood(w.foodField,bounds.left,bounds.top,bounds.right,bounds.bottom)];
+    ground.bounds=bounds;
+    const foods=[];
     for(const d of w.drops)foods.push({x:d.x,y:d.y,r:d.r,rot:d.angle||0,alpha:d.ready?.74:.28,shape:d.shape||'circle'});
     return {player:hero,entities:[hero,...animals,...w.enemies],items:plants,foods,
       waves:[],speed:()=>w.speed,magnetField:{active:hero.effects.magnet,reach:w.player.r+magnetReach(w.player)}};
@@ -312,7 +306,7 @@ export function createRenderer(canvas) {
     // after the corresponding simulation body disappears.
     for(;transferCursor<w.events.length;transferCursor++){
       const event=w.events[transferCursor];
-      if(['eat','flower','pickup'].includes(event.type)&&Number.isFinite(event.x)&&Number.isFinite(event.y))
+      if(event.type==='eat'&&['spike','hole'].includes(event.target)&&Number.isFinite(event.x)&&Number.isFinite(event.y))
         transfers.push({x:event.x,y:event.y,r:event.r||6,time:event.time});
     }
     transfers=transfers.filter(e=>w.time-e.time<.32).slice(-32);

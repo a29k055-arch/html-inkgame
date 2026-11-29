@@ -13,7 +13,11 @@ export const LEVELS = [
   [words('參','參','III'), words('让两颗刺球相撞，给自己挤出一条水路。','トゲ玉どうしをぶつけて、水路を開こう。','Nudge two spiked balls together to open the crossing.')],
   [words('肆','肆','IV'), words('赶在黑洞之前，选定觅食的岸。','黒い渦に先を越される前に、岸辺の墨を集めよう。','Choose a feeding bank before the whirl reaches it.')],
   [words('伍','伍','V'), words('沿外岸蓄墨，在窄口换路。','岸辺で墨を蓄え、狭い水路を渡ろう。','Gather ink on the outer bank, then change course at a narrow gate.')],
-  [words('陸','陸','VI'), words('两岸合流，选择养花、截食或推开刺门。','流れが合わさる池。花を育てるか、先回りして墨を集めるか、トゲ玉を押しのけるか。進み方を選ぼう。','Two basins meet. Grow a flower, intercept a mote, or open the thorn gate.')]
+  [words('陸','陸','VI'), words('两岸合流，选择养花、截食或推开刺门。','流れが合わさる池。花を育てるか、先回りして墨を集めるか、トゲ玉を押しのけるか。進み方を選ぼう。','Two basins meet. Grow a flower, intercept a mote, or open the thorn gate.')],
+  [words('柒','柒','VII'), words('狭长水道，循纵向两岸逐步蓄墨。留意岸角的大敌和荷叶下的回旋空间。','細長い水路。両岸を進みながら墨を集め、角の大きな敵とハスの葉の周りに気をつけよう。','A long, narrow channel. Gather ink along both banks and watch the great rivals and lotus shelters.')],
+  [words('捌','捌','VIII'), words('多重涡门，将危险的黑洞与刺球分开，沿空隙逐个挑战。','いくつもの渦の門。大きな渦とトゲ玉の間に道を見つけよう。','Several whirl gates divide the pond. Find paths between the great holes and thorn motes.')],
+  [words('玖','玖','IX'), words('横幅水域，跨过远岸，借移动形态追上分散的食物与大敌。','横長の池。変身を生かして離れた岸の墨や大きな敵に近づこう。','Cross a wide scroll, using a swimming form to reach scattered prey and distant banks.')],
+  [words('拾','拾','X'), words('群墨合流，先在小水域积累，掌握各形态和荷叶，再清理四岸的巨墨。','墨が集まる池。小さな水域で墨を集め、変身とハスの葉を活用して四隅の大きな敵に挑もう。','A final convergence. Grow in the smaller bays, master the forms and lotus shelters, then challenge the giants of all four banks.')]
 ].map(([title,subtitle],index)=>({id:'level-'+(index+1),kind:'level',index,title,subtitle}));
 
 export const TUTORIALS = [
@@ -30,7 +34,11 @@ const plans = [
   [6620,3340,24,.20,105],
   [7530,3900,26,.60,108],
   [6860,3610,30,.20,110],
-  [7460,3890,34,.56,112]
+  [7460,3890,34,.56,112],
+  [9800,5200,39,.24,114],
+  [9700,5400,42,.35,116],
+  [11900,4700,45,.62,118],
+  [11700,5900,50,.44,120]
 ];
 
 function randomFor(seed) {
@@ -79,7 +87,11 @@ const bankRoutes = [
   [[.30,.26],[.86,.70],[.26,.77],[.72,.24],[.38,.57],[.82,.78]],
   [[.35,.72],[.84,.22],[.20,.27],[.82,.79],[.34,.48],[.83,.50]],
   [[.30,.20],[.84,.75],[.21,.70],[.82,.22],[.30,.83],[.83,.53]],
-  [[.28,.74],[.80,.23],[.22,.29],[.83,.76],[.30,.49],[.82,.47]]
+  [[.28,.74],[.80,.23],[.22,.29],[.83,.76],[.30,.49],[.82,.47]],
+  [[.26,.28],[.81,.45],[.22,.75],[.84,.22],[.33,.83],[.76,.63]],
+  [[.35,.23],[.85,.76],[.24,.56],[.83,.20],[.25,.81],[.76,.47]],
+  [[.35,.68],[.81,.24],[.23,.26],[.86,.73],[.30,.47],[.78,.51]],
+  [[.28,.27],[.86,.70],[.24,.81],[.82,.24],[.35,.68],[.75,.42]]
 ];
 
 export function makeLevel(id, seed=1) {
@@ -108,6 +120,8 @@ export function makeLevel(id, seed=1) {
   if(index===1) leaf('crossing-leaf',.43+165/width,.50,77,14);
   else if(index>=2) leaf('crossing-leaf',index>=4?.545:.56,index===3?.71:.39,86,9);
   if(index>=4) leaf('outer-leaf',.77,.60,78,11);
+  if(index>=6) leaf('upper-shelter',.50,.16,115,18);
+  if(index>=8) leaf('lower-shelter',.57,.86,138,14);
 
   // Every gate admits the starting body by a long detour. The short way is
   // measured between the two physical radii, not between texture edges.
@@ -128,6 +142,8 @@ export function makeLevel(id, seed=1) {
     gate('east-gate',.59,.47,2930,2220,index===4?32:46,false,11);
     if(index===4) gate('outer-gate',.55,.65,1710,1360,56,true);
     else add('feeding-whirl','hole',3200,point(.65,.68),{vx:12,vy:flip?4:-4});
+    if(index>=7) gate('upper-gate',.72,.28,1450+index*95,2500+index*100,56,false,12);
+    if(index>=9) gate('lower-gate',.36,.70,1830,2750,58,true,9);
   }
 
   const fixed=enemies.length;
@@ -139,7 +155,7 @@ export function makeLevel(id, seed=1) {
   const cornerMass=[2800,5200,8600,3900];
   for(let i=0;i<corners.length;i++){
     const [slot,u,v]=corners[i],tier=(i+index)%4;
-    const mass=Math.round(cornerMass[tier]*(1+index*.08));
+    const mass=Math.round(cornerMass[tier]*(1+index*.08+(Math.max(0,index-5)*.035)));
     add('corner-'+slot,tier%2?'hole':'spike',mass,{x:width*u,y:height*v},
       {cornerBoss:true,cornerSlot:slot});
   }

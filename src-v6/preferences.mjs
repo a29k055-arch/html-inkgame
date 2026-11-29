@@ -25,7 +25,7 @@ export function defaultLanguage(){
 export function defaultPreferences(){
   return {
     bgmVolume:.28,volume:.3,bgmMuted:false,sfxMuted:false,bgmTrack:'shuffle',sfxStyle:'water',
-    quality:defaultQuality(),resolution:1080,fps:60,showRim:true,rimOpacity:1,
+    quality:defaultQuality(),resolution:1080,fps:60,showRim:true,rimOpacity:1,fullscreen:isTouchDevice(),
     movement:isTouchDevice()?'tap':'stick',cameraMode:'auto',manualZoom:true,controls:'auto',
     homeVisual:'paper',backgroundPolicy:'fixed',language:defaultLanguage(),migratedMute:true
   };
@@ -43,6 +43,7 @@ export function normalizePreferences(initial={}){
   if(!['tap','stick'].includes(cfg.movement))cfg.movement=defaultPreferences().movement;
   if(!['auto','staged'].includes(cfg.cameraMode))cfg.cameraMode='auto';
   cfg.manualZoom=cfg.manualZoom!==false;
+  if(typeof cfg.fullscreen!=='boolean')cfg.fullscreen=isTouchDevice();
   if(!['auto','pc','mobile'].includes(cfg.controls))cfg.controls='auto';
   return cfg;
 }

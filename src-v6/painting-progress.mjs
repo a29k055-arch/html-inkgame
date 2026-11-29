@@ -24,7 +24,7 @@ export function enemyBloomRadius(mass){
 class PondPainting extends RevealMask {
   constructor(width,height){
     super({...REVEAL_CONFIG,width,height,columns:Math.min(400,Math.max(96,Math.round(width/14)))});
-    this.seen=0;this.clock=0;this.lastMark=null;this.dirty=null;
+    this.seen=0;this.clock=0;this.lastMark=null;this.dirty=null;this.dirtyRects=[];
     this.footprints=new Map();this.largeWashes=[];this.seeps=[];this.traveled=0;
   }
   get fraction(){return Math.max(0,Math.min(1,this.completion));}
@@ -64,11 +64,11 @@ class PondPainting extends RevealMask {
     return changed;
   }
   recount(){
-    this.regions=null;
+    this.regions=null;this.invalidateAll();
     return super.recount();
   }
   fill(value){
-    this.regions=null;
+    this.regions=null;this.invalidateAll();
     super.fill(value);
   }
   gapsAreSmall(){
@@ -188,18 +188,59 @@ class PondPainting extends RevealMask {
     }
     if(this.seeps.length)this.seeps=this.seeps.filter(s=>s.age<s.duration);
   }
+  invalidateAll(){
+    const rect={left:0,top:0,right:this.cols,bottom:this.rows};
+    this.dirty=rect;this.dirtyRects=[rect];
+  }
   markDirty(x,y,r){
     const sx=this.cols/this.width,sy=this.rows/this.height;
     const left=Math.max(0,Math.floor((x-r)*sx)-2),top=Math.max(0,Math.floor((y-r)*sy)-2);
     const right=Math.min(this.cols,Math.ceil((x+r)*sx)+2),bottom=Math.min(this.rows,Math.ceil((y+r)*sy)+2);
     const d=this.dirty;
-    this.dirty=d?{left:Math.min(d.left,left),top:Math.min(d.top,top),right:Math.max(d.right,right),bottom:Math.max(d.bottom,bottom)}
-                :{left,top,right,bottom};
+    const join=(a,b)=>({left:Math.min(a.left,b.left),top:Math.min(a.top,b.top),right:Math.max(a.right,b.right),bottom:Math.max(a.bottom,b.bottom)});
+    let rect={left,top,right,bottom};
+    this.dirty=d?join(d,rect):rect;
+    // Independent simultaneous washes should not force recompositing all the
+    // untouched paper between them. Coalesce overlaps and cap the batch size.
+    for(let i=this.dirtyRects.length-1;i>=0;i--){
+      const old=this.dirtyRects[i];
+      if(old.left<=rect.right&&old.right>=rect.left&&old.top<=rect.bottom&&old.bottom>=rect.top){
+        rect=join(old,rect);this.dirtyRects.splice(i,1);
+      }
+    }
+    this.dirtyRects.push(rect);
+    if(this.dirtyRects.length>12)this.dirtyRects=[this.dirty];
   }
   brush(x,y,r,amount){
-    const version=this.version;
-    super.brush(x,y,r,amount);
-    if(version!==this.version)this.markDirty(x,y,r*1.13);
+    // This V6 mask only raises pigment. Skip cells which already hold the
+    // requested amount and the definitely dry corners of the stroke before
+    // evaluating the costly angular paper grain. The hard interior is exactly
+    // the same full alpha as the original soft-brush equation.
+    const sx=this.width/this.cols,sy=this.height/this.rows,cap=Math.min(1,amount);
+    const target=Math.fround(cap),outer=(r*1.09)**2,inner=(r*.91*.72)**2;
+    const top=Math.max(0,Math.floor((y-r*1.12)/sy)),bottom=Math.min(this.rows-1,Math.ceil((y+r*1.12)/sy));
+    const left=Math.max(0,Math.floor((x-r*1.12)/sx)),right=Math.min(this.cols-1,Math.ceil((x+r*1.12)/sx));
+    let changed=false;
+    for(let row=top;row<=bottom;row++){
+      const dy=(row+.5)*sy-y,dy2=dy*dy;
+      if(dy2>outer)continue;
+      for(let col=left;col<=right;col++){
+        const k=row*this.cols+col,old=this.cells[k];
+        if(old>=target)continue;
+        const dx=(col+.5)*sx-x,d2=dx*dx+dy2;
+        if(d2>=outer)continue;
+        let next=target;
+        if(d2>inner){
+          const a=Math.atan2(dy,dx),edge=1+.055*Math.sin(a*5+x*.017)+.035*Math.sin(a*9+y*.011);
+          const d=Math.hypot(dx,dy)/(r*edge),t=Math.max(0,Math.min(1,(1-d)/.28));
+          const soft=t*t*(3-2*t);
+          next=Math.fround(Math.max(old,cap*soft));
+        }
+        if(next>old&&next>this.erasedAmount[k])this.erasedAmount[k]=-1;
+        if(this.commit(k,next))changed=true;
+      }
+    }
+    if(changed){this.version++;this.markDirty(x,y,r*1.13);}
   }
   stampDrop(b){
     const version=this.version;

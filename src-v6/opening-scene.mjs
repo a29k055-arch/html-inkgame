@@ -124,6 +124,8 @@ const extraWords={
   tabs:['常规','音效与音乐','画面质量','操作设置','视角设置'],tabList:'设置分类',
   effect:'特效质量',quality:['1 · 极简','2 · 流畅','3 · 标准','4 · 精细','5 · 极致'],
   detail:['无拖尾和粒子，保留清晰画面。','柔和边缘光效，无拖尾。','短而轻的原生流体墨尾、柔光。','推荐电脑：流体墨尾、适量粒子。','完整流体墨尾及粒子。'],
+  fullscreen:'全屏游玩',fullscreenDetail:'浏览器支持时，进入或继续游戏自动尝试全屏；暂停或返回目录可恢复浏览器界面。iPhone 若无法全屏，请通过 Safari「添加到主屏幕」并以网页 App 打开。',
+  resetSettingsQuestion:'确定恢复默认设置？',resetSettingsWarning:'将所有设置恢复为当前设备的默认值，游戏记录会保留。',resetSettingsConfirm:'确认恢复',
   resolution:'分辨率',fps:'帧率上限',unlimited:'无上限',rim:'显示自身体型圈',opacity:'体型圈透明度',
   method:'移动方式',moves:['点击目的地','摇杆'],layout:'界面布局',
   mode:'镜头模式',modes:['连续自动','分档自动'],manual:'允许手动缩放',hint:'连续自动使墨球在屏幕上的大小保持稳定；分档自动按成长阶段调整视野。手动放大时镜头回到自身。',
@@ -133,6 +135,8 @@ const extraWords={
   tabs:['一般','音と音楽','画面品質','操作','カメラ'],tabList:'設定の分類',
   effect:'エフェクト品質',quality:['1 · 最軽量','2 · 軽量','3 · 標準','4 · 高品質','5 · 最高品質'],
   detail:['軌跡・粒子エフェクトなし。画面の鮮明さは維持。','柔らかな輪郭、軌跡なし。','短く軽い流体の墨の軌跡と淡い光。','PC推奨：流体の墨と適度な粒子。','すべての墨・粒子エフェクト。'],
+  fullscreen:'全画面プレイ',fullscreenDetail:'ブラウザが対応している場合、開始・再開時に全画面に切り替わります。一時停止や一覧に戻ると解除されます。iPhoneで非対応の場合、Safariで「ホーム画面に追加」し、Webアプリとして開いてください。',
+  resetSettingsQuestion:'設定を初期化しますか？',resetSettingsWarning:'端末に合った初期設定に戻ります。プレイ記録は維持されます。',resetSettingsConfirm:'初期化する',
   resolution:'解像度',fps:'最大フレームレート',unlimited:'無制限',rim:'自分の大きさの輪を表示',opacity:'輪の不透明度',
   method:'移動方法',moves:['タップした場所へ移動','スティック'],layout:'画面レイアウト',
   mode:'カメラの動き',modes:['連続自動ズーム','段階的な自動ズーム'],manual:'手動ズームを許可',hint:'連続ズームは墨の画面上の大きさを保ちます。段階ズームは成長に合わせて視野を変えます。手動で拡大すると自分に戻ります。',
@@ -142,6 +146,8 @@ const extraWords={
   tabs:['General','Audio','Display','Controls','Camera'],tabList:'Settings categories',
   effect:'Effects quality',quality:['1 · Minimal','2 · Smooth','3 · Standard','4 · Detail','5 · Ultra'],
   detail:['No trails or particles. Retains crisp artwork.','Soft glow, no trail.','Short lightweight native fluid trail and soft glow.','Recommended for PCs: fluid trail and moderate particles.','Full fluid trail and particle effects.'],
+  fullscreen:'Fullscreen play',fullscreenDetail:'When supported by your browser, the game attempts fullscreen on entry or resume. Pause or return to the level list to restore browser controls. If fullscreen is unavailable on iPhone, use Safari’s Add to Home Screen and open as a web app.',
+  resetSettingsQuestion:'Restore default settings?',resetSettingsWarning:'Restore all settings to the defaults for this device. Your game records will be kept.',resetSettingsConfirm:'Restore defaults',
   resolution:'Resolution',fps:'Frame rate limit',unlimited:'Unlimited',rim:'Show player size ring',opacity:'Ring opacity',
   method:'Movement method',moves:['Tap to move','Joystick'],layout:'Interface layout',
   mode:'Camera mode',modes:['Continuous auto','Stepped auto'],manual:'Allow manual zoom',hint:'Continuous auto keeps your ink a steady size on screen. Stepped auto adjusts the view at growth milestones. Manual zoom-in returns to your ink.',
@@ -155,6 +161,8 @@ function extraPrefs(){
  $('quality-detail').textContent=l.detail[cfg.quality-1];
  for(const [id,key] of [
    ['quality-label','effect'],['resolution-label','resolution'],['fps-label','fps'],['fps-unlimited','unlimited'],
+   ['fullscreen-label','fullscreen'],['fullscreen-detail','fullscreenDetail'],['reset-settings-title','resetSettingsQuestion'],
+   ['reset-settings-warning','resetSettingsWarning'],['confirmResetSettings','resetSettingsConfirm'],
    ['rim-label','rim'],['rim-opacity-label','opacity'],['movement-label','method'],['layout-label','layout'],
    ['camera-label','mode'],['manual-label','manual'],['camera-detail','hint'],['resetSettings','resetSettings'],['resetData','resetData'],['music-credits','musicCredits']
  ])$(id).textContent=l[key];
@@ -163,6 +171,7 @@ function extraPrefs(){
  for(const [key,value] of [['resetQuestion',l.resetQuestion],['resetWarning',l.resetWarning],['resetConfirm',l.resetConfirm]])confirm.querySelector('[data-i18n="'+key+'"]').textContent=value;
  $('movement').value=cfg.movement;$('camera-mode').value=cfg.cameraMode;$('manual-zoom').checked=cfg.manualZoom;
  $('resolution').value=cfg.resolution;$('fps').value=cfg.fps;$('show-rim').checked=cfg.showRim;
+ $('fullscreen').checked=cfg.fullscreen;
  $('rim-opacity').value=Math.round(cfg.rimOpacity*100);$('rim-opacity').disabled=!cfg.showRim;
  $('rim-opacity-value').textContent=$('rim-opacity').value+'%';
  $('resetData').hidden=settingsOnly;
@@ -172,9 +181,13 @@ $('camera-mode').onchange=e=>{cfg.cameraMode=e.target.value;persist();};
 $('manual-zoom').onchange=e=>{cfg.manualZoom=e.target.checked;persist();};
 $('controls').onchange=e=>{cfg.controls=e.target.value;persist();};
 for(const id of ['resolution','fps'])$(id).onchange=e=>{cfg[id]=Number(e.target.value);persist();};
+$('fullscreen').onchange=e=>{cfg.fullscreen=e.target.checked;persist();};
 $('show-rim').onchange=e=>{cfg.showRim=e.target.checked;extraPrefs();persist();};
 $('rim-opacity').oninput=e=>{cfg.rimOpacity=Number(e.target.value)/100;$('rim-opacity-value').textContent=e.target.value+'%';persist();};
-$('resetSettings').onclick=()=>{
+$('resetSettings').onclick=()=>$('resetSettingsConfirm').showModal();
+$('cancelResetSettings').onclick=()=>$('resetSettingsConfirm').close();
+$('confirmResetSettings').onclick=()=>{
+ $('resetSettingsConfirm').close();
  const defaults=defaultPreferences();
  for(const key of Object.keys(cfg))delete cfg[key];
  Object.assign(cfg,defaults);

@@ -1,5 +1,5 @@
-import {LivingPainter} from '../src-v5/ink/living-painter.js';
-import {makeCurve,sampleCurve} from '../previews/creature-rig/runtime/ink-creature.mjs';
+import {LivingPainter,denseDragonMesh} from '../src-v5/ink/living-painter.js';
+import {makeCurve,sampleCurve,sampleSmoothFrame} from '../previews/creature-rig/runtime/ink-creature.mjs';
 
 const TAU=2*Math.PI;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -13,44 +13,177 @@ function bendDelay(species,s) {
   return followTime[species]*smooth((s-(species==='dragon'?.13:.09))/.85);
 }
 
-// The V5 turtle has a rigid shell texture with a separate neck and four
-// painted leg joints. Turn the head around its anatomical neck joint and
-// attach all four feet to the shell even during a hard reversal.
+// The complete creature, including ink-bearing fins, fits inside the physical
+// radius. Cache the actual drawn mesh once per pose to avoid extra GPU mapping.
+function enclosing(points){
+  let left=points[0],right=left,top=left,bottom=left;
+  for(const p of points){
+    if(p.x<left.x)left=p;if(p.x>right.x)right=p;
+    if(p.y<top.y)top=p;if(p.y>bottom.y)bottom=p;
+  }
+  let a=left,b=right;
+  if(Math.hypot(bottom.x-top.x,bottom.y-top.y)>Math.hypot(b.x-a.x,b.y-a.y)){a=top;b=bottom;}
+  let x=(a.x+b.x)/2,y=(a.y+b.y)/2,r=Math.hypot(b.x-a.x,b.y-a.y)/2;
+  // Ritter's expansion preserves containment of every earlier vertex.
+  for(const p of points){
+    const d=Math.hypot(p.x-x,p.y-y);
+    if(d>r){const k=(d-r)/(2*d);x+=(p.x-x)*k;y+=(p.y-y)*k;r=(d+r)/2;}
+  }
+  return {x,y,r:Math.max(.01,r),bounds:{minX:left.x,minY:top.y,maxX:right.x,maxY:bottom.y}};
+}
+function poseGeometry(c){
+  if(c.v6Geometry?.pose===c.pose&&c.v6Geometry.time===c.time)return c.v6Geometry;
+  const points=[];
+  const rect=(bounds,pivot,m)=>{
+    if(!bounds)return;
+    for(const [x,y] of [[bounds.x,bounds.y],[bounds.x+bounds.w,bounds.y],[bounds.x+bounds.w,bounds.y+bounds.h],[bounds.x,bounds.y+bounds.h]]){
+      const dx=x-pivot[0],dy=y-pivot[1];
+      points.push({x:m.x+m.a*dx+m.c*dy,y:m.y+m.b*dx+m.d*dy});
+    }
+  };
+  const visit=()=>{
+    if(c.species==='turtle'){
+      const src=sampleCurve(c.sourceCurve,0),target=sampleCurve(c.targetCurve,0);
+      rect(c.bodyBounds,[src.x,src.y],c.rigidTransform(target,Math.atan2(target.ty,target.tx),Math.atan2(src.ty,src.tx)));
+    }else if(c.mesh){
+      const mapped=c.mapMesh(c.mesh);
+      for(const i of c.mesh.activeIndices)points.push({...mapped[i]});
+    }
+    for(const l of c.layers){
+      if(l.finMesh){
+        const mapped=c.mapMesh(l.finMesh,l);
+        for(const i of l.finMesh.activeIndices)points.push({...mapped[i]});
+      }else rect(l.bounds,l.pivot,c.layerTransform(l));
+    }
+  };
+  visit();
+  if(c.species==='shrimp'&&c.paperEdgeOpacity>0&&!c.shrimpEdgePass){
+    c.shrimpEdgePass=true;try{visit();}finally{c.shrimpEdgePass=false;}
+  }
+  // Tests may construct a skeleton before attaching the painted layers.
+  if(!points.length)for(const [x,y] of c.pose)points.push({x,y});
+  return c.v6Geometry={...enclosing(points),pose:c.pose,time:c.time};
+}
+function cachePoseMeshes(c){
+  const map=c.mapMesh.bind(c),cache=new WeakMap();
+  c.mapMesh=function(mesh,layer=null){
+    const edge=!!this.shrimpEdgePass,previous=cache.get(mesh);
+    if(previous?.pose===this.pose&&previous.time===this.time&&previous.edge===edge)return previous.mapped;
+    const mapped=map(mesh,layer);cache.set(mesh,{pose:this.pose,time:this.time,edge,mapped});return mapped;
+  };
+  c.visualBounds=function(){return poseGeometry(this).bounds;};
+}
+
+// Use the original full source-space vertex positions at the koi's neck.
+// Projecting a vertex only to the nearest segment at a bent spine joint used
+// to discard its longitudinal offset. At the skull use a rigid frame and
+// smoothly blend into the deforming body rather than folding the neck mesh.
+function skinFish(c){
+  const native=c.mapMesh.bind(c),data=new WeakMap();
+  const source=c.sourceCurve,skull=sampleSmoothFrame(source,.105);
+  let targetCurve=null,frame;
+  function headFrame(){
+    if(targetCurve!==c.targetCurve){
+      targetCurve=c.targetCurve;
+      const head=sampleSmoothFrame(targetCurve,.105);
+      const a=Math.atan2(head.ty,head.tx)-Math.atan2(skull.ty,skull.tx);
+      frame={x:head.x,y:head.y,cs:Math.cos(a),sn:Math.sin(a)};
+    }
+    return frame;
+  }
+  function prepare(s,x,y){
+    const f=sampleSmoothFrame(source,s),dx=x-f.x,dy=y-f.y;
+    return {s,long:dx*f.tx+dy*f.ty,cross:-dx*f.ty+dy*f.tx,hx:x-skull.x,hy:y-skull.y,weight:1-smooth((s-.18)/.10)};
+  }
+  function map(v,out={}){
+    const k=c.length/source.length,p=sampleSmoothFrame(c.targetCurve,v.s);
+    let x=p.x+(v.long*p.tx-v.cross*p.ty)*k,y=p.y+(v.long*p.ty+v.cross*p.tx)*k;
+    if(v.weight){
+      const f=headFrame(),rx=f.x+(f.cs*v.hx-f.sn*v.hy)*k,ry=f.y+(f.sn*v.hx+f.cs*v.hy)*k;
+      x+=(rx-x)*v.weight;y+=(ry-y)*v.weight;
+    }
+    out.x=x;out.y=y;return out;
+  }
+  c.mapPoint=function(s,t,out={}){
+    const p=sampleCurve(source,s);
+    return map(prepare(s,p.x-p.ty*t*source.length,p.y+p.tx*t*source.length),out);
+  };
+  c.mapMesh=function(mesh,layer=null){
+    if(layer?.strandCurve)return native(mesh,layer);
+    let cache=data.get(mesh);
+    if(!cache){
+      const x=layer?.bounds.x||0,y=layer?.bounds.y||0;
+      cache={vertices:mesh.vertices.map(v=>prepare(v.s,v.x+x,v.y+y)),mapped:mesh.vertices.map(()=>({x:0,y:0}))};data.set(mesh,cache);
+    }
+    const anchor=layer?this.mapPoint(layer.anchor.s,layer.anchor.t):null;
+    const angle=layer?this.layerMotion(layer)+(this.offsets.get(layer.name)?.rotation||0):0;
+    for(let i=0;i<mesh.vertices.length;i++){
+      const p=map(cache.vertices[i],cache.mapped[i]),flap=mesh.vertices[i].flap;
+      if(!anchor||!flap)continue;
+      const cs=Math.cos(angle*flap),sn=Math.sin(angle*flap),dx=p.x-anchor.x,dy=p.y-anchor.y;
+      p.x=anchor.x+cs*dx-sn*dy;p.y=anchor.y+sn*dx+cs*dy;
+    }
+    return cache.mapped;
+  };
+}
+
+// The shell is a rigid body, but the head is carried by a curved neck. Map
+// the root in the shell's frame, bend only the connecting neck, then carry
+// the distal skull along the resulting tangent with its shape intact.
+const turtleHeadMeshes=new WeakMap();
 function articulateTurtle(c) {
   const sourceOrigin=sampleCurve(c.sourceCurve,0);
   const sourceAngle=Math.atan2(sourceOrigin.ty,sourceOrigin.tx);
-  const neck=c.layers.find(layer=>layer.kind==='head');
+  const originalNeck=c.layers.find(layer=>layer.kind==='head');
+  let neck=originalNeck;
+  if(neck?.image){
+    let mesh=turtleHeadMeshes.get(neck.image);
+    if(!mesh){
+      const im=neck.image,w=im.width,h=im.height;
+      mesh=denseDragonMesh(im.getContext('2d').getImageData(0,0,w,h).data,w,h,c.sourceCurve,
+        {x:neck.bounds.x,y:neck.bounds.y},32);
+      turtleHeadMeshes.set(neck.image,mesh);
+    }
+    neck={...neck,finMesh:mesh};c.layers=c.layers.map(l=>l===originalNeck?neck:l);
+  }
+  const [px,py]=neck.pivot,dx=sourceOrigin.x-px,dy=sourceOrigin.y-py;
+  const distance=Math.hypot(dx,dy)||1,ux=dx/distance,uy=dy/distance;
+  const length=distance*.55,nativeMesh=c.mapMesh.bind(c),mapped=neck.finMesh?.vertices.map(()=>({x:0,y:0}));
   c.buildPose=function(){
-    const lagged=this.angleAt(this.time-.15);
-    const neckTurn=clamp(turnDelta(lagged,this.heading),-.55,.55);
-    this.shellHeading=this.heading-neckTurn;
-    this.neckTurn=neckTurn;
-    const theta=this.shellHeading+Math.PI-sourceAngle;
-    const k=this.length/this.sourceCurve.length;
+    const lagged=this.angleAt(this.time-.24);
+    const neckTurn=clamp(turnDelta(lagged,this.heading),-.48,.48);
+    this.shellHeading=this.heading-neckTurn;this.neckTurn=neckTurn;
+    const theta=this.shellHeading+Math.PI-sourceAngle,k=this.length/this.sourceCurve.length;
     this.shellFrame={cs:Math.cos(theta)*k,sn:Math.sin(theta)*k,k};
-    return this.rig.spine.map(([x,y])=>{
-      const p=shellPoint(this,x,y);
-      return [p.x,p.y];
-    });
+    return this.rig.spine.map(([x,y])=>{const p=shellPoint(this,x,y);return [p.x,p.y];});
   };
-  function shellPoint(q,x,y){
+  function shellPoint(q,x,y,out={}){
     const {cs,sn}=q.shellFrame,dx=x-sourceOrigin.x,dy=y-sourceOrigin.y;
-    return {x:q.x+cs*dx-sn*dy,y:q.y+sn*dx+cs*dy};
+    out.x=q.x+cs*dx-sn*dy;out.y=q.y+sn*dx+cs*dy;return out;
+  }
+  function neckPoint(q,x,y,out={}){
+    const along=(x-px)*ux+(y-py)*uy,across=-(x-px)*uy+(y-py)*ux;
+    if(along<=0||Math.abs(q.neckTurn)<1e-5)return shellPoint(q,x,y,out);
+    const bend=Math.min(length,along),angle=q.neckTurn*bend/length,curvature=q.neckTurn/length;
+    const sn=Math.sin(angle),cs=Math.cos(angle),ex=along-bend;
+    const u=sn/curvature+ex*cs-across*sn,v=(1-cs)/curvature+ex*sn+across*cs;
+    return shellPoint(q,px+ux*u-uy*v,py+uy*u+ux*v,out);
   }
   c.layerTransform=function(layer){
     const anchor=shellPoint(this,...layer.pivot);
-    const rotation=this.layerMotion(layer)+(layer===neck?this.neckTurn:0);
+    const rotation=layer===neck?0:this.layerMotion(layer);
     return {...this.rigidTransform(anchor,this.shellHeading+Math.PI,sourceAngle,rotation),
       opacity:this.offsets.get(layer.name)?.opacity??1,rotation};
+  };
+  c.mapMesh=function(mesh,layer=null){
+    if(layer!==neck||!mapped)return nativeMesh(mesh,layer);
+    for(let i=0;i<mesh.vertices.length;i++){const v=mesh.vertices[i];neckPoint(this,v.x+neck.bounds.x,v.y+neck.bounds.y,mapped[i]);}
+    return mapped;
   };
   c.mapPoint=function(s,t,out={}){
     const at=sampleCurve(this.sourceCurve,s);
     const x=at.x-at.ty*t*this.sourceCurve.length,y=at.y+at.tx*t*this.sourceCurve.length;
-    if(s<neck.anchor.s){
-      const m=this.layerTransform(neck),dx=x-neck.pivot[0],dy=y-neck.pivot[1];
-      out.x=m.x+m.a*dx+m.c*dy;out.y=m.y+m.b*dx+m.d*dy;
-    }else Object.assign(out,shellPoint(this,x,y));
-    return out;
+    return s<neck.anchor.s?neckPoint(this,x,y,out):shellPoint(this,x,y,out);
   };
 }
 
@@ -79,7 +212,7 @@ export function steerCreature(c,actor) {
       }
       this.pose=this.buildPose();this.targetCurve=makeCurve(this.pose,false);
     };
-    return;
+    cachePoseMeshes(c);return;
   }
   c.dragonBend=0;
   c.buildPose=function(){
@@ -100,6 +233,8 @@ export function steerCreature(c,actor) {
     return points;
   };
   if(c.species==='turtle')articulateTurtle(c);
+  if(c.species==='fish')skinFish(c);
+  cachePoseMeshes(c);
   c.reset(0,0,direction());
   c.update=function(dt){
     const count=Math.max(1,Math.ceil(dt*120)),step=dt/count;
@@ -107,7 +242,9 @@ export function steerCreature(c,actor) {
       const previous=this.heading,target=direction();
       nativeStep(step); // Preserve V5 fins, legs, wing phase and feeler forces.
       const angle=turnDelta(previous,target);
-      const turn=clamp(angle*(1-Math.exp(-24*step)),-16*step,16*step);
+      const responsiveness=this.species==='turtle'?5:this.species==='fish'?10:24;
+      const limit=this.species==='turtle'?2.1:this.species==='fish'?7:16;
+      const turn=clamp(angle*(1-Math.exp(-responsiveness*step)),-limit*step,limit*step);
       this.heading=previous+turn;
       this.angularVelocity=step>0?turn/step:0;
       if(this.species==='dragon'){
@@ -141,14 +278,14 @@ export function prepareDragonGlide(assets){
         const phase=TAU*i/32;
         c.time=i/32*3;c.wavePhase=c.finPhase=c.gaitPhase=phase;
         c.pose=c.buildPose();c.targetCurve=makeCurve(c.pose,false);
-        const a=c.mapPoint(q.calibration.anchorS,q.calibration.anchorT),b=c.visualBounds(),pad=1.25;
+        const fit=poseGeometry(c),a={x:fit.x,y:fit.y},b=fit.bounds,pad=1.25;
         const x=b.minX-pad,y=b.minY-pad,w=b.maxX-b.minX+pad*2,h=b.maxY-b.minY+pad*2;
         const pixels=460/Math.max(w,h);
         const canvas=document.createElement('canvas');
         canvas.width=Math.ceil(w*pixels);canvas.height=Math.ceil(h*pixels);
         const ctx=canvas.getContext('2d');ctx.setTransform(pixels,0,0,pixels,-x*pixels,-y*pixels);
         c.draw(ctx);
-        frames.push({canvas,x:x-a.x,y:y-a.y,w:canvas.width/pixels,h:canvas.height/pixels});
+        frames.push({canvas,x:x-a.x,y:y-a.y,w:canvas.width/pixels,h:canvas.height/pixels,radius:fit.r});
         if(i%4===3)await new Promise(resolve=>setTimeout(resolve,0));
       }
       asset.pondGlide=frames;
@@ -159,92 +296,53 @@ export function prepareDragonGlide(assets){
 export class HeadFirstPainter extends LivingPainter {
   ensure(e){
     const q=super.ensure(e);
-    if(q && !q.headStation){
-      // Use an actual alpha-bearing centreline sample in the head. This also
-      // provides the identical point on both frames of V5's distant atlas.
-      const sections=q.calibration.bodySections;
-      const target=q.creature.rig.headFrame?.s??.08;
-      let idx=0;
-      for(let i=1;i<sections.length;i++){
-        if(Math.abs(sections[i].s-target)<Math.abs(sections[idx].s-target))idx=i;
-      }
-      q.headStation={idx,section:q.species==='turtle'?{s:.08,t:0}:sections[idx]};
+    if(q&&!q.circleReady){
       steerCreature(q.creature,e);
+      q.baseFit=poseGeometry(q.creature).r;q.circleReady=true;
     }
     return q;
   }
   configure(q,e){
-    super.configure(q,e);
-    const {creature:c,calibration:a}=q;
-    if(q.species==='dragon'){
-      // V5 measured the connected, opaque head cross-section of this rig.
-      // Size that same head to the body's radius; its long tail follows freely.
-      const headRadius=e.dragonHeadRadius??e.r*1.10;
-      q.scale=headRadius*a.lengthPerRadius/c.length;
-      q.renderRadius=headRadius;
-      q.anchor=c.mapPoint(a.anchorS,a.anchorT);
-    }else if(e.pickupArt){
-      const extent=q.asset.npcAtlas?.bounds;
-      if(extent){
-        const length={shrimp:4.35,fish:6.35,turtle:7.75}[q.species]*e.r;
-        q.scale=length/Math.max(extent.w,extent.h);
-        q.renderRadius=q.scale*c.length/a.lengthPerRadius;
-      }
-    }
+    const r=e.r,geometry=poseGeometry(q.creature);
+    // Physical size belongs to the simulation. Fit the whole pose within it;
+    // a coiled tail may use less room without causing visible size pumping.
+    q.geometry=geometry;
+    q.scale=r*.97/Math.max(geometry.r,q.baseFit*.90);
+    q.anchor={x:geometry.x,y:geometry.y};q.coreRadius=q.renderRadius=q.shownRadius=r;
+    q.bubble=false;q.x=e.x;q.y=e.y;
   }
   update(dt,arena,camera,viewport){
     super.update(dt,arena,camera,viewport);
-    // The archive renderer schedules off-screen puppets at 6 Hz and NPCs at
-    // 30 Hz. Update the visible joints on the frames between those archive samples.
     for(const [e,q] of this.records){
-      if(e.dragonHeadRadius&&!q.visible){
-        const margin=this.visualPadding(e)*camera.scale;
-        const x=(e.x-camera.x)*camera.scale,y=(e.y-camera.y)*camera.scale;
-        q.visible=x+margin>=0&&y+margin>=0&&x-margin<viewport.width&&y-margin<viewport.height;
-      }
+      const margin=this.visualPadding(e)*camera.scale;
+      const x=(e.x-camera.x)*camera.scale,y=(e.y-camera.y)*camera.scale;
+      q.visible=e.id==='human'||x+margin>=0&&y+margin>=0&&x-margin<viewport.width&&y-margin<viewport.height;
       if(!q.visible||q.age<1/120-.0001||e.dead)continue;
       const c=q.creature,speed=Math.hypot(e.vx||0,e.vy||0);
       const limit=Math.max(1,arena.speed?.(e,false)||100,speed);
       c.setInput((e.vx||0)/limit,(e.vy||0)/limit);
       c.vx=c.vy=0;c.update(Math.min(.1,q.age));q.age=0;
       if(e.id==='human'&&q.species==='dragon'){c.vx=e.vx/q.scale;c.vy=e.vy/q.scale;}
-      this.configure(q,e);this.syncBody(q,e);
-      this.metrics.animated++;
+      this.configure(q,e);this.syncBody(q,e);this.metrics.animated++;
     }
   }
   visualPadding(e){
-    if(e.morphGhost){
-      const f=e.morphGhost;
-      return e.r*Math.max(-f.left,-f.top,f.left+f.width,f.top+f.height);
-    }
-    if(e.dragonHeadRadius){
-      const q=this.records.get(e);
-      return e.dragonHeadRadius*(q?.calibration.lengthPerRadius??28)*1.3;
-    }
-    return super.visualPadding(e);
+    if(e.morphGhost){const f=e.morphGhost;return e.r*Math.max(-f.left,-f.top,f.left+f.width,f.top+f.height);}
+    return e.r*1.08+4;
   }
   raster(q,e,camera,viewport){
     if(q.species!=='dragon')return super.raster(q,e,camera,viewport);
-    // A long articulated tail changes its tight bounds on every stroke.
-    // Reuse a slightly larger backing bitmap; resizing it also forces V5's
-    // shared WebGL mesh surface to reallocate its render target.
-    const c=q.creature,b=c.visualBounds(),k=q.scale;
-    const left=e.x+(b.minX-q.anchor.x)*k,top=e.y+(b.minY-q.anchor.y)*k;
-    const pad=12/camera.scale;
-    const x=Math.max(left-pad,camera.x-pad),y=Math.max(top-pad,camera.y-pad);
-    const right=Math.min(e.x+(b.maxX-q.anchor.x)*k+pad,camera.x+viewport.width/camera.scale+pad);
-    const bottom=Math.min(e.y+(b.maxY-q.anchor.y)*k+pad,camera.y+viewport.height/camera.scale+pad);
+    // Both the straight-swim cache and live turning geometry fit this same
+    // physical circle, so the raster can stay tight and avoid long-tail tiles.
+    const c=q.creature,k=q.scale,pad=12/camera.scale;
+    const x=Math.max(e.x-e.r-pad,camera.x-pad),y=Math.max(e.y-e.r-pad,camera.y-pad);
+    const right=Math.min(e.x+e.r+pad,camera.x+viewport.width/camera.scale+pad);
+    const bottom=Math.min(e.y+e.r+pad,camera.y+viewport.height/camera.scale+pad);
     if(right<=x||bottom<=y)return false;
-    const w=right-x,h=bottom-y,span=Math.max(b.maxX-b.minX,b.maxY-b.minY)*k*camera.scale;
-    const small=span<395||(camera.scale<.4&&q.renderRadius*camera.scale<32&&span<655);
-    // Large bodies can occupy the whole screen. Bound the GPU copy area as
-    // well as its larger dimension. At overview scale keep turning the real
-    // joints in a smaller surface; straight travel uses the original ink atlas.
-    const large=q.renderRadius*camera.scale>65;
-    const cap=small?512:large?(viewport.mobile?768:1024):(viewport.mobile?1024:1536);
-    const pixelArea=small?115000:large?(viewport.mobile?340000:690000):Infinity;
-    const pixels=Math.min(camera.scale*Math.min(globalThis.devicePixelRatio||1,2),
-      cap/Math.max(w,h),Math.sqrt(pixelArea/(w*h)));
+    const w=right-x,h=bottom-y,span=e.r*2*camera.scale;
+    const small=span<395;
+    const cap=small?512:viewport.mobile?768:1024,pixelArea=small?115000:viewport.mobile?340000:690000;
+    const pixels=Math.min(camera.scale*Math.min(globalThis.devicePixelRatio||1,2),cap/Math.max(w,h),Math.sqrt(pixelArea/(w*h)));
     const bucket=n=>Math.ceil(n*pixels/96)*96;
     const bw=bucket(w),bh=bucket(h);
     q.tile??=document.createElement('canvas');
@@ -258,6 +356,7 @@ export class HeadFirstPainter extends LivingPainter {
     if(small&&glide&&c.dragonBend<.045&&c.time>=(c.bentUntil||0)){
       const phase=((c.wavePhase/TAU)%1+1)%1,frame=glide[Math.floor(phase*glide.length)];
       ctx.translate(q.anchor.x,q.anchor.y);ctx.rotate(c.heading);
+      const fit=Math.min(1,q.geometry.r/frame.radius);ctx.scale(fit,fit);
       ctx.drawImage(frame.canvas,frame.x,frame.y,frame.w,frame.h);
     }else c.draw(ctx);
     ctx.restore();
@@ -294,22 +393,39 @@ export class HeadFirstPainter extends LivingPainter {
     const position=phase*atlas.frames.length,index=Math.floor(position);
     return {atlas,index,fraction:position-index,frame:atlas.frames[index],next:atlas.frames[(index+1)%atlas.frames.length]};
   }
-  headOffset(q,e){
-    const sprite=this.atlasFrame(q,e),{idx,section}=q.headStation;
-    if(sprite&&q.species!=='turtle'){
-      const a=sprite.frame.sections[idx],b=sprite.next.sections[idx],f=sprite.fraction;
-      const x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f;
-      const c=q.creature,shrimp=q.species==='shrimp';
-      const mirror=shrimp?c.facing*Math.max(.08,c.presentationWidth):1;
-      const theta=shrimp?c.inclination*c.facing:c.heading,cs=Math.cos(theta),sn=Math.sin(theta);
-      return {x:q.scale*(x*mirror*cs-y*sn),y:q.scale*(x*mirror*sn+y*cs)};
+  atlasTransform(q,e,sprite){
+    const b=sprite.atlas.bounds,c=q.creature;
+    const scale=e.r*1.94/Math.hypot(b.w,b.h);
+    const x=b.x+b.w/2,y=b.y+b.h/2;
+    const mirror=q.species==='shrimp'?c.facing*Math.max(.08,c.presentationWidth):1;
+    const theta=q.species==='shrimp'?c.inclination*c.facing:c.heading;
+    return {x,y,scale,mirror,theta};
+  }
+  syncBody(q,e){
+    // Native fluid emitters use exactly the same fitted body as the painter.
+    // Their offsets are relative to the actual enclosing circle, not the old
+    // head/torso anchor. The simulation remains authoritative for collisions.
+    const c=q.creature,sprite=this.atlasFrame(q,e),pose=sprite?sprite.index+sprite.fraction:c.pose;
+    if(q.bodyPose===pose&&q.bodyScale===q.scale&&q.bodyAngle===c.heading)return;
+    q.bodyPose=pose;q.bodyScale=q.scale;q.bodyAngle=c.heading;
+    const k=q.scale,a=q.anchor;
+    let samples,sections;
+    if(sprite){
+      const {x,y,scale,mirror,theta}=this.atlasTransform(q,e,sprite),cs=Math.cos(theta),sn=Math.sin(theta);
+      const interpolate=(rows,next)=>rows.map((p,i)=>{
+        const b=next[i]||p,t=sprite.fraction,dx=(p.x+(b.x-p.x)*t-x)*mirror,dy=p.y+(b.y-p.y)*t-y;
+        return {x:(dx*cs-dy*sn)*scale,y:(dx*sn+dy*cs)*scale,w:p.w,r:(p.r+(b.r-p.r)*t)*scale,s:p.s};
+      });
+      samples=interpolate(sprite.frame.body,sprite.next.body);sections=interpolate(sprite.frame.sections,sprite.next.sections);
+    }else{
+      const map=p=>{const point=c.mapPoint(p.s,p.t);return{x:(point.x-a.x)*k,y:(point.y-a.y)*k,w:p.w,r:(p.r||0)*c.length/c.sourceCurve.length*k,s:p.s};};
+      samples=q.calibration.bodySamples.map(map);sections=q.calibration.bodySections.map(map);
     }
-    const point=q.creature.mapPoint(section.s,section.t);
-    return {x:(point.x-q.anchor.x)*q.scale,y:(point.y-q.anchor.y)*q.scale};
+    e.livingBody={species:q.species,coreRadius:e.r,samples,sections,bound:e.r,
+      area:(q.calibration.sourceArea||0)*(c.length/c.sourceCurve.length*k)**2,revision:++this.bodyRevision};
   }
   drawPlayer(ctx,player){
-    ctx.save();
-    ctx.globalAlpha*=player.formOpacity??1;
+    ctx.save();ctx.globalAlpha*=player.formOpacity??1;
     try{this.draw(ctx,player);}finally{ctx.restore();}
   }
   draw(ctx,e,...args){
@@ -319,28 +435,31 @@ export class HeadFirstPainter extends LivingPainter {
       ctx.drawImage(f.canvas,e.x+f.left*e.r,e.y+f.top*e.r,f.width*e.r,f.height*e.r);
       ctx.restore();return;
     }
-    const record=this.records.get(e);
-    if(record?.tile&&record.visible&&record.lastDraw!==this.clock&&record.renderAge>=1/60-.001){
-      // A live close-up uses a new fully articulated pose each display frame.
-      record.renderAge=Math.max(record.renderAge,1/30);
-    }
-    if(!e.pickupArt)return super.draw(ctx,e,...args);
-    const q=this.ensure(e);
-    if(!q||!q.visible)return;
+    const q=this.ensure(e);if(!q||!q.visible||e.dead)return;
     this.configure(q,e);
-    const head=this.headOffset(q,e);
-    // The simulation tracks the painted head as the swimming collectible's
-    // world position. Neither a long dragon tail nor feelers can collect it.
-    ctx.save();
-    if(e.species==='dragon'&&this.pond){
-      ctx.beginPath();ctx.rect(0,0,this.pond.width,this.pond.height);ctx.clip();
-    }
-    ctx.translate(-head.x,-head.y);
-    ctx.globalAlpha*=e.opacity;
-    const camera=this.camera;
-    this.camera={...camera,x:camera.x+head.x,y:camera.y+head.y};
-    try{super.draw(ctx,e,...args);}
-    finally{this.camera=camera;ctx.restore();}
+    ctx.save();ctx.globalAlpha*=e.opacity??1;
+    try{
+      const sprite=this.atlasFrame(q,e);
+      if(sprite){
+        const {x,y,scale,mirror,theta}=this.atlasTransform(q,e,sprite),b=sprite.atlas.bounds;
+        ctx.translate(e.x,e.y);ctx.rotate(theta);ctx.scale(scale*mirror,scale);
+        // Blend only at full quality; at overview distance a nearest frame
+        // is enough and avoids a per-entity extra canvas composite.
+        let picture=sprite.fraction<.5?sprite.frame.canvas:sprite.next.canvas;
+        const blend=sprite.atlas.blendCanvas;
+        if(blend&&this.quality==='high'){
+          const mixed=blend.getContext('2d');mixed.clearRect(0,0,blend.width,blend.height);
+          mixed.globalCompositeOperation='source-over';mixed.globalAlpha=1-sprite.fraction;mixed.drawImage(sprite.frame.canvas,0,0);
+          mixed.globalCompositeOperation='lighter';mixed.globalAlpha=sprite.fraction;mixed.drawImage(sprite.next.canvas,0,0);
+          mixed.globalAlpha=1;mixed.globalCompositeOperation='source-over';picture=blend;
+        }
+        ctx.drawImage(picture,b.x-x,b.y-y,b.w,b.h);
+        q.lastDraw=this.clock;this.metrics.sharedFrames++;this.metrics.drawn++;
+      }else{
+        if(q.tile&&q.lastDraw!==this.clock&&q.renderAge>=1/60-.001)q.renderAge=Math.max(q.renderAge,1/30);
+        super.draw(ctx,e,...args);
+      }
+    }finally{ctx.restore();}
   }
 }
 

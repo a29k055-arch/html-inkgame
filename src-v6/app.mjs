@@ -10,19 +10,20 @@ import {createInkSound} from './sound.mjs';
 import {defaultQuality} from './preferences.mjs';
 import {createFeedback} from './feedback.mjs';
 import {connectOpening} from './opening.mjs';
+import {createFullscreen} from './fullscreen.mjs';
 
 const canvas=document.querySelector('#world');
 const draw=createRenderer(canvas),camera=createCamera(canvas,document.querySelector('#revealMeter'));
 const minimap=createMinimap(document.querySelector('#minimap'),(x,y)=>{if(running())camera.inspect(world,x,y);});
-const sound=createInkSound(),feedback=createFeedback();
+const sound=createInkSound(),feedback=createFeedback(),fullscreen=createFullscreen();
 const STEP=1/60;
 let world=null,tutorial=null,kind='level',index=0,seed=0;
 let tutorialEntrySeed=0,liveLessonChange=false;
 let switching=false,ending=false,resultOpen=false,endedTime=0,accumulator=0,previous=0,hudAt=0;
-let readStamp=null;
+let readStamp=null,frameHandle=0;
 let eventOffset=0,scaleMax=1,lastHint='';
 let lastBloomPaintAt=0;
-let opening,quality=defaultQuality(),fps=60,movement="stick",nextPaint=0,paintElapsed=0;
+let opening,quality=defaultQuality(),fps=60,movement="stick",nextPaint=0,paintElapsed=0,fullScreenPreference=matchMedia("(pointer:coarse)").matches;
 const ui=createUI({
   onStart:(k,i)=>start(k,i),
   onRestart:()=>kind==='tutorial' ? start('tutorial',0,{replaySeed:tutorialEntrySeed}) : start(kind,index,{keepSeed:true}),
@@ -32,12 +33,12 @@ const ui=createUI({
     if(!running())return;
     if(useItem(world,slot)){input.blockAction();hudAt=0;}
   },
-  onPause:()=>{feedback.suspend();input.reset();accumulator=0;previous=0;readStamp=null;},
+  onPause:paused=>{if(paused)fullscreen.leave();else fullscreen.enter(fullScreenPreference);feedback.suspend();input.reset();accumulator=0;previous=0;readStamp=null;paintElapsed=0;nextPaint=0;if(!paused)scheduleFrame();},
   onLanguage:lang=>{opening?.setLanguage(lang);lastHint='';hudAt=0;},
   onSound:enabled=>{sound.setEnabled(enabled);if(enabled)sound.unlock();},
   onSettings:onReturn=>opening.showSettings(onReturn),
-  onCover:()=>{input.reset();opening.show();},
-  onLeave:()=>changeScene(()=>{feedback.clear();world=null;tutorial=null;ending=false;draw.release();showLessonBeat(null);ui.home();},Boolean(tutorial))
+  onCover:()=>{fullscreen.leave();input.reset();opening.show();},
+  onLeave:()=>{fullscreen.leave();return changeScene(()=>{feedback.clear();world=null;tutorial=null;ending=false;draw.release();showLessonBeat(null);ui.home();},Boolean(tutorial));}
 });
 const input=createInput({
   canvas,actionButton:document.querySelector('#action'),joystick:document.querySelector('#joystick'),stick:document.querySelector('#stick'),
@@ -55,6 +56,8 @@ opening=connectOpening({
   onSoundUnlock:()=>sound.unlock(),
   onPreferences:prefs=>{
     sound.configure(prefs);if(prefs.quality){quality=prefs.quality;draw.setDisplay(prefs);}fps=[0,30,45,60].includes(Number(prefs.fps))?Number(prefs.fps):60;nextPaint=0;
+    fullScreenPreference=prefs.fullscreen??matchMedia("(pointer:coarse)").matches;
+    if(!fullScreenPreference)fullscreen.leave();
     movement=prefs.movement||"stick";input.setMode(movement);camera.configure(prefs.cameraMode||"auto",prefs.manualZoom!==false);
     document.body.dataset.controls=prefs.controls||'auto';
     document.body.classList.toggle('mobile',prefs.controls==='mobile'||(prefs.controls!=='pc'&&matchMedia('(pointer:coarse)').matches));
@@ -62,7 +65,7 @@ opening=connectOpening({
   prepare:()=>draw.prepare(),
   onPlay:()=>showCatalogue(),
   onHelp:()=>{showCatalogue('tutorial',0);},
-  onGallery:index=>index===TRIAL.artworkIndex?showCatalogue('trial',0):showCatalogue('level',index),
+  onGallery:index=>showCatalogue('level',index),
   onSettings:()=>{showCatalogue();ui.openSettings();}
 });
 function running(){return Boolean(world&&!ui.paused&&(!switching||liveLessonChange)&&!ending&&!document.hidden&&(tutorial||world.status==='playing'));}
@@ -79,6 +82,7 @@ async function changeScene(change,lessonFade=false,continuous=false){
 function start(nextKind,nextIndex,{keepSeed=false,continuation=false,replaySeed}={}){
   const list=nextKind==='tutorial'?TUTORIALS:nextKind==='trial'?[TRIAL]:LEVELS;
   if(!list[nextIndex])return;
+  if(!continuation&&!switching)fullscreen.enter(fullScreenPreference);
   const nextSeed=replaySeed??(keepSeed?seed:newSeed());
   return changeScene(async()=>{
     await draw.prepare();
@@ -93,7 +97,7 @@ function start(nextKind,nextIndex,{keepSeed=false,continuation=false,replaySeed}
     ending=false;resultOpen=false;endedTime=0;hudAt=0;lastHint='';
     ui.begin(kind,index);feedback.begin({mobile:document.body.classList.contains("mobile")||matchMedia("(pointer:coarse)").matches,movement,lang:ui.lang,tutorial:Boolean(tutorial)});camera.reset(world);
     if(!(tutorial&&continuation))camera.introduce(world,3);
-    refresh(true);paint(0);
+    refresh(true);paint(0);scheduleFrame();
   },nextKind==='tutorial'||Boolean(tutorial),continuation);
 }
 function advanceTutorial(completed){
@@ -104,7 +108,7 @@ function advanceTutorial(completed){
       start('tutorial',index+1,{continuation:true});
       return;
     }
-    ending=true;resultOpen=true;feedback.clear();input.reset();
+    ending=true;resultOpen=true;fullscreen.leave();feedback.clear();input.reset();
     showLessonBeat(null);ui.result(true,world.time);
     return;
   }
@@ -141,8 +145,11 @@ function update(){
     refresh(true);
   }
 }
+function scheduleFrame(){
+  if(!frameHandle&&world&&!resultOpen&&!ui.paused&&!document.hidden)frameHandle=requestAnimationFrame(frame);
+}
 function frame(now){
-  requestAnimationFrame(frame);
+  frameHandle=0;
   if(!world||resultOpen||document.hidden){previous=0;return;}
   const elapsed=previous?(now-previous)/1000:0;
   const dt=Math.min(.1,elapsed);previous=now;
@@ -178,7 +185,7 @@ function frame(now){
     }
     const wait=world.status==='won'?1.88:.40;
     if(before<wait&&endedTime>=wait){
-      resultOpen=true;
+      resultOpen=true;fullscreen.leave();
       const view=camera.update(world,0),width=canvas.clientWidth,height=canvas.clientHeight;
       ui.result(world.status==='won',world.time,{
         viewport:{width,height},world:{width:world.width,height:world.height},
@@ -194,6 +201,7 @@ function frame(now){
     nextPaint=Math.max(now, nextPaint+interval);
     if(nextPaint<=now)nextPaint=now+interval;
   }
+  scheduleFrame();
 }
 window.addEventListener('keydown',e=>{
   if(!world||switching||e.repeat)return;
@@ -209,5 +217,5 @@ window.addEventListener('keydown',unlockSound);
 document.addEventListener('visibilitychange',()=>{
   previous=0;accumulator=0;
   if(document.hidden&&world&&!switching&&!ending&&!ui.paused)ui.setPaused(true);
+  else if(!document.hidden)scheduleFrame();
 });
-requestAnimationFrame(frame);

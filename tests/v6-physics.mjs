@@ -73,14 +73,15 @@ test('all ten rigs turn the head before the body while the turtle shell holds it
         assert.ok(Math.abs(c.inclination)<=.56,id+' should retain its upright side profile');
         continue;
       }
-      assert.ok(Math.abs(c.heading)>1.1,id+' head should already be turning');
+      const minimum=turtle?.14:c.species==='fish'?.45:1.1;
+      assert.ok(Math.abs(c.heading)>minimum,id+' head should already be turning');
       assert.ok(Math.abs(c.angleAt(c.time-.20))<.1,id+' rear should still follow the earlier course');
       if(turtle){
         near(jointSpan(),before,.001);
-        assert.ok(Math.abs(c.neckTurn)>.3);
+        assert.ok(Math.abs(c.neckTurn)>.1&&Math.abs(c.neckTurn)<=.48);
       }
       actor.aim.x=0;actor.aim.y=-1;
-      for(let i=0;i<60;i++)c.update(1/60);
+      for(let i=0;i<(turtle?180:90);i++)c.update(1/60);
       assert.ok(Math.sin(c.heading)<-.99,id+' must face vertically');
     }
   }
@@ -120,12 +121,12 @@ test('distant turning creatures keep their original animated frames while close 
   painter.camera.scale=2;
   assert.equal(painter.atlasFrame(q,e),null);
 });
-test('covering a painted head collects once and the same rig fades in the water',()=>{
+test('overlapping visible body circles collects once and the same rig fades in the water',()=>{
   const w=base(),p=w.player;
-  const item=spawnItem(w,{type:'fish',x:p.x+p.r+1,y:p.y,r:13});
+  const item=spawnItem(w,{type:'fish',x:p.x+p.r+14,y:p.y,r:13});
   tick(w,{},1/60);
-  assert.equal(p.inventory.length,0,'contact with the trailing body must not collect the animal');
-  item.x=p.x+p.r;
+  assert.equal(p.inventory.length,0,'Separated body circles cannot collect the animal');
+  item.x=p.x+p.r+item.r-.1;
   tick(w,{},1/60);
   assert.equal(p.inventory[0],item);
   assert.equal(w.items.length,0);
@@ -317,7 +318,8 @@ test('shrimp and dragon pull blue enemies slowly, edible motes faster, ignore re
  const red=spawnEnemy(w,{type:'hole',mass:110,x:500,y:400+reach});
  const d=spawnDrop(w,{mass:2,x:500+reach,y:400});
  tick(w,{},.3);assert.ok(b.y>400-reach);near(red.y,400+reach);
- assert.ok(500+reach-d.x>b.y-(400-reach));
+ assert.ok(b.y-(400-reach)<7,'Edible rival must creep toward the player, even during a strong magnet');
+   assert.ok(500+reach-d.x>(b.y-(400-reach))*10,'Floating ink is drawn in much faster than rivals');
  if(form==='dragon'){tick(w,{},19.5);assert.equal(w.player.form,'dragon');tick(w,{},.4);assert.equal(w.player.form,'ink');}
  }
 });
@@ -496,7 +498,7 @@ test('transformed inertia preserves gradual turns and turtle coasts longest',()=
  const ink=sample('ink'),fish=sample('fish'),turtle=sample('turtle');
  assert.ok(fish.coast>ink.coast*2);
  assert.ok(turtle.coast>fish.coast&&turtle.entry<ink.entry);
- const t=base();activate(t,'turtle');near(t.player.formTime,24);
+ const t=base();activate(t,'turtle');near(t.player.formTime,12);
  const w=base();activate(w,'fish');tick(w,{x:1},1);
  tick(w,{x:-1},1/60);
  assert.ok(w.player.vx>0&&Math.abs(w.player.angle)<.1,'Animal cannot instantaneously reverse');
@@ -527,5 +529,23 @@ test('damage maintains fresh timestamps and item capacity reports a throttled cu
  const q=base();for(const type of ['fish','shrimp','turtle','dragon'])spawnItem(q,{type,x:500,y:400});
  tick(q,{},1);assert.equal(q.events.filter(e=>e.type==='inventoryFull').length,1);
  assert.deepEqual(q.events.filter(e=>e.type==='pickup').map(e=>e.slot),[1,2,3]);
+});
+test('form durations are unchanged and a stationary turtle never snaps its heading',()=>{
+ for(const [type,duration] of [['fish',12],['shrimp',12],['turtle',12],['dragon',20]]){
+  const w=base();activate(w,type);near(w.player.formTime,duration);
+ }
+ const w=base();activate(w,'turtle');tick(w,{y:1},1/60);
+ assert.ok(w.player.angle>0&&w.player.angle<.03);
+ tick(w,{y:1},.45);assert.ok(w.player.angle>.3&&w.player.angle<.85);
+});
+test('carp preserves sprint speed while easing small stick deflections',()=>{
+ const sample=x=>{const w=base({width:4000,height:2000});activate(w,'fish');tick(w,{x},2);return w.player.vx;};
+ const full=sample(1),half=sample(.5);
+ assert.ok(half>full*.39&&half<full*.44);
+});
+test('level-specific absorption duration scale preserves the ink ledger',()=>{
+ const sample=sipDurationScale=>{const w=base({sipDurationScale,enemies:[{id:'prey',x:509,y:400,mass:40}]});
+  tick(w,{},.3);near(w.player.mass+w.enemies[0].mass,140);return w.player.mass-100;};
+ near(sample(1),2*sample(2));
 });
 console.log(JSON.stringify(counts,null,2));

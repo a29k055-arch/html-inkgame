@@ -17,6 +17,16 @@ function painting(url) {
   return images.get(url);
 }
 
+// Draw only the pixel footprint actually needed from a large source. Keep
+// two source pixels of margin so filtering at neighbouring patch boundaries
+// is identical to drawing the full layer and clipping it afterwards.
+function cropLayer(c,image,w,h,x,y,xEnd,yEnd){
+  const iw=image.naturalWidth||image.width,ih=image.naturalHeight||image.height;
+  const sx=Math.max(0,Math.floor(x*iw/w)-2),sy=Math.max(0,Math.floor(y*ih/h)-2);
+  const sw=Math.min(iw,Math.ceil(xEnd*iw/w)+2)-sx,sh=Math.min(ih,Math.ceil(yEnd*ih/h)+2)-sy;
+  if(sw>0&&sh>0)c.drawImage(image,sx,sy,sw,sh,sx*w/iw,sy*h/ih,sw*w/iw,sh*h/ih);
+}
+
 // Keep the actual V5 fluid alpha on the GPU. Each small contact patch cuts
 // through the source painting and is deposited on a persistent painted layer.
 // No readPixels/getImageData or repeated full-picture compositing is needed.
@@ -83,9 +93,9 @@ function createWetContact(world,drift){
     };
     const soft=Math.max(15/cam.scale,p.r*1.45);
     feather(x,xEnd,true,soft);feather(y,yEnd,false,soft);c.restore();
-    drift.draw(c,w.time);
+    drift.draw(c,w.time,false,{left:i0/scale,top:j0/scale,right:i1/scale,bottom:j1/scale});
     c.globalCompositeOperation='source-in';
-    c.drawImage(image,0,0,w.width,w.height);
+    cropLayer(c,image,w.width,w.height,i0/scale,j0/scale,i1/scale,j1/scale);
     c.restore();
     pigment.globalAlpha=.54;
     pigment.drawImage(patch,0,0,cw,ch,i0,j0,cw,ch);
@@ -108,23 +118,28 @@ class WetPaintingRenderer extends RevealPainter {
     const mask=this.run.mask;
     if(this.last===mask.version)return;
     const full={left:0,top:0,right:mask.cols,bottom:mask.rows};
-    const {left,top,right,bottom}=this.last<0?full:mask.dirty??full;
-    mask.dirty=null;this.last=mask.version;
+    const rectangles=this.last<0?[full]:(mask.dirtyRects?.length?mask.dirtyRects:[mask.dirty??full]);
+    mask.dirty=null;mask.dirtyRects=[];this.last=mask.version;
     const data=this.pixels.data,fog=this.run.config.fogImageOpacity;
-    for(let row=top;row<bottom;row++){
-      for(let col=left;col<right;col++){
-        const k=row*mask.cols+col;
-        data[k*4]=data[k*4+1]=data[k*4+2]=255;
-        data[k*4+3]=Math.round((fog+(1-fog)*mask.cells[k])*255);
-      }
-    }
-    this.maskCanvas.getContext('2d').putImageData(this.pixels,0,0,left,top,right-left,bottom-top);
     const w=this.layer.width,h=this.layer.height,c=this.layer.getContext('2d');
-    const x=Math.floor(left*w/mask.cols),y=Math.floor(top*h/mask.rows);
-    c.save();c.beginPath();c.rect(x,y,Math.ceil(right*w/mask.cols)-x,Math.ceil(bottom*h/mask.rows)-y);c.clip();
-    c.clearRect(0,0,w,h);c.drawImage(this.image,0,0,w,h);
-    c.globalCompositeOperation='destination-in';c.drawImage(this.maskCanvas,0,0,w,h);
-    c.globalCompositeOperation='source-over';if(this.detail.width&&this.detail.height)c.drawImage(this.detail,0,0,w,h);c.restore();
+    for(const {left,top,right,bottom} of rectangles){
+      for(let row=top;row<bottom;row++){
+        for(let col=left;col<right;col++){
+          const k=row*mask.cols+col;
+          data[k*4]=data[k*4+1]=data[k*4+2]=255;
+          data[k*4+3]=Math.round((fog+(1-fog)*mask.cells[k])*255);
+        }
+      }
+      this.maskCanvas.getContext('2d').putImageData(this.pixels,0,0,left,top,right-left,bottom-top);
+      const x=Math.floor(left*w/mask.cols),y=Math.floor(top*h/mask.rows);
+      const xEnd=Math.ceil(right*w/mask.cols),yEnd=Math.ceil(bottom*h/mask.rows);
+      c.save();c.beginPath();c.rect(x,y,xEnd-x,yEnd-y);c.clip();
+      c.clearRect(x,y,xEnd-x,yEnd-y);cropLayer(c,this.image,w,h,x,y,xEnd,yEnd);
+      c.globalCompositeOperation='destination-in';cropLayer(c,this.maskCanvas,w,h,x,y,xEnd,yEnd);
+      c.globalCompositeOperation='source-over';
+      if(this.detail.width&&this.detail.height)cropLayer(c,this.detail,w,h,x,y,xEnd,yEnd);
+      c.restore();
+    }
   }
 }
 
@@ -138,11 +153,25 @@ export function createGround(world,url,profile={paint:2560,trail:2}) {
   return {image,get layer(){return painter?.layer;},draw(ctx) {
     if(image.complete && image.naturalWidth) {
       if(!painter){painter=new WetPaintingRenderer(image,run,contact.layer);const ratio=Math.min(1,profile.paint/Math.max(painter.layer.width,painter.layer.height));painter.layer.width=Math.max(1,Math.round(painter.layer.width*ratio));painter.layer.height=Math.max(1,Math.round(painter.layer.height*ratio));}
-      painter.draw(ctx);
+      painter.update();
+      // Camera bounds describe the visible paper, including a small overhang.
+      // Crop before submitting the bitmap rather than scaling the whole map.
+      const b=this.bounds;
+      if(b){
+        const left=Math.max(0,b.left),top=Math.max(0,b.top),right=Math.min(world.width,b.right),bottom=Math.min(world.height,b.bottom);
+        if(right>left&&bottom>top){
+          ctx.fillStyle='#eee5d1';ctx.fillRect(left,top,right-left,bottom-top);
+          cropLayer(ctx,painter.layer,world.width,world.height,left,top,right,bottom);
+        }
+      }else{
+        ctx.fillStyle='#eee5d1';ctx.fillRect(0,0,world.width,world.height);
+        ctx.drawImage(painter.layer,0,0,world.width,world.height);
+      }
+      painter.drawBlooms(ctx);
     }else{
       ctx.fillStyle='#eee5d1';ctx.fillRect(0,0,world.width,world.height);
     }
-    if(profile.trail===2)drift.draw(ctx,world.time,true);
+    if(profile.trail===2)drift.draw(ctx,world.time,true,this.bounds);
     drawFood(ctx,this.bounds);
   },update(dt,renderer,player) {
     if(profile.trail===2)drift.update(world,dt);
@@ -160,7 +189,7 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
   // The pool camera only projects the finished wet field. Its independent
   // solver window follows the swimmer in world units, even while looking
   // elsewhere on the minimap or zooming all the way into a single drop.
-  let solver=null;
+  let solver=null,inkClock=0,fluidRevision=0;
   const prepareSolver=p=>{
     const width=renderer.viewW,height=renderer.viewH,shortSide=Math.min(width,height);
     const frame=renderer.inkFrame=p.form?.species==='dragon'?npcs.playerFrame?.(p):null;
@@ -186,6 +215,7 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
   const nearInk=document.createElement('canvas');
   nearInk.width=nearInk.height=320;
   const patch=nearInk.getContext('2d'),mid=nearInk.width/2;
+  let nearFrame=-1,nearX=0,nearY=0,nearReach=0;
   const wetEdge=patch.createRadialGradient(mid,mid,0,mid,mid,mid);
   wetEdge.addColorStop(0,'black');wetEdge.addColorStop(.38,'black');
   wetEdge.addColorStop(.69,'rgba(0,0,0,.32)');wetEdge.addColorStop(1,'transparent');
@@ -193,20 +223,29 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
     if(!solver)return;
     const p=world.player,source=renderer.canvas;
     const width=renderer.viewW/solver.scale,height=renderer.viewH/solver.scale;
-    c.save();
+    const cam=renderer.camera,viewRight=cam.x+renderer.viewW/cam.scale,viewBottom=cam.y+renderer.viewH/cam.scale;
+    const left=Math.max(solver.x,cam.x),top=Math.max(solver.y,cam.y),right=Math.min(solver.x+width,viewRight),bottom=Math.min(solver.y+height,viewBottom);
+    if(right<=left||bottom<=top)return;
+    c.save();c.translate(solver.x,solver.y);
     if(!renderer.fallback)c.globalAlpha*=.55;
-    c.drawImage(source,solver.x,solver.y,width,height);
+    cropLayer(c,source,width,height,left-solver.x,top-solver.y,right-solver.x,bottom-solver.y);
     c.restore();
     if(renderer.fallback||shortWake)return;
     const reach=Math.max(12,p.r*2.5);
-    const sx=source.width/width,sy=source.height/height;
-    patch.clearRect(0,0,nearInk.width,nearInk.height);
-    patch.drawImage(source,(p.x-reach-solver.x)*sx,(p.y-reach-solver.y)*sy,
-      reach*2*sx,reach*2*sy,0,0,nearInk.width,nearInk.height);
-    patch.globalCompositeOperation='destination-in';
-    patch.fillStyle=wetEdge;patch.fillRect(0,0,nearInk.width,nearInk.height);
-    patch.globalCompositeOperation='source-over';
-    c.drawImage(nearInk,p.x-reach,p.y-reach,reach*2,reach*2);
+    if(p.x+reach<cam.x||p.x-reach>viewRight||p.y+reach<cam.y||p.y-reach>viewBottom)return;
+    // The dense centre belongs to the completed solver surface, too. Reuse
+    // its feathered patch until a new native frame actually arrives.
+    if(nearFrame!==fluidRevision){
+      nearFrame=fluidRevision;nearX=p.x;nearY=p.y;nearReach=reach;
+      const sx=source.width/width,sy=source.height/height;
+      patch.clearRect(0,0,nearInk.width,nearInk.height);
+      patch.drawImage(source,(nearX-reach-solver.x)*sx,(nearY-reach-solver.y)*sy,
+        reach*2*sx,reach*2*sy,0,0,nearInk.width,nearInk.height);
+      patch.globalCompositeOperation='destination-in';
+      patch.fillStyle=wetEdge;patch.fillRect(0,0,nearInk.width,nearInk.height);
+      patch.globalCompositeOperation='source-over';
+    }
+    c.drawImage(nearInk,nearX-nearReach,nearY-nearReach,nearReach*2,nearReach*2);
   };
   renderer.motionSpeedLimit=()=>world.speed;
   // The original V5 shader controls opacity, vorticity, relative motion and
@@ -276,16 +315,29 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
   return {renderer,reset(next,nextGround) {
     world=next;renderer.world=next;renderer.ground=nextGround;
     renderer.cameraReady=false;renderer.clock=0;renderer.relativeSpeed=0;
-    renderer.clearTrails();fluid.clear();renderer.body.reset();lastJet=-Infinity;previousShrimp=[];jetMix=0;frameProfile=null;solver=null;
+    renderer.clearTrails();fluid.clear();renderer.body.reset();lastJet=-Infinity;previousShrimp=[];jetMix=0;frameProfile=null;solver=null;inkClock=0;fluidRevision++;nearFrame=-1;
   },updateView(view) {
     const x=view.x-renderer.viewW/(2*view.scale),y=view.y-renderer.viewH/(2*view.scale);
     const cam=renderer.camera;
     if(renderer.cameraReady&&cam.x===x&&cam.y===y&&cam.scale===view.scale)return false;
     Object.assign(cam,{x,y,scale:view.scale});renderer.cameraReady=true;return true;
   },step(dt,p){
+    // The V5 solver uses a 30 Hz maximum timestep. On a far view, a full
+    // 60-Hz simulation + display transfer uses bandwidth on subpixel motion.
+    // Keep the actual fluid and its world coordinates, but present the last
+    // completed surface between 30-Hz solves. Close fast motion remains live.
+    // World physics, articulated NPCs, controls and the final 2D view are
+    // still rendered at their configured rate.
+    const view=renderer.camera;
+    const commuting=Math.hypot(p.vx||0,p.vy||0)*view.scale;
+    const reduced=!renderer.fallback&&!shortWake&&(view.scale<.42||(!world.player.emitting&&commuting<4));
+    const cadence=reduced?1/30:0;
+    inkClock+=Math.max(0,dt);
+    if(solver&&inkClock+1e-6<cadence)return;
     prepareSolver(p);
-    if(dt<=0)return;
-    const view=renderer.camera;renderer.camera=solver;
-    try{advanceInk(dt,p);}finally{renderer.camera=view;}
+    if(inkClock<=0)return;
+    const elapsed=inkClock;inkClock=0;
+    renderer.camera=solver;
+    try{advanceInk(elapsed,p);fluidRevision++;}finally{renderer.camera=view;}
   }};
 }
