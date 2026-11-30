@@ -55,3 +55,24 @@ html[data-settings-only] #stage{visibility:hidden;pointer-events:none;}
 #resetSettingsConfirm .confirm-actions button{flex:1;min-height:48px;padding:8px}
 @media(max-width:430px){#settings .panel{padding:12px;gap:8px}#settings-tabs{gap:2px}#settings-tabs button{font-size:12px;padding:6px 2px}#settings .settings-page label{gap:8px;font-size:15px}#settings .settings-page .vol-row{flex-wrap:wrap}#settings .settings-page .vol-row>span:first-child{flex-basis:100%}#settings .settings-page .vol-row input{flex:1;width:auto}}
 @media(max-height:440px){#settings .panel{gap:5px;padding:8px 12px}#settings-title{font-size:19px}#settings .settings-footer{padding-top:6px}#settings .settings-footer button{min-height:44px}}
+
+/* The OS select popup cannot be rounded consistently (especially on mobile).
+   Enhance native selects with one shared accessible paper menu, constrained to
+   the full dialog rather than clipped by the scrolling tab content. */
+#settings .settings-page .setting-select-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #92856418;min-height:54px;gap:10px;font-size:16px;}
+#settings .setting-select-row>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere;}
+#settings .setting-select-wrap{position:relative;flex:0 1 58%;min-width:0;max-width:58%;}
+#settings .setting-select-wrap select{position:absolute;inset:0;opacity:0;pointer-events:none;width:100%;height:100%;max-width:none;}
+#settings .setting-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:9px;width:100%;min-height:46px;padding:8px 12px;text-align:left;font-size:16px;line-height:1.3;border:1px solid #aa9e83;border-radius:12px;background:#f9f4e6;box-shadow:inset 0 1px 1px #fff9;cursor:pointer;transition:border-color .14s,background .14s;}
+#settings .setting-select-trigger:hover,#settings .setting-select-trigger[aria-expanded=true]{border-color:#7b826b;background:#fcf8ec;}
+#settings .setting-select-trigger>span{min-width:0;white-space:normal;overflow-wrap:anywhere;}
+#settings .setting-select-trigger::after{content:"";width:7px;height:7px;flex:0 0 7px;border-right:1.5px solid #756d58;border-bottom:1.5px solid #756d58;transform:rotate(45deg) translateY(-2px);transition:transform .14s;margin-right:2px;}
+#settings .setting-select-trigger[aria-expanded=true]::after{transform:rotate(225deg) translate(-2px,-2px);}
+#settings .setting-select-list{position:absolute;z-index:6;display:block;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;margin:0;padding:4px;list-style:none;border:1px solid #a4977c;border-radius:14px;background:#fcf8ec;box-shadow:0 9px 26px #4a3c282e;scrollbar-gutter:auto;}
+#settings .setting-select-option{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:8px 11px;font:inherit;font-size:16px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;border-radius:9px;cursor:pointer;}
+#settings .setting-select-option[aria-selected=true]{color:#46513e;background:#87997620;}
+#settings .setting-select-option[data-active=true],#settings .setting-select-option:hover{background:#a8ad8d37;box-shadow:inset 0 0 0 1px #8a927563;}
+#settings .setting-select-option[aria-selected=true]::after{content:"";width:6px;height:11px;flex:0 0 6px;margin:0 3px 3px 0;border:solid #657756;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);}
+#settings .setting-select-option[aria-disabled=true]{opacity:.48;cursor:default;}
+@media(max-width:430px){#settings .settings-page .setting-select-row{gap:8px;font-size:15px;}#settings .setting-select-trigger,#settings .setting-select-option{font-size:15px;padding:8px 10px;}}
+#settings .setting-select-trigger>span,#settings .setting-select-option{font-family:var(--boku-font);}

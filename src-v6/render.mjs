@@ -63,21 +63,28 @@ class PondPainter extends HeadFirstPainter {
 function inkLink(c,receiver,donor,t,z,red,alpha=1){
   const dx=donor.x-receiver.x,dy=donor.y-receiver.y,d=Math.hypot(dx,dy);
   if(d*z<1)return;
-  const width=clamp(Math.min(receiver.r||10,donor.r||8)*.09,.65/z,2.6/z);
-  const amplitude=Math.min(d*.16,Math.max(4/z,width*4));
+  // Use a broad, irregular ink current rather than three identical braided
+  // coils. A large diameter difference widens the contact gently, not forever.
+  const small=Math.max(1,Math.min(receiver.r||10,donor.r||8));
+  const large=Math.max(small,receiver.r||10,donor.r||8);
+  const width=clamp(small*.13*(1+.16*Math.log(large/small)),1.6/z,5.6/z);
+  const amplitude=Math.min(d*.07,Math.max(2/z,width*1.5));
   const nx=-dy/d,ny=dx/d,rgb=red?'174,62,62':'48,143,177';
-  const at=(u,phase)=>{
-    const wave=Math.sin(Math.PI*u)*Math.sin(2.5*TAU*u+t*5+phase)*amplitude;
+  const at=(u,strand)=>{
+    const envelope=Math.sin(Math.PI*u);
+    const bend=.54*Math.sin(Math.PI*u+t*2.1);
+    const ripple=Math.sin((1.2+strand*.13)*TAU*u+t*3.5+strand*1.6)*(.27+strand*.08);
+    const wave=envelope*(bend+ripple+(strand-1)*.30)*amplitude;
     return [receiver.x+dx*u+nx*wave,receiver.y+dy*u+ny*wave];
   };
   c.save();c.globalAlpha*=alpha;c.lineCap='round';c.lineJoin='round';
-  for(let strand=0;strand<3;strand++){
-    const phase=strand*TAU/3;c.beginPath();c.moveTo(receiver.x,receiver.y);
-    for(let i=1;i<=16;i++){const [x,y]=at(i/16,phase);c.lineTo(x,y);}
-    c.strokeStyle='rgba('+rgb+',.13)';c.lineWidth=width*3;c.stroke();
-    c.strokeStyle='rgba('+rgb+','+(strand===0?.65:.44)+')';c.lineWidth=width;c.stroke();
-    const u=1-((t*1.35+strand/3)%1),[x,y]=at(u,phase);
-    c.fillStyle='rgba('+rgb+',.8)';c.beginPath();c.arc(x,y,width*1.25,0,TAU);c.fill();
+  for(const strand of [1,0,2]){
+    c.beginPath();c.moveTo(receiver.x,receiver.y);
+    for(let i=1;i<=18;i++){const [x,y]=at(i/18,strand);c.lineTo(x,y);}
+    if(strand===1){c.strokeStyle='rgba('+rgb+',.11)';c.lineWidth=width*2.8;c.stroke();}
+    c.strokeStyle='rgba('+rgb+','+(strand===1?.64:.35)+')';c.lineWidth=width*(strand===1?1:.56);c.stroke();
+    const u=1-((t*1.65+strand*.37)%1),[x,y]=at(u,strand);
+    c.fillStyle='rgba('+rgb+',.72)';c.beginPath();c.arc(x,y,width*.64,0,TAU);c.fill();
   }
   c.restore();
 }
@@ -100,15 +107,27 @@ function drawProjectiles(c,w,z,art,detail) {
   }
 }
 
-function drawMote(c,d){
-  c.save();c.translate(d.x,d.y);c.rotate(d.rot);c.fillStyle='rgba(39,35,27,'+d.alpha+')';c.beginPath();
-  if(d.shape==='circle')c.arc(0,0,d.r,0,TAU);
-  else{
-    const sides=d.shape==='triangle'?3:d.shape==='square'?4:5;
-    for(let i=0;i<sides;i++)c.lineTo(Math.sin(i*TAU/sides)*d.r,-Math.cos(i*TAU/sides)*d.r);
-    c.closePath();
+// Loose ink uses the two existing opacity classes. Batch visible outlines
+// in world coordinates so a magnet gathering hundreds of motes does not
+// submit hundreds of per-object canvas transforms and fills.
+function drawMotes(c,renderer,foods){
+  for(const alpha of [.74,.28]){
+    c.beginPath();let count=0;
+    for(const d of foods){
+      if(d.alpha!==alpha||!renderer.visible(d,d.r))continue;
+      count++;
+      if(d.shape==='circle'){c.moveTo(d.x+d.r,d.y);c.arc(d.x,d.y,d.r,0,TAU);}
+      else{
+        const sides=d.shape==='triangle'?3:d.shape==='square'?4:5;
+        for(let i=0;i<sides;i++){
+          const angle=i*TAU/sides-Math.PI/2+d.rot,x=d.x+Math.cos(angle)*d.r,y=d.y+Math.sin(angle)*d.r;
+          if(i===0)c.moveTo(x,y);else c.lineTo(x,y);
+        }
+        c.closePath();
+      }
+    }
+    if(count){c.fillStyle='rgba(39,35,27,'+alpha+')';c.fill();}
   }
-  c.fill();c.restore();
 }
 
 // The native fluid is a transparent image and must be composited in the
@@ -150,7 +169,7 @@ function drawPond(renderer,arena,w,npcs,effects,art,settings,transfers){
   renderer.beginWorldClip();c.save();c.translate(-cam.x*z,-cam.y*z);c.scale(z,z);
   if(renderer.ground.bounds?.pixelScale<.46)c.imageSmoothingQuality='medium';
   renderer.ground.draw(c,arena);
-  for(const d of arena.foods)if(renderer.visible(d,d.r))drawMote(c,d);
+  drawMotes(c,renderer,arena.foods);
   showPlants('flower');
   for(const e of food.sort(byRadius)){
     paintCreature(e);
@@ -165,9 +184,9 @@ function drawPond(renderer,arena,w,npcs,effects,art,settings,transfers){
   dragons.forEach(paintCreature);
   if(dragon)drawHero();
   for(const e of w.enemies){
-    if(!renderer.visible(e,e.r+12))continue;
     const damageAge=w.time-(e.damageLastAt??e.absorption?.lastAt??-Infinity);
     const sipAge=w.time-(e.sipLastAt??-Infinity);
+    if(Math.min(sipAge,damageAge)>=.20||!renderer.visible(e,e.r+12))continue;
     if(sipAge<.20&&sipAge<=damageAge)inkLink(c,w.player,e,w.time,z,false,1-sipAge/.20);
     else if(damageAge<.20)inkLink(c,e,w.player,w.time,z,true,1-damageAge/.20);
   }

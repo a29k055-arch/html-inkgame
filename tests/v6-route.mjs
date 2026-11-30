@@ -1,12 +1,12 @@
 // Repeatable route probes. These are computer pilots, not human play-time estimates.
-// node tests/v6-route.mjs [seeds=3] [seconds=750] [levels=1,2,3,4,5,6,7,8,9,10] [policies=local,direct,idle]
+// node tests/v6-route.mjs [seeds=3] [seconds=750] [levels=all formal stages] [policies=local,direct,idle]
 import assert from 'node:assert/strict';
-import {makeLevel} from '../src-v6/levels.mjs';
+import {LEVELS,makeLevel} from '../src-v6/levels.mjs';
 import {createWorld, stepWorld, useItem} from '../src-v6/sim.mjs';
 
 const totalSeeds = Number(process.argv[2] || 3);
 const timeLimit = Number(process.argv[3] || 750);
-const levels = (process.argv[4] || '1,2,3,4,5,6,7,8,9,10').split(',').map(id=>id==='trial'?id:Number(id));
+const levels = (process.argv[4] || LEVELS.map(e=>e.index+1).join(',')).split(',').map(id=>id==='trial'?id:Number(id));
 const policies=(process.argv[5]||'local,direct,idle').split(',');
 const dt = 1 / 30;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -134,7 +134,7 @@ function run(level, seed, policy) {
       input = steer(world, destination, hazards, throttle, corner % 2 ? -1 : 1);
       nextScan = world.time + .2;
     }
-    const previousPaint=world.painting.fraction;
+        const previousPaint=world.painting.fraction;
     stepWorld(world,input,dt);
     const events = world.events || [];
     // Some engines keep the whole event log, others emit per-tick. Accept either.

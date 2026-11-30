@@ -4,6 +4,7 @@ import {RevealPainter} from '../src-v5/reveal/painter.js';
 import {livingShapeEmitters} from '../src-v5/ink/living-fluid.js';
 import {createInkDrift} from './ink-drift.mjs';
 import {createFoodPainter} from './food-painter.mjs';
+import {installPondDisplay} from './fluid-window.mjs';
 
 const images=new Map();
 
@@ -189,63 +190,77 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
   // The pool camera only projects the finished wet field. Its independent
   // solver window follows the swimmer in world units, even while looking
   // elsewhere on the minimap or zooming all the way into a single drop.
-  let solver=null,inkClock=0,fluidRevision=0;
+  let solver=null;
+  // Only V6 changes the presentation program; the archived fluid remains
+  // untouched. The normal solver cadence is independent of presentation.
+  let feathered=false;
+  if(!renderer.fallback)try{installPondDisplay(renderer.fluid,shortWake);feathered=true;}
+  catch(error){console.warn('V6 feathered display unavailable',error); }
+  const safeInk=document.createElement('canvas'),safeContext=safeInk.getContext('2d');
   const prepareSolver=p=>{
     const width=renderer.viewW,height=renderer.viewH,shortSide=Math.min(width,height);
     const frame=renderer.inkFrame=p.form?.species==='dragon'?npcs.playerFrame?.(p):null;
     // Keep all articulated dragon emitters, including a tail longer than a
     // viewport, inside the simulation regardless of its swimming direction.
-    const cx=frame?(frame.minX+frame.maxX)/2:p.x,cy=frame?(frame.minY+frame.maxY)/2:p.y;
+    const vx=p.vx||0,vy=p.vy||0;
     const fullBody=frame?shortSide*Math.max((frame.maxX-frame.minX)/width,(frame.maxY-frame.minY)/height):0;
-    const span=Math.max(670,p.r*14,fullBody*1.42+p.r*4);
+    // Keep old wet pigment behind the moving body rather than cutting it at
+    // half the frame. Size follows the physical swimmer, never camera zoom.
+    const span=Math.max(920,p.r*15,fullBody*1.42+p.r*4);
+    const bias=Math.min(.44,span*.13/Math.max(1,Math.hypot(vx,vy)));
+    const cx=(frame?(frame.minX+frame.maxX)/2:p.x)-vx*bias;
+    const cy=(frame?(frame.minY+frame.maxY)/2:p.y)-vy*bias;
     if(solver&&Math.abs(span-solver.span)<solver.span*.06
         &&solver.w===width&&solver.h===height
-        &&Math.abs(cx-solver.cx)<span*.1&&Math.abs(cy-solver.cy)<span*.1)return;
-    const scale=shortSide/span;
+        &&Math.abs(cx-solver.cx)<span*.075&&Math.abs(cy-solver.cy)<span*.075)return;
+    // Lock small size changes until genuinely necessary; reproject a pure
+    // translation at exact lattice-cell intervals to avoid repeated blur.
+    const fixedSpan=solver&&Math.abs(span-solver.span)<solver.span*.06?solver.span:span;
+    const scale=shortSide/fixedSpan;
     const next={x:cx-width/(2*scale),y:cy-height/(2*scale),scale,cx,cy,span,w:width,h:height};
+    next.span=fixedSpan;
     if(solver&&solver.w===next.w&&solver.h===next.h){
+      const gx=renderer.fluid.w,gy=renderer.fluid.h;
+      if(solver.scale===next.scale&&gx>0&&gy>0){
+        const dx=width/(scale*gx),dy=height/(scale*gy);
+        next.x=solver.x+Math.round((next.x-solver.x)/dx)*dx;
+        next.y=solver.y+Math.round((next.y-solver.y)/dy)*dy;
+      }
       const ratio=solver.scale/next.scale;
       renderer.fluid.reproject(ratio,[(next.x-solver.x)*solver.scale/next.w,
         1-ratio-(next.y-solver.y)*solver.scale/next.h]);
     }
     renderer.inkCamera=solver=next;
   };
-  // Keep a raw water surface for permanent contact printing, and dilute only
-  // its visible wake. The small feathered patch restores density near the body.
-  const nearInk=document.createElement('canvas');
-  nearInk.width=nearInk.height=320;
-  const patch=nearInk.getContext('2d'),mid=nearInk.width/2;
-  let nearFrame=-1,nearX=0,nearY=0,nearReach=0;
-  const wetEdge=patch.createRadialGradient(mid,mid,0,mid,mid,mid);
-  wetEdge.addColorStop(0,'black');wetEdge.addColorStop(.38,'black');
-  wetEdge.addColorStop(.69,'rgba(0,0,0,.32)');wetEdge.addColorStop(1,'transparent');
   renderer.drawWorldInk=c=>{
     if(!solver)return;
-    const p=world.player,source=renderer.canvas;
+    let source=renderer.canvas;
     const width=renderer.viewW/solver.scale,height=renderer.viewH/solver.scale;
     const cam=renderer.camera,viewRight=cam.x+renderer.viewW/cam.scale,viewBottom=cam.y+renderer.viewH/cam.scale;
     const left=Math.max(solver.x,cam.x),top=Math.max(solver.y,cam.y),right=Math.min(solver.x+width,viewRight),bottom=Math.min(solver.y+height,viewBottom);
     if(right<=left||bottom<=top)return;
+    if(!renderer.fallback&&!feathered){
+      // Rare shader-creation failure: retain native fluid and soften its
+      // boundaries on an isolated surface; never mask the paper layer.
+      if(safeInk.width!==source.width||safeInk.height!==source.height){
+        safeInk.width=source.width;safeInk.height=source.height;
+      }
+      const w=safeInk.width,h=safeInk.height,soft=Math.min(w,h)*.14;
+      safeContext.clearRect(0,0,w,h);
+      safeContext.drawImage(source,0,0,w,h);
+      safeContext.globalCompositeOperation='destination-in';
+      for(const horizontal of [true,false]){
+        const span=horizontal?w:h,depth=Math.min(.4,soft/span);
+        const g=horizontal?safeContext.createLinearGradient(0,0,w,0):safeContext.createLinearGradient(0,0,0,h);
+        g.addColorStop(0,'transparent');g.addColorStop(depth,'black');g.addColorStop(1-depth,'black');g.addColorStop(1,'transparent');
+        safeContext.fillStyle=g;safeContext.fillRect(0,0,w,h);
+      }
+      safeContext.globalCompositeOperation='source-over';source=safeInk;
+    }
     c.save();c.translate(solver.x,solver.y);
-    if(!renderer.fallback)c.globalAlpha*=.55;
+    if(!renderer.fallback&&!feathered)c.globalAlpha*=.78;
     cropLayer(c,source,width,height,left-solver.x,top-solver.y,right-solver.x,bottom-solver.y);
     c.restore();
-    if(renderer.fallback||shortWake)return;
-    const reach=Math.max(12,p.r*2.5);
-    if(p.x+reach<cam.x||p.x-reach>viewRight||p.y+reach<cam.y||p.y-reach>viewBottom)return;
-    // The dense centre belongs to the completed solver surface, too. Reuse
-    // its feathered patch until a new native frame actually arrives.
-    if(nearFrame!==fluidRevision){
-      nearFrame=fluidRevision;nearX=p.x;nearY=p.y;nearReach=reach;
-      const sx=source.width/width,sy=source.height/height;
-      patch.clearRect(0,0,nearInk.width,nearInk.height);
-      patch.drawImage(source,(nearX-reach-solver.x)*sx,(nearY-reach-solver.y)*sy,
-        reach*2*sx,reach*2*sy,0,0,nearInk.width,nearInk.height);
-      patch.globalCompositeOperation='destination-in';
-      patch.fillStyle=wetEdge;patch.fillRect(0,0,nearInk.width,nearInk.height);
-      patch.globalCompositeOperation='source-over';
-    }
-    c.drawImage(nearInk,nearX-nearReach,nearY-nearReach,nearReach*2,nearReach*2);
   };
   renderer.motionSpeedLimit=()=>world.speed;
   // The original V5 shader controls opacity, vorticity, relative motion and
@@ -315,29 +330,21 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
   return {renderer,reset(next,nextGround) {
     world=next;renderer.world=next;renderer.ground=nextGround;
     renderer.cameraReady=false;renderer.clock=0;renderer.relativeSpeed=0;
-    renderer.clearTrails();fluid.clear();renderer.body.reset();lastJet=-Infinity;previousShrimp=[];jetMix=0;frameProfile=null;solver=null;inkClock=0;fluidRevision++;nearFrame=-1;
+    renderer.clearTrails();fluid.clear();renderer.body.reset();lastJet=-Infinity;previousShrimp=[];jetMix=0;frameProfile=null;solver=null;
   },updateView(view) {
     const x=view.x-renderer.viewW/(2*view.scale),y=view.y-renderer.viewH/(2*view.scale);
     const cam=renderer.camera;
     if(renderer.cameraReady&&cam.x===x&&cam.y===y&&cam.scale===view.scale)return false;
     Object.assign(cam,{x,y,scale:view.scale});renderer.cameraReady=true;return true;
   },step(dt,p){
-    // The V5 solver uses a 30 Hz maximum timestep. On a far view, a full
-    // 60-Hz simulation + display transfer uses bandwidth on subpixel motion.
-    // Keep the actual fluid and its world coordinates, but present the last
-    // completed surface between 30-Hz solves. Close fast motion remains live.
-    // World physics, articulated NPCs, controls and the final 2D view are
-    // still rendered at their configured rate.
-    const view=renderer.camera;
-    const commuting=Math.hypot(p.vx||0,p.vy||0)*view.scale;
-    const reduced=!renderer.fallback&&!shortWake&&(view.scale<.42||(!world.player.emitting&&commuting<4));
-    const cadence=reduced?1/30:0;
-    inkClock+=Math.max(0,dt);
-    if(solver&&inkClock+1e-6<cadence)return;
     prepareSolver(p);
-    if(inkClock<=0)return;
-    const elapsed=inkClock;inkClock=0;
+    if(dt<=0)return;
+    // Every visible frame refreshes the body and its predictive draw, even
+    // far away or nearly stopped. GameRenderer still runs pressure/advection
+    // on its own cadence; skipping its whole step made the circle and wet
+    // body advance at different times.
+    const view=renderer.camera;
     renderer.camera=solver;
-    try{advanceInk(elapsed,p);fluidRevision++;}finally{renderer.camera=view;}
+    try{advanceInk(dt,p);}finally{renderer.camera=view;}
   }};
 }

@@ -45,6 +45,7 @@ fs.writeFileSync(
   path.join(pondDir, 'index.html'),
   pondHtml.replace(/<head>/i, '<head><base href="../">')
 );
+const {POND_ARTWORKS}=require(path.join(out,'src-v6','artworks.mjs'));
 const pondAssets = [
   'src-v6/app.mjs',
   'src-v6/opening.html','src-v6/opening-scene.mjs','src-v6/pond-ink.mjs','src-v6/enemy-art.mjs',
@@ -53,7 +54,7 @@ const pondAssets = [
   'assets/home/menu-reference.png','src-v5/reveal/renderer.js','src-v5/ink/living-painter.js',
   'src-v5/ink/start-transitions.js',
   ...[1, 2].map(n => `assets/effects/start/start-0${n}.webp`),
-  ...Array.from({length:10},(_,i)=>i+1).flatMap(n => [`assets/artworks/v4-cropped/${n}.png`, `src-v6/art/paintings/${n}.webp`])
+  ...POND_ARTWORKS.map(a => `src-v6/art/paintings/${a.id}.webp`)
 ];
 for (const file of pondAssets) {
   if (!fs.statSync(path.join(out, file)).isFile()) throw new Error('Missing V6 asset: ' + file);

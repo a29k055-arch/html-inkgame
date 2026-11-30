@@ -41,6 +41,7 @@ jobs:
           node tests/v5-publication-isolation.mjs
           node tests/v6-physics.mjs
           node tests/v6-input.mjs
+          node tests/v6-rig-stability.mjs
           node tests/v6-control-feel.mjs
           node tests/v6-painting.mjs
           node tests/v6-seeds.mjs
@@ -49,7 +50,9 @@ jobs:
       - name: Play the packaged V6 in Chrome
         env:
           V6_QA_SCREENSHOTS: ${{ runner.temp }}/v6-screenshots
-        run: node tests/v6-browser.mjs --site-root dist-pages
+        run: |
+          node tests/v6-fluid-window.mjs dist-pages
+          node tests/v6-browser.mjs --site-root dist-pages
 
       - name: Keep V6 acceptance screenshots
         if: ${{ !cancelled() }}

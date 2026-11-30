@@ -11,9 +11,10 @@ export const POND_ARTWORKS=[
   },
   {
     id:1,galleryId:'ink-01',width:600,height:900,
-    note:{zh:'荷露清圆（游戏展示名）\n水墨荷花，淡墨写叶、浓墨勾勒花茎。作者、创作年代及原藏处暂未核实。',
-      ja:'蓮の葉に宿る露（ゲーム内の題名）\n淡墨の蓮の葉と濃墨の茎が印象的な水墨画。作者・制作年代・所蔵先は未確認。',
-      en:'Dew on Lotus Leaves (game display title)\nPale ink leaves and darker stems create a quiet lotus scene. Artist, date and original collection are not yet verified.'}
+    titles:{zh:'荷露清圆',ja:'蓮の葉に宿る露',en:'Dew on Lotus Leaves'},
+    note:{zh:'荷露清圆\n水墨荷花，淡墨写叶、浓墨勾勒花茎。',
+      ja:'蓮の葉に宿る露\n淡墨の蓮の葉と濃墨の茎が印象的な水墨画。',
+      en:'Dew on Lotus Leaves\nPale ink leaves and darker stems create a quiet lotus scene.'}
   },
   {
     id:3,galleryId:'ink-07',width:694,height:1286,
@@ -33,15 +34,17 @@ export const POND_ARTWORKS=[
   },
   {
     id:6,galleryId:'ink-12',width:848,height:428,
-    note:{zh:'芦汀蟹影（游戏展示名）\n芦苇与蟹相伴，原图所题诗句见于明代徐渭的题画诗。画作作者、年代与馆藏尚待核实。',
-      ja:'葦辺の蟹（ゲーム内の題名）\n葦とカニの水墨画。元画像の賛には明時代の徐渭の詩が見られるが、画家・制作年代・所蔵先は未確認。',
-      en:'Crabs among the Reeds (game display title)\nThe inscription in the uncropped image contains verse associated with Ming poet-painter Xu Wei. The painting’s artist, date and collection remain unverified.'}
+    titles:{zh:'芦汀蟹影',ja:'葦辺の蟹',en:'Crabs among the Reeds'},
+    note:{zh:'芦汀蟹影\n芦苇与蟹相伴，原图所题诗句见于明代徐渭的题画诗。',
+      ja:'葦辺の蟹\n葦とカニの水墨画。元画像の賛には明時代の徐渭の詩が見られる。',
+      en:'Crabs among the Reeds\nThe inscription in the uncropped image contains verse associated with Ming poet-painter Xu Wei.'}
   },
   {
     id:7,galleryId:'ink-13',width:1045,height:499,
-    note:{zh:'荷塘清风（游戏展示名）\n疏朗的墨荷与叶梗交错，原图题诗见于明代徐渭的荷花题画诗。画作作者、年代与馆藏尚待核实。',
-      ja:'蓮池のそよ風（ゲーム内の題名）\n伸びやかな蓮の葉と茎を描く。元画像の賛には明時代の徐渭の詩が見られるが、画家・制作年代・所蔵先は未確認。',
-      en:'Lotus Pond Breeze (game display title)\nExpressive lotus leaves and stems are painted in ink. The original inscription contains verse associated with Xu Wei; the painting’s artist, date and collection remain unverified.'}
+    titles:{zh:'荷塘清风',ja:'蓮池のそよ風',en:'Lotus Pond Breeze'},
+    note:{zh:'荷塘清风\n疏朗的墨荷与叶梗交错，原图题诗见于明代徐渭的荷花题画诗。',
+      ja:'蓮池のそよ風\n伸びやかな蓮の葉と茎を描く。元画像の賛には明時代の徐渭の詩が見られる。',
+      en:'Lotus Pond Breeze\nExpressive lotus leaves and stems are painted in ink. The original inscription contains verse associated with Xu Wei.'}
   },
   {
     id:5,galleryId:'ink-11',width:439,height:1100,
@@ -61,15 +64,65 @@ export const POND_ARTWORKS=[
   },
   {
     id:9,galleryId:'ink-14',width:1861,height:1130,
-    note:{zh:'疏竹清影（游戏展示名）\n疏密相间的墨竹，轻重墨色交叠。作者、创作年代及原藏处暂未核实。',
-      ja:'淡い竹の影（ゲーム内の題名）\n濃淡の墨を重ねた竹の景色。作者・制作年代・所蔵先は未確認。',
-      en:'Soft Bamboo Shadows (game display title)\nLayered brushwork and ink tones create an open bamboo grove. Artist, date and original collection are not yet verified.'}
+    titles:{zh:'疏竹清影',ja:'淡い竹の影',en:'Soft Bamboo Shadows'},
+    note:{zh:'疏竹清影\n疏密相间的墨竹，轻重墨色交叠。',
+      ja:'淡い竹の影\n濃淡の墨を重ねた竹の景色。',
+      en:'Soft Bamboo Shadows\nLayered brushwork and ink tones create an open bamboo grove.'}
   },
   {
     id:10,galleryId:'ink-15',width:1508,height:1009,
-    note:{zh:'竹林听风（游戏展示名）\n竹枝与竹叶交错，墨色深浅形成层次。作者、创作年代及原藏处暂未核实。',
-      ja:'竹林を渡る風（ゲーム内の題名）\n竹の枝葉が重なり、墨の濃淡が奥行きを生む。作者・制作年代・所蔵先は未確認。',
-      en:'Wind through Bamboo (game display title)\nInterweaving bamboo branches and leaves create depth through ink tones. Artist, date and original collection are not yet verified.'}
+    titles:{zh:'竹林听风',ja:'竹林を渡る風',en:'Wind through Bamboo'},
+    note:{zh:'竹林听风\n竹枝与竹叶交错，墨色深浅形成层次。',
+      ja:'竹林を渡る風\n竹の枝葉が重なり、墨の濃淡が奥行きを生む。',
+      en:'Wind through Bamboo\nInterweaving bamboo branches and leaves create depth through ink tones.'}
+  },
+  {
+    id:11,galleryId:'ink-v6-11',width:1341,height:1715,
+    titles:{zh:'黄山图',ja:'黄山図',en:'Mount Huang: Among Peaks and Pines'},
+    source:'https://artmuseum.princeton.edu/art/collections/objects/30544',
+    note:{zh:'清 · 石涛《黄山图》（1701年）\n普林斯顿大学艺术博物馆藏。孤峰与松树错落，淡设色显出山石的清润。',ja:'清時代・石濤「黄山図」（1701年）\nプリンストン大学美術館蔵。そびえる峰と松を淡い色彩で描く。',en:'Mount Huang: Among Peaks and Pines · Shitao, Qing dynasty (1701)\nPrinceton University Art Museum. Pines and towering peaks emerge in delicate washes of colour.'}
+  },
+  {
+    id:12,galleryId:'ink-v6-12',width:1440,height:1658,
+    titles:{zh:'安晚册·山水',ja:'安晩帖・山水',en:'Landscape from Album of Landscapes, Flowers, and Birds'},
+    source:'https://sen-oku.or.jp/kyoto/collection/',
+    note:{zh:'清 · 朱耷（八大山人）《安晚册》山水页（1694年）\n日本泉屋博古馆藏。山石、林木与水岸以墨色层层铺陈。',ja:'清時代・八大山人「安晩帖」山水（1694年）\n泉屋博古館蔵。山や岩、木々、水辺を墨の濃淡で描く。',en:'Landscape from Album of Landscapes, Flowers, and Birds · Bada Shanren, Qing dynasty (1694)\nSen-oku Hakukokan Museum, Japan. Ink tones define mountains, trees and quiet waters.'}
+  },
+  {
+    id:13,galleryId:'ink-v6-13',width:1387,height:1935,
+    titles:{zh:'万壑松风图',ja:'万壑松風図',en:'Whispering Pines in Myriad Valleys'},
+    source:'https://digitalarchive.npm.gov.tw/Collection/Detail?dep=P&id=33',
+    note:{zh:'北宋 · 李唐《万壑松风图》（1124年）\n台北故宫博物院藏。高峰、松林与幽深溪谷构成层峦叠嶂的雄浑山水。',ja:'北宋・李唐「万壑松風図」（1124年）\n台北・国立故宮博物院蔵。幾重もの山峰と松林、深い谷が雄大な景観をつくる。',en:'Whispering Pines in Myriad Valleys · Li Tang, Northern Song (1124)\nNational Palace Museum, Taipei. High peaks, dense pines and deep gorges form a monumental landscape.'}
+  },
+  {
+    id:14,galleryId:'ink-v6-14',width:632,height:2250,
+    titles:{zh:'荷花双禽图',ja:'蓮花双禽図',en:'Lotus and Two Birds'},
+    source:'https://www.bdsrwxg.com/index.php?a=index&aid=313&c=View&m=home',
+    note:{zh:'清 · 朱耷（八大山人）《荷花双禽图》\n天津博物馆藏。墨荷舒展，双禽立于湖石之间，疏密变化营造清寂意境。',ja:'清時代・八大山人「蓮花双禽図」\n天津博物館蔵。墨で描かれたハスの下、二羽の鳥が岩にとまる。',en:'Lotus and Two Birds · Bada Shanren, Qing dynasty\nTianjin Museum. Broad lotus leaves and a pair of birds on rocks create a spare, contemplative scene.'}
+  },
+  {
+    id:15,galleryId:'ink-v6-15',width:1812,height:872,
+    titles:{zh:'庆祝南巡图·局部',ja:'南巡奉祝図・部分',en:"Celebrating the Emperor’s Southern Tour (detail)"},
+    source:'https://artmuseum.princeton.edu/art/collections/objects/30543',
+    note:{zh:'清 · 石涛《庆祝南巡图》（1689年）局部\n普林斯顿大学艺术博物馆藏。松树、崖壁与远山迂回相接，形成横向舒展的山景。',ja:'清時代・石濤「南巡奉祝図」（1689年）部分\nプリンストン大学美術館蔵。松や断崖、遠くの山並みが横長の画面に広がる。',en:"Celebrating the Emperor’s Southern Tour · Shitao, Qing dynasty (1689), detail\nPrinceton University Art Museum. Pines, rocky cliffs and distant mountains unfold across the handscroll."}
+  },
+  {
+    id:16,galleryId:'ink-v6-16',width:2100,height:817,
+    titles:{zh:'清明易简图·一',ja:'清明易簡図・一',en:'Qingming in Brief I'},
+    source:'https://digitalarchive.npm.gov.tw/opendata/Pub/Detail/594?dep=P&mode=full',
+    note:{zh:'《清明易简图》卷 · 局部一（乡野）\n台北故宫博物院藏，馆藏题署宋张择端。田野与树丛间的舟船、行旅营造春日生机。',ja:'「清明易簡図」巻・部分一（郊外）\n台北・国立故宮博物院蔵。同館では宋・張択端の名で登録されている。田園の風景を舟や旅人が彩る。',en:'Qingming in Brief, detail I (countryside)\nNational Palace Museum, Taipei, catalogued under Zhang Zeduan of the Song dynasty. Boats and travellers animate a rural spring landscape.'}
+  },
+  {
+    id:17,galleryId:'ink-v6-17',width:2100,height:817,
+    titles:{zh:'清明易简图·二',ja:'清明易簡図・二',en:'Qingming in Brief II'},
+    source:'https://digitalarchive.npm.gov.tw/opendata/Pub/Detail/594?dep=P&mode=full',
+    note:{zh:'《清明易简图》卷 · 局部二（虹桥）\n台北故宫博物院藏，馆藏题署宋张择端。拱桥上行人如织，岸边车船与市集相映。',ja:'「清明易簡図」巻・部分二（虹橋）\n台北・国立故宮博物院蔵。同館では宋・張択端の名で登録されている。橋を渡る人々と岸辺の船、市場が描かれる。',en:'Qingming in Brief, detail II (bridge)\nNational Palace Museum, Taipei, catalogued under Zhang Zeduan of the Song dynasty. A bustling arched bridge connects the waterfront and markets.'}
+  },
+  {
+    id:18,galleryId:'ink-v6-18',width:2100,height:817,
+    titles:{zh:'清明易简图·三',ja:'清明易簡図・三',en:'Qingming in Brief III'},
+    source:'https://digitalarchive.npm.gov.tw/opendata/Pub/Detail/594?dep=P&mode=full',
+    note:{zh:'《清明易简图》卷 · 局部三（城门）\n台北故宫博物院藏，馆藏题署宋张择端。高耸城楼与街巷交织，描绘人群熙攘的都市景象。',ja:'「清明易簡図」巻・部分三（城門）\n台北・国立故宮博物院蔵。同館では宋・張択端の名で登録されている。城門や街路に人々が行き交う。',en:'Qingming in Brief, detail III (city gate)\nNational Palace Museum, Taipei, catalogued under Zhang Zeduan of the Song dynasty. City towers and busy streets portray a lively urban scene.'}
   }
 ];
 

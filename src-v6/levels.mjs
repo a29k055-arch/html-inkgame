@@ -1,5 +1,5 @@
 import {TRIAL,makeTrial} from './trial-level.mjs';
-import {paintingSize} from './artworks.mjs';
+import {POND_ARTWORKS,paintingSize} from './artworks.mjs';
 import {looseFoodRadius} from './food-field.mjs';
 import {START_MASS,rivalMass,inkBudgetScale} from './levels-scale.mjs';
 export {TRIAL};
@@ -7,7 +7,7 @@ export {TRIAL};
 // teaching encounter; a seed moves secondary creatures within their home bays.
 const words = (zh, ja, en) => ({ zh, ja, en });
 
-export const LEVELS = [
+const originalLevels = [
   [words('壹','壹','I'), words('先收集浮墨，贴住泛蓝光的对手，把它吸尽。游向四角，吸收大敌。成为池中最大、画上只余零星留白时即可收笔。','浮かんだ墨を集め、水色に光る敵に触れ続けて吸収しよう。四隅の大きな敵も吸収して池でいちばん大きくなり、絵がほぼ見えたらクリア。','Gather ink and stay in contact with blue rivals to absorb them. Absorb the large rivals near the four corners. Finish as the largest in the pond with the painting nearly complete.')],
   [words('貳','貳','II'), words('喷墨缩身，穿过荷叶之间的窄隙，也可以沿岸绕行。','墨を吐いて小さくなれば、ハスの葉の間を通れる。岸沿いに回ってもいい。','Shed ink to slip through, or follow the lotus bank.')],
   [words('參','參','III'), words('让两颗刺球相撞，给自己挤出一条水路。','トゲ玉どうしをぶつけて、水路を開こう。','Nudge two spiked balls together to open the crossing.')],
@@ -18,7 +18,24 @@ export const LEVELS = [
   [words('捌','捌','VIII'), words('多重涡门，将危险的黑洞与刺球分开，沿空隙逐个挑战。','いくつもの渦の門。大きな渦とトゲ玉の間に道を見つけよう。','Several whirl gates divide the pond. Find paths between the great holes and thorn motes.')],
   [words('玖','玖','IX'), words('横幅水域，跨过远岸，借移动形态追上分散的食物与大敌。','横長の池。変身を生かして離れた岸の墨や大きな敵に近づこう。','Cross a wide scroll, using a swimming form to reach scattered prey and distant banks.')],
   [words('拾','拾','X'), words('群墨合流，先在小水域积累，掌握各形态和荷叶，再清理四岸的巨墨。','墨が集まる池。小さな水域で墨を集め、変身とハスの葉を活用して四隅の大きな敵に挑もう。','A final convergence. Grow in the smaller bays, master the forms and lotus shelters, then challenge the giants of all four banks.')]
-].map(([title,subtitle],index)=>({id:'level-'+(index+1),kind:'level',index,title,subtitle}));
+];
+const numerals=['','壹','貳','參','肆','伍','陸','柒','捌','玖'];
+const numeral=n=>n<10?numerals[n]:(n<20?'拾':numerals[Math.floor(n/10)]+'拾')+numerals[n%10];
+const roman=n=>{let out='';for(const [v,c] of [[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']])while(n>=v){out+=c;n-=v;}return out;};
+const laterSubtitles=[
+  words('在重重山水之间蓄墨，挑战两岸巨墨。','山水の間で墨を集め、岸辺の大きな敵に挑もう。','Gather ink between mountain waterways and challenge the giants.'),
+  words('疏密不一的墨群，留意彼此碰撞的机会。','大小の墨玉が入り交じる池。衝突の機会を見極めよう。','Read the mixed schools and their collisions.'),
+  words('沿纵向水路成长，在山谷窄口选择进路。','縦長の水路を進み、谷間の狭い道を選ぼう。','Grow along the long channel and choose a passage through the valleys.'),
+  words('狭长画幅中，留意荷叶与巨墨之间的缝隙。','細長い画面。ハスの葉と大きな敵の間に気をつけよう。','Find the space between lotus leaves and giants in this slender scroll.'),
+  words('横卷渐展，跨越漫长水域收集不同岸的墨群。','横長の絵巻。離れた岸の墨玉を集めていこう。','Journey across the long scroll and collect schools from distant banks.'),
+  words('河畔水流舒缓，在散布的墨群中逐渐成长。','穏やかな川辺。点在する墨玉を吸収して成長しよう。','Grow among the scattered schools of a quiet riverside.'),
+  words('桥畔水道收窄，利用道具穿越相连墨群。','橋の近くは水路が狭い。アイテムを使いながら進もう。','Use creature forms to pass the clustered schools near the bridge.'),
+  words('众墨汇集，运用一路掌握的技巧，完成最后一幅长卷。','墨玉が集まる池。これまでのコツを生かして絵巻を完成させよう。','Bring your skills together to complete the final crowded scroll.')
+];
+const laterSubtitle=words('先吸收较小墨团，再利用道具与水路挑战巨墨，逐渐显露整幅画。','小さな墨玉から吸収し、アイテムや水路を活用して大きな敵に挑もう。','Gather smaller motes, then use items and channels to challenge the larger bodies.');
+export const LEVELS = [...originalLevels,...POND_ARTWORKS.slice(originalLevels.length).map((_,i)=>{
+  const n=originalLevels.length+i+1;return [words(numeral(n),numeral(n),roman(n)),laterSubtitles[i]??laterSubtitle];
+})].map(([title,subtitle],index)=>({id:'level-'+(index+1),kind:'level',index,title,subtitle}));
 
 export const TUTORIALS = [
   [words('移动与吞噬','移動と吸収','Move and absorb'), words('移动、停住、辨认淡蓝圈。','泳いだり止まったりしながら、吸収できる相手の水色の輪を見つけよう。','Steer, slow down and recognize an edible ring.')],
@@ -29,8 +46,8 @@ export const TUTORIALS = [
 
 const plans = [
 // width, height, number of enemies, visibly drifting fraction, player speed
-  [5350,3000,15,.60,100],
-  [6900,3460,21,.30,103],
+  [5000,2850,15,.60,108],
+  [6500,3300,21,.30,109],
   [6620,3340,24,.20,105],
   [7530,3900,26,.60,108],
   [6860,3610,30,.20,110],
@@ -91,7 +108,15 @@ const bankRoutes = [
   [[.26,.28],[.81,.45],[.22,.75],[.84,.22],[.33,.83],[.76,.63]],
   [[.35,.23],[.85,.76],[.24,.56],[.83,.20],[.25,.81],[.76,.47]],
   [[.35,.68],[.81,.24],[.23,.26],[.86,.73],[.30,.47],[.78,.51]],
-  [[.28,.27],[.86,.70],[.24,.81],[.82,.24],[.35,.68],[.75,.42]]
+  [[.28,.27],[.86,.70],[.24,.81],[.82,.24],[.35,.68],[.75,.42]],
+  [[.30,.23],[.81,.32],[.25,.58],[.83,.78],[.32,.82],[.80,.54]],
+  [[.35,.64],[.81,.54],[.32,.27],[.85,.22],[.24,.79],[.82,.73]],
+  [[.24,.20],[.81,.30],[.27,.42],[.83,.68],[.24,.80],[.77,.86]],
+  [[.30,.24],[.78,.38],[.28,.45],[.80,.63],[.28,.77],[.78,.88]],
+  [[.29,.28],[.79,.60],[.31,.78],[.82,.22],[.26,.44],[.78,.78]],
+  [[.26,.74],[.83,.75],[.29,.25],[.81,.30],[.35,.53],[.78,.56]],
+  [[.30,.28],[.86,.24],[.24,.74],[.84,.76],[.35,.53],[.80,.56]],
+  [[.30,.35],[.84,.69],[.25,.79],[.81,.20],[.35,.55],[.82,.53]]
 ];
 
 export function makeLevel(id, seed=1) {
@@ -100,7 +125,12 @@ export function makeLevel(id, seed=1) {
   if (meta.kind==='trial') return scaleFood(makeTrial(seed,randomFor(seed)));
   if (meta.kind==='tutorial') return scaleFood(lessonWorld(meta,seed));
   const {index}=meta, rng=randomFor(seed);
-  const [planWidth,planHeight,count,driftFraction,speed]=plans[index];
+  // New paintings are appended to the same deterministic difficulty series.
+  // Keep count and distance increases bounded so extra scrolls stay playable.
+  const extra=index-9;
+  const [planWidth,planHeight,count,driftFraction,speed]=plans[index]??[
+    11700+extra*430,5900+extra*110,50+Math.min(36,extra*4),Math.min(.66,.44+extra*.025),Math.min(135,120+extra*2)
+  ];
   const {width,height}=paintingSize(index,planWidth*planHeight);
   const flip = rng() < .5;
   const point = (u,v) => ({x:u*width, y:(flip?1-v:v)*height});
@@ -146,6 +176,27 @@ export function makeLevel(id, seed=1) {
     if(index>=9) gate('lower-gate',.36,.70,1830,2750,58,true,9);
   }
 
+    // Narrow scrolls can place several nominal gates close together. For added
+  // paintings, keep each fixed original setup but move it just enough to
+  // clear already authored bodies, leaves and the initial player.
+  if(index>=10){
+    const r=m=>2*Math.sqrt(m);
+    for(let i=0;i<enemies.length;i++){
+      const e=enemies[i],rr=r(e.mass);
+      function clear(x,y){return x>rr+8&&x<width-rr-8&&y>rr+8&&y<height-rr-8&&
+        Math.hypot(x-cfg.player.x,y-cfg.player.y)>rr+r(START_MASS)+15&&
+        enemies.slice(0,i).every(b=>Math.hypot(x-b.x,y-b.y)>rr+r(b.mass)+8)&&
+        cfg.leaves.every(l=>Math.hypot(x-l.x,y-l.y)>rr+l.r+8);}
+      if(!clear(e.x,e.y)){
+        let found=false;
+        for(let d=20;d<Math.max(width,height)&&!found;d+=25)for(let k=0;k<32&&!found;k++){
+          const a=k*Math.PI/16,x=e.x+Math.cos(a)*d,y=e.y+Math.sin(a)*d;
+          if(clear(x,y)){e.x=x;e.y=y;found=true;}
+        }
+        if(!found)throw new Error('No fixed gate water for '+meta.id);
+      }
+    }
+  }
   const fixed=enemies.length;
   let entrants=count-fixed-1, budget=161;
   // Each corner casts a large ink wash onto a different piece of the artwork.
@@ -159,7 +210,7 @@ export function makeLevel(id, seed=1) {
     add('corner-'+slot,tier%2?'hole':'spike',mass,{x:width*u,y:height*v},
       {cornerBoss:true,cornerSlot:slot});
   }
-  const bays=bankRoutes[index];
+  const bays=bankRoutes[index%bankRoutes.length];
   const movers=[];
   const radius=m=>2*Math.sqrt(m);
   function clearSpot(pos,m) {

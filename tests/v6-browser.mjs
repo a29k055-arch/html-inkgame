@@ -6,6 +6,8 @@ import {createReadStream, existsSync} from 'node:fs';
 import {mkdtemp,mkdir,readFile,stat,rm,writeFile} from 'node:fs/promises';
 import http from 'node:http';
 import {rivalMass} from '../src-v6/levels-scale.mjs';
+import {LEVELS,makeLevel} from '../src-v6/levels.mjs';
+const slatCount=LEVELS.length+2;
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -326,7 +328,7 @@ async function exercise(endpoint,mobile) {
     const opening=await enterCatalogue(s,{capture,checkLoad:true});
     assert.equal(await js('document.querySelectorAll("#slips [data-kind=tutorial]").length'),1);
     assert.equal(await js('document.querySelectorAll("#slips [data-kind=trial]").length'),1);
-    assert.equal(await js('document.querySelectorAll("#slips [data-kind=level]").length'),10);
+    assert.equal(await js('document.querySelectorAll("#slips [data-kind=level]").length'),LEVELS.length);
     assert.equal(await js('document.documentElement.scrollWidth<=innerWidth+2'),true);
     assert.equal(await js('getComputedStyle(document.querySelector("#slips .bamboo-level-name")).writingMode'),'vertical-rl');
     const slipImage=await js('document.querySelector("#slips .bamboo-level")?.getBoundingClientRect().height');
@@ -348,6 +350,11 @@ async function exercise(endpoint,mobile) {
     await click('#settings-tab-audio',true);
     assert.ok(await js(coverDoc+'.querySelector("#bgmTrack option[value=none]")!==null'));
     await click('#settings-tab-general',true);
+    await click('#select-trigger-language',true);
+    assert.equal(await js(coverDoc+'.querySelector("#select-trigger-language").getAttribute("aria-expanded")'),'true');
+    assert.ok(await js(`(()=>{const p=${coverDoc}.querySelector('#setting-select-choices'),c=p.ownerDocument.defaultView.getComputedStyle(p);return parseFloat(c.borderTopLeftRadius)>0&&['Top','Right','Bottom','Left'].every(side=>parseFloat(c['border'+side+'Width'])>0)})()`),'Rounded, fully framed setting popup');
+    await click('#setting-select-choice-2',true);
+    await until(()=>js(coverDoc+'.querySelector("#language").value==="en"'),'custom settings choice selected');
     for(const lang of ['en','ja','zh']){
       // The native select commits on different keys on Linux and Windows.
       // Select the real option, then exercise the same public DOM events on both.
@@ -391,7 +398,7 @@ async function exercise(endpoint,mobile) {
     await click('#closeSettings',true);
     await click('#grindBtn',true);
     await waitVisible('#library');
-    assert.equal(await js('document.querySelectorAll("#slips .bamboo-level").length'),12);
+    assert.equal(await js('document.querySelectorAll("#slips .bamboo-level").length'),slatCount);
     assert.equal(await js('document.querySelectorAll("#library .catalog-roller").length'),0);
     const glyphRows=await js(`['tutorial','trial'].map(kind=>Array.from(document.querySelectorAll(
       '#slips [data-kind='+kind+'] .slip-glyphs > span'),cell=>{
@@ -454,7 +461,7 @@ async function exercise(endpoint,mobile) {
     assert.equal(await visible('#lesson'),false);
     await until(async()=>Number(await text('#rival-value'))>Number(await text('#mass-value')),'competing masses');
     await waitVisible('#major-count');
-    assert.match(await text('#major-count'),/5/);
+    assert.match(await text('#major-count'),new RegExp(String(makeLevel('trial',1).enemies.filter(e=>e.major||e.cornerBoss).length)));
     await until(()=>js('window.__pondPainted?.spike && window.__pondPainted?.hole'),'both enemy illustrations really drawn');
     await until(()=>js('Number(document.querySelector("#timer").textContent.split(":")[1])>=4'),'trial camera has pulled back',30000);
     if(!mobile){
@@ -541,7 +548,7 @@ async function exercise(endpoint,mobile) {
     for(const name of textures)assert.ok([...loaded].some(url=>url.endsWith('/'+name)),'Browser never loaded '+name);
     assert.deepEqual(problems,[]);
     return {device:mobile?'390×844, emulated touch':'1440×900, desktop',opening,inkRenderer,illustratedEnemies:textures,blackHole,lessonOne,firstCatch:true,
-      autoAdvance:true,threeLanguages:true,mainMenuRoundtrip:true,slatCount:12,glyphHeight:glyphRows[0][0][1],timerGap,canvas:view,minimapWidths:[beforeZoom,afterZoom],frameIntervals:frames,errors:problems};
+      autoAdvance:true,threeLanguages:true,mainMenuRoundtrip:true,slatCount,glyphHeight:glyphRows[0][0][1],timerGap,canvas:view,minimapWidths:[beforeZoom,afterZoom],frameIntervals:frames,errors:problems};
   }catch(error){
     await capture('failure').catch(captureError=>console.error('Could not save the diagnostic frame:',captureError.message));
     const state=await js(`({width:innerWidth,height:innerHeight,at:document.elementFromPoint(85,350)?.outerHTML?.slice(0,140),

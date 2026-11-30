@@ -4,20 +4,20 @@ import {setupGallery} from '../src-v5/ui/gallery-records.js';
 import {applyTranslations,setLanguage,getLanguage,t,artTitle} from '../src-v5/ui/i18n.js';
 import {defaultPreferences,normalizePreferences,homeQuality} from './preferences.mjs';
 import {POND_ARTWORKS} from './artworks.mjs';
-import {V4_ARTWORKS} from '../src-v5/data/v4-artworks.js';
 import {createBambooLoader} from '../assets/ui/bamboo-scroll/bamboo-scroll.js?v=4296ecc';
 import {coverSettings,updateSettings,galleryIDs,unlockedArtworks,resetPondSave} from './opening-save.mjs';
+import {enhanceSettingsSelects} from './settings-select.mjs';
 
 const $=id=>document.getElementById(id);
+const selects=enhanceSettingsSelects($('settings'));
 const words={zh:{assets:'游戏资源',file:'正在加载',ready:'素材就绪',prepare:'准备动画',elapsed:'已用',retry:'重试'},
  ja:{assets:'ゲーム素材',file:'読み込み中',ready:'素材の準備完了',prepare:'動きを準備しています',elapsed:'経過',retry:'再試行'},
  en:{assets:'Game assets',file:'Loading',ready:'Assets ready',prepare:'Preparing animation',elapsed:'Elapsed',retry:'Retry'}};
-const art=galleryIDs.map(id=>{
-  const source=V4_ARTWORKS.find(a=>a.id===id);
-  const original={...source,src:new URL("./art/paintings/"+source.file+".webp",import.meta.url).href};
-  const titles=POND_ARTWORKS.find(a=>a.id===original.file)?.titles;
-  return titles?{...original,titles,title:titles.zh,label:titles.zh,titleKind:'catalogue'}:original;
-});
+const art=POND_ARTWORKS.map(source=>({
+  id:source.galleryId,file:source.id,width:source.width,height:source.height,
+  titles:source.titles,title:source.titles.zh,label:source.titles.zh,
+  src:new URL('./art/paintings/'+source.id+'.webp',import.meta.url).href
+}));
 const defaultPainting=art.find(entry=>entry.id==='ink-13');
 const cfg=normalizePreferences(coverSettings());
 let state={phase:'start',loadedBytes:0,totalBytes:0,completed:0,total:0,preparation:0},visible=true;
@@ -91,6 +91,7 @@ $('home').addEventListener('keydown',e=>{
 $('grindBtn').onclick=()=>action('play');
 const settingsTabs=[...document.querySelectorAll('[data-settings-tab]')];
 function selectSettingsTab(id,focus=false){
+  selects.close();
   for(const button of settingsTabs){
     const selected=button.dataset.settingsTab===id;
     button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
@@ -175,6 +176,7 @@ function extraPrefs(){
  $('rim-opacity').value=Math.round(cfg.rimOpacity*100);$('rim-opacity').disabled=!cfg.showRim;
  $('rim-opacity-value').textContent=$('rim-opacity').value+'%';
  $('resetData').hidden=settingsOnly;
+  selects.sync();
 }
 $('movement').onchange=e=>{cfg.movement=e.target.value;persist();};
 $('camera-mode').onchange=e=>{cfg.cameraMode=e.target.value;persist();};
@@ -203,6 +205,7 @@ function displayPrefs(){
  for(const channel of ['bgm','sfx'])$(channel+'Mute').setAttribute('aria-pressed',String(cfg[channel+'Muted']));
  $('controls').value=cfg.controls;$('backgroundPolicy').value=cfg.backgroundPolicy;$('quality').value=cfg.quality;extraPrefs();$('homeVisual').value=cfg.homeVisual;$('bgmTrack').value=cfg.bgmTrack;
  $('backgroundCaption').textContent=cfg.homeVisual==='painting'&&picture?artTitle(picture):'';
+ selects.sync();
 }
 const japaneseSettings={
  bgmVolume:'BGMの音量',bgmTrack:'BGMの選択',sfxVolume:'効果音の音量',sfxStyle:'効果音の種類',controls:'操作方法',

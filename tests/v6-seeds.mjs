@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {TRIAL_LADDER} from '../src-v6/trial-level.mjs';
 import {POND_ARTWORKS} from '../src-v6/artworks.mjs';
 import {START_MASS} from '../src-v6/levels-scale.mjs';
 import {LEVELS, TUTORIALS, TRIAL, makeLevel} from '../src-v6/levels.mjs';
@@ -8,10 +8,7 @@ const radius = mass => 2*Math.sqrt(mass);
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const count = Number(process.argv[2] || 300);
 const countRanges=[[16,20],[20,26],[24,30],[24,32],[28,36],[30,40],[40,46],[43,49],[46,53],[51,58]];
-const artworkRatios=POND_ARTWORKS.map(art=>{
-  const png=readFileSync(new URL('../assets/artworks/v4-cropped/'+art.id+'.png',import.meta.url));
-  return png.readUInt32BE(16)/png.readUInt32BE(20);
-});
+const artworkRatios=POND_ARTWORKS.map(art=>art.width/art.height);
 function matchesArtwork(pond,index){
   assert.ok(Math.abs(pond.width/pond.height-artworkRatios[index])<1e-10);
   assert.equal(pond.player.mass,START_MASS);
@@ -21,12 +18,12 @@ function fourCorners(pond){
   assert.deepEqual(bosses.map(e=>e.cornerSlot).sort(),['ne','nw','se','sw']);
   for(const e of bosses){
     const u=e.x/pond.width,v=e.y/pond.height;
-    assert.ok((e.cornerSlot.endsWith('w')?u<.2:u>.8)&&(e.cornerSlot.startsWith('n')?v<.2:v>.8));
+    const m=pond.kind==='trial'?.25:.2;assert.ok((e.cornerSlot.endsWith('w')?u<m:u>1-m)&&(e.cornerSlot.startsWith('n')?v<m:v>1-m));
     assert.ok(e.mass>=pond.player.mass*18);
   }
 }
-assert.equal(LEVELS.length,10);
-assert.equal(new Set([...LEVELS,...TUTORIALS].map(m=>m.id)).size,14);
+assert.equal(LEVELS.length,POND_ARTWORKS.length);
+assert.equal(new Set([...LEVELS,...TUTORIALS].map(m=>m.id)).size,LEVELS.length+TUTORIALS.length);
 for(const t of TUTORIALS) {
   const initial=makeLevel(t.id,1);
   matchesArtwork(initial,0);
@@ -42,7 +39,7 @@ for(const level of LEVELS){
     const enemies=world.enemies;
     if(seed===0)matchesArtwork(world,level.index);
     fourCorners(world);
-    const [lo,hi]=countRanges[level.index];
+    const [lo,hi]=countRanges[level.index]??[51+Math.min(36,(level.index-9)*4),58+Math.min(36,(level.index-9)*4)];
     assert.ok(enemies.length>=lo && enemies.length<=hi);
     assert.equal(new Set(enemies.map(e=>e.id)).size,enemies.length);
     const p=world.player;
@@ -76,20 +73,19 @@ for(let seed=0;seed<count;seed++){
   fourCorners(pond);
   if(seed===0)matchesArtwork(pond,TRIAL.artworkIndex);
   assert.equal(TRIAL.artworkIndex,0);
-  assert.equal(es.length,27);
+  assert.equal(es.length,134);
   assert.ok(es.some(e=>e.major && !e.cornerBoss && e.x>pond.width*.4 && e.x<pond.width*.65));
   assert.ok(es.filter(e=>Math.hypot(e.vx,e.vy)>.2).length>=es.length*.85);
-  // One obvious opening catch. Neither reserves nor distant bosses crowd it.
-  const firstScreen=es.filter(e=>Math.abs(e.x-p.x)<=255&&Math.abs(e.y-p.y)<=255);
-  assert.ok(firstScreen.length>=1 && firstScreen.length<=3);
-  assert.equal(firstScreen.filter(e=>e.mass<p.mass).length,1);
-  assert.equal(es.filter(e=>e.mass<p.mass).length,2);
-  const main=es.filter(e=>!e.id.startsWith('trial-reserve-')).sort((a,b)=>a.mass-b.mass);
-  const reserves=es.filter(e=>e.id.startsWith('trial-reserve-'));
+  // A visible opening school with genuine near-term growth opportunities.
+  const firstScreen=es.filter(e=>Math.abs(e.x-p.x)<=400&&Math.abs(e.y-p.y)<=255);
+  assert.ok(firstScreen.length>=12);
+  assert.ok(firstScreen.filter(e=>e.mass<p.mass).length>=7);
+  const main=es.filter(e=>!e.id.startsWith('trial-school-')).sort((a,b)=>a.mass-b.mass);
+  const reserves=es.filter(e=>e.id.startsWith('trial-school-'));
   const tiers=main.map(e=>e.mass);
   assert.equal(tiers[0],p.mass/2);assert.equal(tiers[1],p.mass);
   for(let i=2;i<13;i++)assert.equal(tiers[i],tiers[i-1]+tiers[i-2]);
-  assert.deepEqual(tiers.slice(13),[76000,144000,260000,470000]);
+  assert.deepEqual(tiers,TRIAL_LADDER);
   // Every main body is edible after the previous one; before each giant's
   // capture the player still cannot eat the following giant, even with all
   // reserve motes and the maximum possible initial floating food.
@@ -112,7 +108,7 @@ for(let seed=0;seed<count;seed++){
     assert.ok(dist(onRoute,danger)>radius(p.mass)+radius(danger.mass)+15,'blocked opening catch');
   }
   assert.ok(Math.floor(pond.width/pond.foodSpacing)*Math.floor(pond.height/pond.foodSpacing)>=3800);
-  assert.equal(es.filter(e=>e.mass<p.mass&&dist(e,p)<220).length,1);
+  assert.ok(es.filter(e=>e.mass<p.mass&&dist(e,p)<220).length>=4);
   for(const type of ['fish','shrimp','turtle'])assert.ok(pond.items.some(i=>i.type===type&&dist(i,p)<600));
   for(const [i,e] of es.entries()){
     const r=radius(e.mass);

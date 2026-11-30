@@ -1,4 +1,4 @@
-import {LivingPainter,denseDragonMesh} from '../src-v5/ink/living-painter.js';
+import {LivingPainter,denseDragonMesh,livingSpecies,LIVING_RIGS} from '../src-v5/ink/living-painter.js';
 import {makeCurve,sampleCurve,sampleSmoothFrame} from '../previews/creature-rig/runtime/ink-creature.mjs';
 
 const TAU=2*Math.PI;
@@ -13,23 +13,23 @@ function bendDelay(species,s) {
   return followTime[species]*smooth((s-(species==='dragon'?.13:.09))/.85);
 }
 
-// The complete creature, including ink-bearing fins, fits inside the physical
-// radius. Cache the actual drawn mesh once per pose to avoid extra GPU mapping.
-function enclosing(points){
-  let left=points[0],right=left,top=left,bottom=left;
+// An ordered enclosing-circle expansion used to change centre and zoom every
+// time an animated fin became the farthest vertex. Instead measure a continuous
+// heading-aligned envelope. It is independent of the mesh's vertex order and
+// the viewing camera. The actual scale comes from a fixed rig calibration.
+export function orientedEnvelope(points,heading=0){
+  const cs=Math.cos(heading),sn=Math.sin(heading);
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  let minU=Infinity,minV=Infinity,maxU=-Infinity,maxV=-Infinity;
   for(const p of points){
-    if(p.x<left.x)left=p;if(p.x>right.x)right=p;
-    if(p.y<top.y)top=p;if(p.y>bottom.y)bottom=p;
+    minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);
+    const u=p.x*cs+p.y*sn,v=-p.x*sn+p.y*cs;
+    minU=Math.min(minU,u);maxU=Math.max(maxU,u);minV=Math.min(minV,v);maxV=Math.max(maxV,v);
   }
-  let a=left,b=right;
-  if(Math.hypot(bottom.x-top.x,bottom.y-top.y)>Math.hypot(b.x-a.x,b.y-a.y)){a=top;b=bottom;}
-  let x=(a.x+b.x)/2,y=(a.y+b.y)/2,r=Math.hypot(b.x-a.x,b.y-a.y)/2;
-  // Ritter's expansion preserves containment of every earlier vertex.
-  for(const p of points){
-    const d=Math.hypot(p.x-x,p.y-y);
-    if(d>r){const k=(d-r)/(2*d);x+=(p.x-x)*k;y+=(p.y-y)*k;r=(d+r)/2;}
-  }
-  return {x,y,r:Math.max(.01,r),bounds:{minX:left.x,minY:top.y,maxX:right.x,maxY:bottom.y}};
+  const u=(minU+maxU)/2,v=(minV+maxV)/2,x=u*cs-v*sn,y=u*sn+v*cs;
+  let r2=.0001;
+  for(const p of points){const dx=p.x-x,dy=p.y-y;r2=Math.max(r2,dx*dx+dy*dy);}
+  return {x,y,r:Math.sqrt(r2),bounds:{minX,minY,maxX,maxY}};
 }
 function poseGeometry(c){
   if(c.v6Geometry?.pose===c.pose&&c.v6Geometry.time===c.time)return c.v6Geometry;
@@ -47,22 +47,21 @@ function poseGeometry(c){
       rect(c.bodyBounds,[src.x,src.y],c.rigidTransform(target,Math.atan2(target.ty,target.tx),Math.atan2(src.ty,src.tx)));
     }else if(c.mesh){
       const mapped=c.mapMesh(c.mesh);
-      for(const i of c.mesh.activeIndices)points.push({...mapped[i]});
+      for(const i of c.mesh.activeIndices)points.push(mapped[i]);
     }
     for(const l of c.layers){
       if(l.finMesh){
         const mapped=c.mapMesh(l.finMesh,l);
-        for(const i of l.finMesh.activeIndices)points.push({...mapped[i]});
+        for(const i of l.finMesh.activeIndices)points.push(mapped[i]);
       }else rect(l.bounds,l.pivot,c.layerTransform(l));
     }
   };
   visit();
-  if(c.species==='shrimp'&&c.paperEdgeOpacity>0&&!c.shrimpEdgePass){
-    c.shrimpEdgePass=true;try{visit();}finally{c.shrimpEdgePass=false;}
-  }
+  // The tiny paper edge draws at presentationWidth .012, within the same
+  // calibrated envelope and its margin. Avoid remapping all shrimp vertices.
   // Tests may construct a skeleton before attaching the painted layers.
   if(!points.length)for(const [x,y] of c.pose)points.push({x,y});
-  return c.v6Geometry={...enclosing(points),pose:c.pose,time:c.time};
+  return c.v6Geometry={...orientedEnvelope(points,c.heading),pose:c.pose,time:c.time};
 }
 function cachePoseMeshes(c){
   const map=c.mapMesh.bind(c),cache=new WeakMap();
@@ -298,42 +297,77 @@ export class HeadFirstPainter extends LivingPainter {
     const q=super.ensure(e);
     if(q&&!q.circleReady){
       steerCreature(q.creature,e);
-      q.baseFit=poseGeometry(q.creature).r;q.circleReady=true;
+      const fit=poseGeometry(q.creature),b=q.asset.npcAtlas?.bounds;
+      // The atlas is the union of the entire straight-swim cycle, with every
+      // painted appendage. Leave an additional margin for articulated turns.
+      // A lifetime envelope only expands in the exceptional case that a pose
+      // exceeds its calibrated reserve; it never shrinks and pumps back up.
+      q.fitRadius=Math.max(fit.r*1.10,b?Math.hypot(b.w,b.h)*.51:0,
+        ...(q.asset.pondGlide||[]).map(frame=>frame.radius*1.10));
+      q.circleReady=true;
     }
     return q;
   }
   configure(q,e){
     const r=e.r,geometry=poseGeometry(q.creature);
-    // Physical size belongs to the simulation. Fit the whole pose within it;
-    // a coiled tail may use less room without causing visible size pumping.
+    // Only a change in the simulated radius changes the scale. A naturally
+    // curled tail becomes shorter without enlarging the head, fins or body.
     q.geometry=geometry;
-    q.scale=r*.97/Math.max(geometry.r,q.baseFit*.90);
+    if(geometry.r>q.fitRadius)q.fitRadius=geometry.r*1.04;
+    q.scale=r*.97/q.fitRadius;
     q.anchor={x:geometry.x,y:geometry.y};q.coreRadius=q.renderRadius=q.shownRadius=r;
     q.bubble=false;q.x=e.x;q.y=e.y;
   }
   update(dt,arena,camera,viewport){
-    super.update(dt,arena,camera,viewport);
+    if(this.disposed)return;
+    dt=clamp(Number(dt)||0,0,.1);this.clock+=dt;this.camera=camera;this.viewport=viewport;
+    this.metrics.drawn=this.metrics.animated=this.metrics.culled=0;
+    const alive=new Set(arena?.entities||[]);if(arena?.player)alive.add(arena.player);
     for(const [e,q] of this.records){
+      if(alive.has(e)&&!e.dead&&LIVING_RIGS[livingSpecies(e)])continue;
+      q.creature.dispose();if(q.tile)q.tile.width=q.tile.height=1;
+      this.records.delete(e);delete e.livingBody;
+    }
+    for(const e of alive){
+      if(e.dead)continue;
+      const q=this.ensure(e);if(!q)continue;
       const margin=this.visualPadding(e)*camera.scale;
       const x=(e.x-camera.x)*camera.scale,y=(e.y-camera.y)*camera.scale;
       q.visible=e.id==='human'||x+margin>=0&&y+margin>=0&&x-margin<viewport.width&&y-margin<viewport.height;
-      if(!q.visible||q.age<1/120-.0001||e.dead)continue;
-      const c=q.creature,speed=Math.hypot(e.vx||0,e.vy||0);
-      const limit=Math.max(1,arena.speed?.(e,false)||100,speed);
-      c.setInput((e.vx||0)/limit,(e.vy||0)/limit);
-      c.vx=c.vy=0;c.update(Math.min(.1,q.age));q.age=0;
-      if(e.id==='human'&&q.species==='dragon'){c.vx=e.vx/q.scale;c.vy=e.vy/q.scale;}
-      this.configure(q,e);this.syncBody(q,e);this.metrics.animated++;
+      q.age+=dt;q.renderAge+=dt;
+      // V5 base update and V6 override formerly used two separate clocks and
+      // synchronised the same rig twice. One pose advance per visible frame
+      // keeps steering, body samples and raster on the same animation clock.
+      if(q.visible&&q.age>0){
+        const c=q.creature,speed=Math.hypot(e.vx||0,e.vy||0);
+        const limit=Math.max(1,arena.speed?.(e,false)||100,speed);
+        c.setInput((e.vx||0)/limit,(e.vy||0)/limit);
+        c.vx=c.vy=0;c.update(Math.min(.1,q.age));q.age=0;
+        this.metrics.animated++;
+      }else if(!q.visible){
+        this.metrics.culled++;
+        // Do not skin invisible creatures. Discard stale tiles after two seconds.
+        if(q.tile&&this.clock-(q.lastDraw||0)>2){q.tile.width=q.tile.height=1;q.tile=null;q.world=null;}
+      }
+      if(e.id==='human'&&q.species==='dragon'){
+        const k=Math.max(.0001,e.r*.97/q.fitRadius);
+        q.creature.vx=(e.vx||0)/k;q.creature.vy=(e.vy||0)/k;
+      }
+      this.configure(q,e);
+      if(q.visible)this.syncBody(q,e);
     }
+    this.metrics.loaded=this.records.size;
+    this.metrics.tiles=[...this.records.values()].filter(q=>q.tile).length;
+    this.metrics.atlasBytes=Object.values(this.assets?.byId||{}).reduce((n,a)=>n+(a.npcAtlas?.bytes||0),0);
   }
   visualPadding(e){
     if(e.morphGhost){const f=e.morphGhost;return e.r*Math.max(-f.left,-f.top,f.left+f.width,f.top+f.height);}
     return e.r*1.08+4;
   }
   raster(q,e,camera,viewport){
-    if(q.species!=='dragon')return super.raster(q,e,camera,viewport);
-    // Both the straight-swim cache and live turning geometry fit this same
-    // physical circle, so the raster can stay tight and avoid long-tail tiles.
+    // All rigs use the stable collision circle, not each pose's changing
+    // bounding box. Reuse the raster backing store between poses instead of
+    // reallocating/recreating the canvas on nearly every frame.
     const c=q.creature,k=q.scale,pad=12/camera.scale;
     const x=Math.max(e.x-e.r-pad,camera.x-pad),y=Math.max(e.y-e.r-pad,camera.y-pad);
     const right=Math.min(e.x+e.r+pad,camera.x+viewport.width/camera.scale+pad);
@@ -341,7 +375,9 @@ export class HeadFirstPainter extends LivingPainter {
     if(right<=x||bottom<=y)return false;
     const w=right-x,h=bottom-y,span=e.r*2*camera.scale;
     const small=span<395;
-    const cap=small?512:viewport.mobile?768:1024,pixelArea=small?115000:viewport.mobile?340000:690000;
+    const dragon=q.species==='dragon';
+    const cap=dragon?(small?512:viewport.mobile?768:1024):(viewport.mobile?1024:1536);
+    const pixelArea=dragon?(small?115000:viewport.mobile?340000:690000):1250000;
     const pixels=Math.min(camera.scale*Math.min(globalThis.devicePixelRatio||1,2),cap/Math.max(w,h),Math.sqrt(pixelArea/(w*h)));
     const bucket=n=>Math.ceil(n*pixels/96)*96;
     const bw=bucket(w),bh=bucket(h);
@@ -353,11 +389,14 @@ export class HeadFirstPainter extends LivingPainter {
     ctx.setTransform(pixels*k,0,0,pixels*k,(e.x-q.anchor.x*k-x)*pixels,(e.y-q.anchor.y*k-y)*pixels);
     const glide=q.asset.pondGlide;
     ctx.save();
-    if(small&&glide&&c.dragonBend<.045&&c.time>=(c.bentUntil||0)){
-      const phase=((c.wavePhase/TAU)%1+1)%1,frame=glide[Math.floor(phase*glide.length)];
+    if(small&&glide&&e.id!=='human'&&c.dragonBend<.045&&c.time>=(c.bentUntil||0)){
+      const phase=((c.wavePhase/TAU)%1+1)%1,pos=phase*glide.length,index=Math.floor(pos),fraction=pos-index;
       ctx.translate(q.anchor.x,q.anchor.y);ctx.rotate(c.heading);
-      const fit=Math.min(1,q.geometry.r/frame.radius);ctx.scale(fit,fit);
-      ctx.drawImage(frame.canvas,frame.x,frame.y,frame.w,frame.h);
+      // Blend neighbouring cached phases in an isolated tile at fixed scale.
+      // Nearest-frame playback at the dragon's slow wave frequency was jerky.
+      const a=glide[index],b=glide[(index+1)%glide.length];
+      ctx.globalAlpha=1-fraction;ctx.drawImage(a.canvas,a.x,a.y,a.w,a.h);
+      ctx.globalCompositeOperation='lighter';ctx.globalAlpha=fraction;ctx.drawImage(b.canvas,b.x,b.y,b.w,b.h);
     }else c.draw(ctx);
     ctx.restore();
     q.world={x,y,w:q.tile.width/pixels,h:q.tile.height/pixels};
@@ -375,10 +414,11 @@ export class HeadFirstPainter extends LivingPainter {
     // In the overview a swimming animal may be shorter than a button.
     // Keep the original rig's interpolated painted frames while it turns;
     // reserving live skinning for a close-up avoids frequent GPU readbacks.
-    const small=span<=80;
-    if(!small&&q.creature.time<q.creature.bentUntil)return null;
+    // Hysteresis suppresses a visible live/atlas alternation near the threshold.
+    const small=span<=(q.atlasSmall?92:68);q.atlasSmall=small;
+    if(!small||e.id==='human'||e.controller?.type==='human')return null;
     const frame=super.atlasFrame(q,e);
-    if(frame||!small||e.id==='human'||e.controller?.type==='human')return frame;
+    if(frame)return frame;
     // A high-DPI overview can slightly exceed the baked texture density.
     // Accept at most 1.6x enlargement of the original antialiased painting.
     const size=atlas.frames[0].canvas;
@@ -395,7 +435,7 @@ export class HeadFirstPainter extends LivingPainter {
   }
   atlasTransform(q,e,sprite){
     const b=sprite.atlas.bounds,c=q.creature;
-    const scale=e.r*1.94/Math.hypot(b.w,b.h);
+    const scale=q.scale;
     const x=b.x+b.w/2,y=b.y+b.h/2;
     const mirror=q.species==='shrimp'?c.facing*Math.max(.08,c.presentationWidth):1;
     const theta=q.species==='shrimp'?c.inclination*c.facing:c.heading;
