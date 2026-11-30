@@ -153,7 +153,7 @@ async function session(endpoint) {
       if(status>=400 && !url.endsWith('/favicon.ico')) problems.push(status+' '+url);
     }
   });
-  function rpc(method,params={}){
+  function rpc(method,params={},timeout=30000){
     const id=++seq;
     return new Promise((resolve,reject)=>{
       if(socket.readyState!==WebSocket.OPEN){
@@ -161,15 +161,15 @@ async function session(endpoint) {
       }
       const timer=setTimeout(()=>{
         pending.delete(id);
-        reject(Object.assign(new Error('Chrome did not answer '+method+' within 30 seconds'),{fatal:true}));
-      },30000);
+        reject(Object.assign(new Error('Chrome did not answer '+method+' within '+timeout+'ms'),{fatal:true}));
+      },timeout);
       pending.set(id,{resolve,reject,timer,method});
       try{socket.send(JSON.stringify({id,method,params}));}
       catch(error){clearTimeout(timer);pending.delete(id);reject(Object.assign(error,{fatal:true}));}
     });
   }
-  async function js(expression){
-    const r=await rpc('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+  async function js(expression,timeout){
+    const r=await rpc('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},timeout);
     if(r.exceptionDetails)throw new Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
     return r.result.value;
   }
@@ -249,6 +249,8 @@ async function enterCatalogue(s,{capture,checkLoad=false}={}) {
     })()`);
   }
   if(checkLoad && capture){
+    await until(()=>js(`Number(${fromCover('#bamboo-load')}?.getAttribute('aria-valuenow'))>=8`),'bamboo progress started',55000);
+    if(await js(`Number(${fromCover('#bamboo-load')}.getAttribute('aria-valuenow'))<74`))await capture('loading-early');
     await until(()=>js(`Number(${fromCover('#bamboo-load')}?.getAttribute('aria-valuenow'))>=86 && ${fromCover('#loadingResources')}?.textContent.includes('MB')`),'visible bamboo loader and MB counts',55000);
     if(await js('Boolean('+fromCover('#loading')+' && !'+fromCover('#loading')+'.hidden)'))await capture('loading');
   }
@@ -662,9 +664,9 @@ try{
         await tab.rpc('Emulation.setCPUThrottlingRate',{rate});
         await tab.rpc('Page.navigate',{url:base+'__qa__/device.html'});
         await until(()=>tab.js("location.pathname.endsWith('device.html') && !!document.querySelector('canvas')"),'device scene loaded');
-        await tab.js('('+prepareDeviceScene.toString()+')('+quality+')');
+        await tab.js('('+prepareDeviceScene.toString()+')('+quality+')',90000);
         for(const scene of ['opening','dragon','giants']){
-          const row=await tab.js('window.measureDeviceScene('+JSON.stringify(scene)+')');
+          const row=await tab.js('window.measureDeviceScene('+JSON.stringify(scene)+')',90000);
           assert.equal(row.samples,72);
           if(scene==='dragon')assert.equal(row.form,'dragon');
           console.log('V6_DEVICE '+JSON.stringify({device,width,height,deviceScaleFactor,rate,quality,...row}));
