@@ -42,8 +42,8 @@ test('one stalemate dragon swims in from a bank, stays in the pond and is held o
   assert.equal(spawnItem(w,{type:'dragon',x:20,y:30}),null);
   assert.ok(useItem(w,w.player.inventory.indexOf(rescue)));
   assert.equal(spawnItem(w,{type:'dragon',x:20,y:30}),null);
-  assert.equal(w.player.form,'dragon');near(w.player.r,DRAGON_RADIUS);near(rescue.r,DRAGON_RADIUS);
-  near(playerRadius(25000,'dragon'),rescue.r);assert.equal(w.events.filter(e=>e.type==='dragonArrived').length,1);
+  assert.equal(w.player.form,'dragon');near(w.player.r,DRAGON_RADIUS);assert.ok(rescue.r>DRAGON_RADIUS);
+  near(playerRadius(25000,'dragon'),DRAGON_RADIUS);assert.equal(w.events.filter(e=>e.type==='dragonArrived').length,1);
 });
 test('all ten rigs turn the head before the body while the turtle shell holds its joints',()=>{
   for(const ids of Object.values(LIVING_VARIANTS)){
@@ -73,8 +73,9 @@ test('all ten rigs turn the head before the body while the turtle shell holds it
         assert.ok(Math.abs(c.inclination)<=.56,id+' should retain its upright side profile');
         continue;
       }
-      const minimum=turtle?.14:c.species==='fish'?.45:1.1;
+      const minimum=turtle?.14:c.species==='fish'?.45:.17;
       assert.ok(Math.abs(c.heading)>minimum,id+' head should already be turning');
+      if(c.species==='dragon')assert.ok(Math.abs(c.heading)<.46,id+' head should ease into a reversal');
       assert.ok(Math.abs(c.angleAt(c.time-.20))<.1,id+' rear should still follow the earlier course');
       if(turtle){
         near(jointSpan(),before,.001);
@@ -99,7 +100,12 @@ test('dragon straightens at speed and lets the tail follow a corner for both pla
     const straight=bounds();
     assert.ok(straight.width>98&&straight.height<7,JSON.stringify(straight));
     actor.aim={x:0,y:1};
-    for(let i=0;i<13;i++){c.setInput(0,1);c.update(1/60);}
+    let previousRate=0;
+    for(let i=0;i<19;i++){
+      const old=c.heading;c.setInput(0,1);c.update(1/60);
+      assert.ok(Math.abs(c.heading-old)<=4.6/60+1e-6);
+      assert.ok(Math.abs(previousRate-c.angularVelocity)<1.1);previousRate=c.angularVelocity;
+    }
     const bend=bounds(),nose=c.pose[1],tip=c.pose.at(-1),tail=c.pose.at(-2);
     assert.ok(Math.abs(nose[1]-c.y)>Math.abs(nose[0]-c.x));
     assert.ok(Math.abs(tip[0]-tail[0])>Math.abs(tip[1]-tail[1]));
@@ -547,5 +553,27 @@ test('level-specific absorption duration scale preserves the ink ledger',()=>{
  const sample=sipDurationScale=>{const w=base({sipDurationScale,enemies:[{id:'prey',x:509,y:400,mass:40}]});
   tick(w,{},.3);near(w.player.mass+w.enemies[0].mass,140);return w.player.mass-100;};
  near(sample(1),2*sample(2));
+});
+test('inking rivals keep a solid core in deep overlap, at speed and at a shore',()=>{
+ const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)-(a.r+b.r-.25*Math.min(a.r,b.r));
+ for(const mass of [64,225]){
+  const w=base({enemies:[{type:'hole',x:508,y:400,mass}]});
+  const e=w.enemies[0];const before=w.player.mass;
+  for(let i=0;i<18;i++){tick(w,{x:1},1/60);assert.ok(gap(w.player,e)>-1e-6);}
+  assert.equal(w.player.mass>before,mass<before);
+ }
+ const shore=base({player:{x:20,y:400,mass:100},enemies:[{x:25,y:400,mass:225}]});
+ tick(shore,{},1/60);assert.ok(gap(shore.player,shore.enemies[0])>-1e-6);
+ for(const x of [390,475]){
+  const w=base({enemies:[{type:'hole',x,y:400,mass:225,vx:9000}]});
+  tick(w,{},1/60);const e=w.enemies[0];
+  assert.ok(w.player.x>e.x && gap(w.player,e)>-1e-6);
+ }
+ const w=base({enemies:[{id:'swift',x:650,y:350,mass:64,vx:13200},{id:'still',type:'hole',x:750,y:350,mass:144}]});
+ tick(w,{},1/60);
+ const [a,b]=w.enemies;
+ assert.ok(a.x<b.x && gap(a,b)>-1e-6 && a.mass<64 && b.mass>144);
+ const pair=[...w.contacts.values()].find(c=>c.wildA===a && c.wildB===b);
+ assert.ok(pair.transferred>0);
 });
 console.log(JSON.stringify(counts,null,2));

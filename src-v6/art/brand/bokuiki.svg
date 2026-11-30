@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1284" height="154" viewBox="0 0 1284 154">
+<title>BOKUIKI — matching geometric cut K wordmark</title>
+<defs>
+<g id="k"><path d="M0 0h29v114H0zM29 60 116 0h44L76 62H29zM48 67h44l68 47h-43z"/></g>
+<g id="i"><path d="M0 0h29L0 21zM0 28 29 7v107H0z"/></g>
+</defs>
+<g fill="#151515" transform="translate(20 20)">
+<path fill-rule="evenodd" d="M0 0h125c31 0 46 12 46 30 0 12-7 21-21 26 18 4 25 14 25 27 0 20-18 31-49 31H0zm29 22v24h93c15 0 22-4 22-12s-7-12-22-12zm0 47v23h96c15 0 22-4 22-12s-7-11-22-11z"/>
+<path fill-rule="evenodd" d="M274 0h86c37 0 51 19 51 53v8c0 34-14 53-51 53h-86c-37 0-51-19-51-53v-8c0-34 14-53 51-53zm2 26c-17 0-24 8-24 26v10c0 18 7 26 24 26h82c17 0 24-8 24-26V52c0-18-7-26-24-26z"/>
+<use href="#k" x="462"/>
+<path d="M673 0h29v65c0 20 9 24 28 24h58c19 0 26-7 26-24V0h28v66c0 32-17 48-51 48h-64c-35 0-54-16-54-48z"/>
+<use href="#i" x="906"/>
+<use href="#k" x="998"/>
+<use href="#i" x="1214"/>
+</g></svg>

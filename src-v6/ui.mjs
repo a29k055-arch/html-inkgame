@@ -22,14 +22,15 @@ const translations = {
   goal:['持续接触蓝圈敌人可吸收墨量。成为池中最大，并吸尽靠近四角和池中的大敌，让画上只剩零星留白。','水色の輪が目印。触れ続けると、相手の墨を吸収できます。四隅や池の中の大きな敵を吸収し、池でいちばん大きくなりましょう。絵がほぼ浮かび上がればクリアです。','Stay in contact with blue rivals to absorb ink. Outgrow the pond and absorb the large rivals near its corners and across the water to uncover the painting.'],
   painted:['显画','絵の完成度','Painted'],majorCount:['剩余大敌 {n}','大きな敵　残り{n}体','Large rivals left: {n}'],previous:['向前翻阅','前へ','Scroll back'],next:['向后翻阅','次へ','Scroll forward'],
   done:['成','済','✓'],mass:['墨量比较','墨の量','Mass comparison'],own:['自身','自分','You'],inLead:['已是最大','自分が最大','In the lead'],largest:['最大敌人','最大の敵','Largest rival'],
+  stageNumber:['第 {n} 关','ステージ {n}','Stage {n}'],
   pause:['暂停','一時停止','Pause'],paused:['暂停','一時停止','Paused'],resume:['继续游动','続ける','Resume'],
   return:['返回目录','一覧に戻る','Back to level select'],map:['池塘小地图','池の地図','Pond map'],
-  release:['放墨','墨を吐く','Jet ink'],bubble:['吐泡','泡を吐く','Bubbles'],
+  release:['喷墨','墨を吐く','Jet ink'],bubble:['吐泡','泡を吐く','Bubbles'],
   fish:['鲤鱼','コイ','Carp'],shrimp:['虾','エビ','Shrimp'],turtle:['乌龟','カメ','Turtle'],dragon:['墨龙','墨の龍','Ink dragon'],
   slot:['道具格 {n}','アイテム枠 {n}','Item slot {n}'],empty:['空','空','Empty'],
   use:['使用{name}','{name}を使う','Use {name}'],skipStep:['跳过本关','チュートリアルをスキップ','Skip tutorial'],
   mouse:['按住水面拖动来游动；滚轮缩放。按住 Shift 或空格使用交互键，数字键 1–3 使用已收集的道具。','水面をドラッグして移動、ホイールで拡大・縮小します。Shiftキーかスペースキーを押し続けると墨や泡が出ます。アイテムは数字キーの1～3で使えます。','Hold and drag on the water to swim. Scroll to zoom. Hold Shift or Space to jet ink or blow bubbles. Use items with 1–3.'],
-  touch:['在水面拖动来游动，双指捏合缩放。按住右下按钮放墨或吐泡，轻点右侧圆格使用道具。','水面をドラッグして移動、2本の指で拡大・縮小します。右下のボタンを長押しすると墨や泡が出ます。アイテムは右のアイコンをタップして使います。','Drag on the water to swim and pinch to zoom. Hold the lower-right button to jet ink or blow bubbles. Tap a circle on the right to use an item.'],
+  touch:['在水面拖动来游动，双指捏合缩放。按住右下按钮喷墨或吐泡，轻点右侧圆格使用道具。','水面をドラッグして移動、2本の指で拡大・縮小します。右下のボタンを長押しすると墨や泡が出ます。アイテムは右のアイコンをタップして使います。','Drag on the water to swim and pinch to zoom. Hold the lower-right button to jet ink or blow bubbles. Tap a circle on the right to use an item.'],
   won:['画卷已揭','絵が完成しました','Painting revealed'],lost:['墨量已尽','墨が尽きました','Ink depleted'],studied:['习墨完成','チュートリアル完了','Lesson complete'],
   nextPond:['进入下一幅','次のステージへ','Next painting'],firstPond:['进入第一幅画','最初の絵に入る','Enter the first painting'],
   enterTrial:['进入体验关卡','体験ステージへ','Enter trial pond'],
@@ -113,16 +114,18 @@ export function createUI(actions={}) {
   }
   function localize(){
     const lang=progress.lang;document.documentElement.lang=lang;
-    document.title='墨 · '+text('pond')+' | BOKU';
+    document.title='墨域 / BOKUIKI';
     document.querySelectorAll('[data-text]').forEach(el=>el.textContent=text(el.dataset.text));
     document.querySelectorAll('[data-label]').forEach(el=>{
       const label=text(el.dataset.label);el.setAttribute('aria-label',label);el.title=label;
     });
     field.setAttribute('aria-label',text('pond'));
     $('options-title').textContent=text(playing?'paused':'settings');
+    $('pause-stage').hidden=!playing;
     catalogue.update();
     if(playing){
       const meta=stageList(activeKind)[activeIndex];
+      $('pause-stage').textContent=activeKind==='level'?text('stageNumber',{n:String(activeIndex+1).padStart(2,'0')}):activeKind==='trial'?meta.title[lang]:text('primer')+' '+(activeIndex+1)+'/'+TUTORIALS.length;
       $('pond-name').textContent=meta.title[lang];
       if(activeKind==='tutorial')$('lesson-title').textContent=text('primer')+' '+(activeIndex+1)+'/'+TUTORIALS.length+' · '+meta.title[lang];
       if(lastData)hud(lastData);

@@ -122,9 +122,9 @@ export function createCamera(canvas,meter=null) {
     }};
 }
 
-export function createMinimap(canvas,onInspect) {
+export function createMinimap(canvas,onInspect,onFollow) {
   const surface=canvas.parentElement;
-  let layout=null,drag=null;
+  let layout=null,drag=null,lastTap=null;
   function look(e){
     if(!layout)return;
     const box=canvas.getBoundingClientRect();
@@ -134,12 +134,27 @@ export function createMinimap(canvas,onInspect) {
     onInspect(x,y);
   }
   surface.addEventListener('pointerdown',e=>{
-    if(drag!==null||e.button!==0)return;
-    e.preventDefault();e.stopPropagation();drag=e.pointerId;surface.setPointerCapture(drag);look(e);
+    if(drag||e.button!==0||e.isPrimary===false)return;
+    e.preventDefault();e.stopPropagation();surface.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,tap:true};look(e);
   });
-  surface.addEventListener('pointermove',e=>{if(e.pointerId===drag)look(e);});
-  function end(e){if(e.pointerId===drag)drag=null;}
-  for(const type of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(type,end);
+  surface.addEventListener('pointermove',e=>{
+    if(e.pointerId!==drag?.id)return;
+    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>8)drag.tap=false;
+    look(e);
+  });
+  surface.addEventListener('pointerup',e=>{
+    if(e.pointerId!==drag?.id)return;
+    const tap=drag.tap&&e.timeStamp-drag.time<400;drag=null;
+    if(!tap){lastTap=null;return;}
+    const second=lastTap&&lastTap.type===e.pointerType&&e.timeStamp-lastTap.time<=360
+      &&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<=18;
+    if(second){lastTap=null;onFollow?.();}
+    else lastTap={time:e.timeStamp,type:e.pointerType,x:e.clientX,y:e.clientY};
+  });
+  for(const type of ['pointercancel','lostpointercapture'])surface.addEventListener(type,e=>{
+    if(e.pointerId===drag?.id){drag=null;lastTap=null;}
+  });
 
   const c=canvas.getContext('2d');
   const terrain=document.createElement('canvas'),map=terrain.getContext('2d');

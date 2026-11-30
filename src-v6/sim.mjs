@@ -69,6 +69,10 @@ export function spawnEnemy(w, def) {
   if(isMajorEnemy(e))w.majorRemaining++;
   return e;
 }
+function wildDragonRadius(w){
+  const pondLimit=Math.min(w.width,w.height)*(w.tutorial?.20:.16);
+  return Math.min(pondLimit,Math.max(DRAGON_RADIUS*2.5,w.player.r*1.35));
+}
 function dragonPresent(w){
   return w.player.form==='dragon'||w.player.inventory.some(item=>item.type==='dragon')||
     w.items.some(item=>item.type==='dragon');
@@ -76,7 +80,7 @@ function dragonPresent(w){
 export function spawnItem(w, def) {
   if(def.type==='dragon'&&dragonPresent(w))return null;
   const item = body(w, def, 'item');
-  item.r = def.type==='dragon'?DRAGON_RADIUS:(def.r??17);
+  item.r = def.type==='dragon'?wildDragonRadius(w):(def.r??17);
   item.angle = def.angle ?? Math.atan2(item.vy,item.vx);
   const ordinal=w.rigCounts.get(item.type) ?? 0;
   item.rigId=def.rigId ?? resolveLivingRig(item.type,undefined,w.tutorial?0:w.rigSeed+ordinal);
@@ -240,7 +244,7 @@ function shoot(w,type,mass=0,growth=0) {
   const v=bubble?215+emissionRoll(w)*78:(151+emissionRoll(w)*100)*(1+.68*growth);
   const r=bubble?3.9+emissionRoll(w)*2.6:jetRadius;
   const shot=body(w,{type,x:p.x+dx*(p.r+2),y:p.y+dy*(p.r+2),
-    vx:dx*v,vy:dy*v,dx,dy,mass,r,thrust:bubble?2400:815*(1+1.8*growth),angle:emissionRoll(w)*TAU,
+    vx:dx*v,vy:dy*v,dx,dy,mass,r,thrust:bubble?2900:815*(1+1.8*growth),angle:emissionRoll(w)*TAU,
     shape:bubble?'circle':flakeShapes[Math.floor(emissionRoll(w)*flakeShapes.length)],
     lifetime:bubble?.79+.16*emissionRoll(w):.255+.195*emissionRoll(w),age:0},'shot');
   if(type==='spray'){
@@ -294,7 +298,7 @@ function playerStep(w,input,dt) {
   const requested=len>EPSILON?Math.atan2(iy,ix):p.angle;
   const currentSpeed=Math.hypot(p.vx,p.vy);
   const animal=p.form!=='ink';
-  const turnRate=p.form==='turtle'?1.45:p.form==='fish'?3.8:p.form==='dragon'?3.5:4.8;
+  const turnRate=p.form==='turtle'?1.45:p.form==='fish'?4.45:p.form==='dragon'?3.5:4.8;
   if(animal&&strength>.015){
     // Heading is a state even when stationary. This lets the neck and spine
     // anticipate a turn, rather than snapping when the first thrust arrives.
@@ -311,7 +315,7 @@ function playerStep(w,input,dt) {
   p.emitting=w.held&&!w.waitRelease;
   const growth=clamp(Math.log2(Math.max(1,p.mass/START_MASS))/7,0,1);
   const lateGrowth=clamp(Math.log2(Math.max(1,p.mass/70000))/2.5,0,1);
-  const formSpeed=p.form==='fish'?2.0:p.form==='dragon'?1.36:p.form==='turtle'?.64:1;
+  const formSpeed=p.form==='fish'?2.0:p.form==='dragon'?1.36:p.form==='turtle'?.91:1;
   const cruise=w.speed*1.10*(.88+.78*growth+.94*lateGrowth)*formSpeed;
   const boost=.22+.46*growth+.24*lateGrowth;
   const throttle=p.form==='fish'?strength*(.68+.32*strength):strength;
@@ -360,7 +364,7 @@ function playerStep(w,input,dt) {
     // A long stroke follows the carp's gradual heading. Small stick
     // deflections instead brake toward the requested point without forcing
     // a wide U-turn beside an obstacle.
-    const ease=1-Math.exp(-dt*6.2);
+    const ease=1-Math.exp(-dt*8.4);
     const steering=clamp((strength-.28)/.42,0,1);
     const headGap=Math.atan2(Math.sin(p.angle-requested),Math.cos(p.angle-requested));
     const bearing=requested+headGap*steering;
@@ -508,23 +512,67 @@ function contact(w,a,b,next) {
   next.set(key,info);
   return info;
 }
+// Store a tick's starting centres so exceptionally quick crossings cannot
+// swap sides between two contact samples. Usual swims use only the circle test.
+function rimContact(a,b){
+  const reach=a.r+b.r;
+  const dx=a.x-b.x,dy=a.y-b.y;
+  const oldX=a.beforeX-b.beforeX,oldY=a.beforeY-b.beforeY;
+  const vx=dx-oldX,vy=dy-oldY,v2=vx*vx+vy*vy;
+  if(v2>reach*reach*.25){
+    const toward=oldX*vx+oldY*vy;
+    const old2=oldX*oldX+oldY*oldY;
+    if(old2>EPSILON && old2<reach*reach && toward < -old2){
+      const oldDistance=Math.sqrt(old2);
+      return {x:oldX/oldDistance,y:oldY/oldDistance};
+    }
+    if(old2>=reach*reach && toward<0){
+      const disc=toward*toward-v2*(old2-reach*reach);
+      if(disc>=0){
+        const time=(-toward-Math.sqrt(disc))/v2;
+        if(time>=0 && time<=1)return {x:(oldX+time*vx)/reach,y:(oldY+time*vy)/reach};
+      }
+    }
+  }
+  return touching(a,b,EPSILON);
+}
+function separateCores(w,a,b,normal,share){
+  if(a.mass<=EPSILON || b.mass<=EPSILON)return;
+  const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy);
+  const nx=normal.x??(d>EPSILON?dx/d:1),ny=normal.y??(d>EPSILON?dy/d:0);
+  const minDistance=a.r+b.r-.25*Math.min(a.r,b.r);
+  const correction=minDistance-(dx*nx+dy*ny);
+  if(correction<=0)return;
+  const ax=a.x,ay=a.y;
+  a.x+=nx*correction*share;a.y+=ny*correction*share;
+  bounded(w,a);
+  // A shore can stop the more mobile participant. Allocate the unused
+  // displacement to the other body so the two opaque cores still fit.
+  const left=correction-((a.x-ax)*nx+(a.y-ay)*ny);
+  b.x-=left*nx;b.y-=left*ny;bounded(w,b);
+  const residual=minDistance-((a.x-b.x)*nx+(a.y-b.y)*ny);
+  if(residual>EPSILON){a.x+=nx*residual;a.y+=ny*residual;bounded(w,a);}
+}
 function enemyContacts(w,dt,next) {
   // Scan only pairs whose horizontal extents overlap. Keep the canonical
   // gameplay list in its authored order for pickups, rendering and replays.
   const es=w.enemySweep;
   es.length=0;
   for(const e of w.enemies){
-    e.sweepLeft=e.x-e.r;es.push(e);
+    e.sweepLeft=Math.min(e.beforeX,e.x)-e.r;es.push(e);
   }
   es.sort((a,b)=>a.sweepLeft-b.sweepLeft);
   for(let i=0;i<es.length;i++) {
     const a=es[i];
     for(let j=i+1;j<es.length;j++){
       const b=es[j];
-      if(a.mass<=EPSILON || b.sweepLeft>a.x+a.r+EPSILON)break;
-      if(b.mass<=EPSILON || !touching(a,b,EPSILON))continue;
+      if(a.mass<=EPSILON || b.sweepLeft>Math.max(a.beforeX,a.x)+a.r+EPSILON)break;
+      if(b.mass<=EPSILON)continue;
+      const normal=rimContact(a,b);
+      if(!normal)continue;
       const c=contact(w,a,b,next);
       if(!c.noted){c.noted=true;event(w,'enemyContact',{a:a.type,b:b.type,aId:a.id,bId:b.id});}
+      c.wildA=a;c.wildB=b;c.transferred=0;
       if(a.type===b.type){
         let loss=Math.min(a.mass,b.mass,c.base*.10*dt);
         // If both equal bodies would annihilate, keep one drawable remnant
@@ -532,11 +580,11 @@ function enemyContacts(w,dt,next) {
         if((isMajorEnemy(a)||isMajorEnemy(b)) && Math.abs(a.mass-b.mass)<=EPSILON){
           loss=Math.min(loss,Math.max(0,Math.min(a.mass,b.mass)-1));
         }
-        a.mass-=loss;b.mass-=loss;
+        a.mass-=loss;b.mass-=loss;c.transferred=loss;
       }else if(a.mass!==b.mass){
         const transfer=Math.min(a.mass,b.mass,c.base*.19*dt);
         const sign=a.mass>b.mass?1:-1;
-        a.mass+=sign*transfer;b.mass-=sign*transfer;
+        a.mass+=sign*transfer;b.mass-=sign*transfer;c.transferred=transfer;
       }
       // If wildlife consumes a marked rival, its surviving opponent inherits
       // the ink. Finishing that living successor fulfils the same objective.
@@ -549,15 +597,7 @@ function enemyContacts(w,dt,next) {
         }
       }
       a.r=radius(a.mass);b.r=radius(b.mass);
-      // Bodies compress while exchanging ink, allowing a visible sustained contact.
-      const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
-      const overlap=(a.r+b.r)*.77-d;
-      if(overlap>0) {
-        const nx=d>EPSILON?dx/d:1,ny=d>EPSILON?dy/d:0;
-        const share=b.mass/Math.max(EPSILON,a.mass+b.mass);
-        a.x-=nx*overlap*share;a.y-=ny*overlap*share;
-        b.x+=nx*overlap*(1-share);b.y+=ny*overlap*(1-share);
-      }
+      separateCores(w,a,b,normal,b.mass/Math.max(EPSILON,a.mass+b.mass));
     }
   }
   for(const e of es) if(e.mass>EPSILON) obstacle(w,e);
@@ -566,7 +606,9 @@ function playerContacts(w,dt,next) {
   const p=w.player;
   const onLeaf=w.leaves.some(leaf=>distance(leaf,p)<=leaf.r);
   for(const e of w.enemies){
-    if(e.mass<=EPSILON || p.mass<=EPSILON || !touching(e,p,EPSILON)) continue;
+    if(e.mass<=EPSILON || p.mass<=EPSILON)continue;
+    const normal=rimContact(p,e);
+    if(!normal)continue;
     const c=contact(w,p,e,next);
     if(canEat(p,e)){
       // A little mote takes a few strokes to dissolve. A near-peer or large
@@ -592,6 +634,7 @@ function playerContacts(w,dt,next) {
           e.x+=dx/d*shift;e.y+=dy/d*shift;
         }
       }
+      separateCores(w,p,e,normal,1);
       continue;
     }
     if(shielded(p)) {
@@ -607,11 +650,7 @@ function playerContacts(w,dt,next) {
       e.absorption=c.absorption;e.damageLastAt=p.lastDamageAt=w.time;
       cue(w,'damage',{id:e.id,target:e.type,mass:amount,x:e.x,y:e.y,r:e.r},'damage:'+e.id,.5);
     }
-    const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy);
-    const overlap=p.r+e.r-d-.3;
-    if(overlap>0){
-      p.x+=(d?dx/d:1)*overlap;p.y+=(d?dy/d:0)*overlap;
-    }
+    separateCores(w,p,e,normal,1);
   }
   bounded(w,p);
   w.enemies=w.enemies.filter(e=>e.mass>EPSILON);
@@ -641,7 +680,7 @@ export function sendDragonFromBank(w,target,options={}){
   const px=clamp(target.x,25,w.width-25),py=clamp(target.y,25,w.height-25);
   const margins=[px,w.width-px,py,w.height-py];
   const side=margins.indexOf(Math.min(...margins));
-  const outside=DRAGON_RADIUS*2.2;
+  const outside=wildDragonRadius(w)*1.35;
   const x=side===0?-outside:side===1?w.width+outside:px;
   const y=side===2?-outside:side===3?w.height+outside:py;
   const angle=Math.atan2(py-y,px-x),speed=options.rescue?87:75;
@@ -741,6 +780,8 @@ function offerStalemateDragon(w){
   event(w,'dragonArrived',{id:item.id});
 }
 function tick(w,input,dt) {
+  w.player.beforeX=w.player.x;w.player.beforeY=w.player.y;
+  for(const e of w.enemies){e.beforeX=e.x;e.beforeY=e.y;}
   w.time+=dt;
   playerStep(w,input,dt);
   adaptLeaves(w);

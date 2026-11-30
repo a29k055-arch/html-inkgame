@@ -14,17 +14,17 @@ export const TRIAL={
 // A Fibonacci backbone with increasingly near-doubling giant meals.
 // Satellites are distributed by their anchor's tier, never as random equal
 // rivals; their budget is deliberately too small to skip the next giant.
-const units=[1,2];
+const units=[Math.round(START_MASS*.94),264];
 while(units.length<13)units.push(units.at(-1)+units.at(-2));
-export const TRIAL_LADDER=[...units.map(unit=>unit*START_MASS/2),72000,135000,250000,470000];
+export const TRIAL_LADDER=[...units,135000,245000,460000,870000];
 const masses=TRIAL_LADDER;
 const radius=mass=>2*Math.sqrt(mass);
 
-export function makeTrial(seed,rng){
+export function makeTrial(seed,rng,variant=0){
   const art=POND_ARTWORKS[TRIAL.artworkIndex];
-  const width=art.width*9,height=art.height*9;
+  const width=art.width*11,height=art.height*11;
   const point=(u,v)=>({x:u*width,y:v*height});
-  const start=point(.24,.51);
+  const start=point(.24,.46);
   const inlet=(x,y)=>({x:start.x+x,y:start.y+y});
   const cfg={id:TRIAL.id,kind:'trial',index:0,seed,width,height,speed:132,sipDurationScale:.95,foodSpacing:142,foodMassScale:.38,flowerMass:36,
     player:{...start,mass:START_MASS,angle:0},tutorial:false,spawnItems:true,nextItem:8,itemInterval:13,
@@ -48,6 +48,10 @@ export function makeTrial(seed,rng){
   function clear(x,y,r,pad=25){
     if(x<r+20||x>width-r-20||y<r+20||y>height-r-20)return false;
     if(Math.hypot(x-start.x,y-start.y)<r+radius(START_MASS)+35)return false;
+    // Keep the line from spawn to its first meal navigable in every seed.
+    const dx=x-start.x,dy=y-start.y;
+    const along=Math.max(0,Math.min(1,(115*dx+3*dy)/(115**2+9)));
+    if((dx!==115||dy!==3)&&Math.hypot(dx-115*along,dy-3*along)<r+radius(START_MASS)+22)return false;
     if(cfg.leaves.some(l=>Math.hypot(x-l.x,y-l.y)<r+l.r+25))return false;
     if(cfg.items.some(i=>Math.hypot(x-i.x,y-i.y)<r+30))return false;
     return cfg.enemies.every(e=>Math.hypot(x-e.x,y-e.y)>r+radius(e.mass)+pad);
@@ -72,12 +76,12 @@ export function makeTrial(seed,rng){
     ['trial-step-2','spike',inlet(450,-250)],
     ['trial-step-3','hole',inlet(635,100)],
     ['trial-step-4','spike',inlet(960,-125)],
-    ['trial-step-5','hole',point(.43,.43)],
-    ['trial-step-6','spike',point(.35,.34)],
+    ['trial-step-5','hole',point([.43,.47,.39,.45][variant],.43)],
+    ['trial-step-6','spike',point(.35,[.34,.37,.31,.39][variant])],
     ['trial-step-7','hole',point(.26,.27)],
-    ['trial-step-8','spike',point(.50,.49)],
+    ['trial-step-8','spike',point([.50,.59,.47,.43][variant],.49)],
     ['trial-step-9','hole',point(.72,.54)],
-    ['trial-step-10','spike',point(.60,.68)],
+    ['trial-step-10','spike',point(.60,[.68,.72,.62,.77][variant])],
     ['trial-step-11','hole',point(.47,.83)],
     ['trial-deep-adult','spike',point(.54,.35),{major:true}],
     ['trial-nw-adult','spike',point(.15,.13),{cornerBoss:true,cornerSlot:'nw'}],
@@ -96,9 +100,9 @@ export function makeTrial(seed,rng){
   // silhouettes further ahead. Late schools weigh only 1.6% of their giant.
   for(let tier=0;tier<main.length;tier++){
     const anchor=main[tier],n=tier<5?9:6;
-    const schoolBudget=Math.max(50,Math.round(anchor.mass*.016));
+    const schoolBudget=Math.max(n*(START_MASS+35),Math.round(anchor.mass*.012));
     for(let j=0;j<n;j++){
-      const m=Math.max(4,Math.round(schoolBudget/n*(.80+.4*rng()))),r=radius(m);
+      const m=Math.max(START_MASS+10,Math.round(schoolBudget/n*(.90+.25*rng()))),r=radius(m);
       let pos;
       for(let attempt=0;attempt<140;attempt++){
         const a=rng()*Math.PI*2;

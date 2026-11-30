@@ -1,12 +1,12 @@
-> 当前制作版本为 **V6 水墨池塘**。从《墨》封面的 Play 展开竹简，选简预览原画，再点「进入画作」入池。[直接游玩 V6](https://a29k055-arch.github.io/html-inkgame/v6/) · [V6 玩法企划](docs/v6/pond-gameplay-v1.0.md)
+> 当前制作版本为 **《墨域》BOKUIKI · V6**。点 Play 展开竹简，选择画卷后点「进入画作」，即可操纵墨滴游入画中。[直接游玩 V6](https://a29k055-arch.github.io/html-inkgame/v6/) · [交付与验收](docs/v6/delivery.md) · [玩法企划](docs/v6/pond-gameplay-v1.0.md)
 
-# 墨—BOKU—
+# 墨域 BOKUIKI
 
 ## 游戏版本
 
 | 版本 | 直接游玩 | 冻结引用与来源 |
 |---|---|---|
-| **V6｜水墨池塘** | **[打开 V6](https://a29k055-arch.github.io/html-inkgame/v6/)** | V5 封面与水墨拖尾，一关四段教学、按明代徐渭《黄甲图》取景的竖幅体验关、六幅主线画卷；吸尽对手显画，游至四角与池心收墨，居首且全画基本显现后通关 |
+| **V6｜墨域 BOKUIKI** | **[打开 V6](https://a29k055-arch.github.io/html-inkgame/v6/)** | 一关四段教学、取景唐炗《鱼藻图页》的体验关、十八关主线。吞噬比自己小的对手，以水墨拖尾与吸收时的泼墨显现画作。 |
 | V5｜生灵游墨 | [打开 V5](https://a29k055-arch.github.io/html-inkgame/v5/) | 独立 src-v5 与 boku.save.v5；[V5 开发报告](docs/V5-SHAPE-FLOW-20261123.md) |
 | V4｜水墨吞噬显画留档 | [打开 V4](https://a29k055-arch.github.io/html-inkgame/v4/) | v4-ink-reveal → 10ef89b，完整源码和资源冻结 |
 | V3｜Roguelike／Boss／抽卡版 | [打开 V3](https://a29k055-arch.github.io/html-inkgame/v3/) | v3-roguelike → d882581（复杂玩法冻结版） |
@@ -16,7 +16,7 @@
 
 本地：`node tools/serve-preview.cjs 4191`，打开`http://127.0.0.1:4191/v5.html`；本地index.html仍是V4入口，用于隔离回归。公开根首页转入/v5；正式V5取最近修改src-v5或v5.html的提交，素材演示按部署HEAD保留，避免并行素材更新直接改动正式游戏资源。
 
-- [V6 水墨池塘](https://a29k055-arch.github.io/html-inkgame/v6/) · [原根首页（V5）](https://a29k055-arch.github.io/html-inkgame/)
+- [墨域 BOKUIKI · V6](https://a29k055-arch.github.io/html-inkgame/v6/) · [原根首页（V5）](https://a29k055-arch.github.io/html-inkgame/)
 - [旧版游戏](https://a29k055-arch.github.io/html-inkgame/outputs/ink_demo_v2.html)
 - [水墨视觉效果 README](prototypes/ink/README.md)
 - [水墨视觉测试 · 冻结历史候选](https://a29k055-arch.github.io/html-inkgame/visual-effects/)

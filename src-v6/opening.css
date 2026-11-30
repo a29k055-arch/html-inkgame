@@ -19,7 +19,64 @@ html[data-settings-only] #stage{visibility:hidden;pointer-events:none;}
 #loading .loading-panel{top:auto;bottom:max(env(safe-area-inset-bottom,0px),2.4dvh);}
 #loadingCurrent{min-height:1.4em;}
 #loading.load-failed .loading-panel{top:auto;}
-@media(max-height:460px){body.loading-scroll #home{transform:translateY(-7dvh);}
+
+/* The two supplied signatures share one canvas, so the eyes light up without
+   shifting the brushwork. Only the closing quarter of loading unfolds the paper. */
+body[data-version=v6]{--late-ui:1}
+body[data-version=v6].loading-scroll{--late-ui:0}
+body[data-version=v6] #stage{background:#f5efdf}
+body.loading-scroll :is(#homeFluid,#homeWash){opacity:var(--late-ui)}
+body[data-version=v6] #home{
+  --signature-width:min(72vw,57vh,510px);
+  --signature-rise:clamp(80px,14vh,124px);
+  display:block;z-index:12;transform:none;padding:0;
+}
+#home .title-mark{
+  position:absolute;left:50%;top:calc(50% - var(--signature-rise) * var(--late-ui));
+  transform:translate(-50%,-50%);width:var(--signature-width);height:auto;aspect-ratio:auto;
+  margin:0;overflow:visible;opacity:1;display:flex;flex-direction:column;align-items:center;
+  gap:clamp(7px,1.6vh,14px);
+}
+#home .title-mark img{position:static;display:block;width:100%;height:auto;filter:none;mix-blend-mode:normal}
+#home .ink-signature{display:block;position:relative;width:100%}
+#home .title-mark .ink-glow{position:absolute;inset:0;opacity:var(--late-ui)}
+#home .title-mark .latin-signature{width:29%}
+body[data-version=v6] #home .menu{
+  position:absolute;left:50%;top:calc(50% - var(--signature-rise) + var(--signature-width) * .24 + clamp(18px,3vh,30px));
+  transform:translateX(-50%);opacity:var(--late-ui);
+}
+body.loading-scroll #homeFoot{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.loading-scroll) #homeFoot{animation:foot-appear .32s ease-out both}
+  @keyframes foot-appear{from{opacity:0}to{opacity:1}}
+}
+body.loading-scroll #loading:not(.load-failed) .loading-panel{opacity:var(--late-ui)}
+body[data-version=v6] #loading.load-failed{z-index:15!important}
+body[data-version=v6] #homeScroll{opacity:0}
+body[data-version=v6] #homeScroll[data-state=home]{visibility:hidden}
+#homeScroll .scroll-panel{--edge:90deg;background:linear-gradient(var(--edge),#ece0c6 0%,#f6efde 12%,#f7f1e3 74%,#eadfc9 91%,#bcaa88 100%);}
+#homeScroll .scroll-right{--edge:270deg}
+#homeScroll .scroll-panel:before{
+  background-image:url('../assets/ui/cloud-lines.svg'),repeating-linear-gradient(93deg,#8e794114 0 1px,transparent 1px 4px);
+  background-size:clamp(280px,44vw,610px) auto,auto;opacity:.36;
+}
+#homeScroll .scroll-panel:after{width:clamp(7px,1.3vw,18px);background:linear-gradient(var(--edge),transparent,#8b765940,#f5ead0 85%,#765f424d)}
+#homeScroll .scroll-rod{
+  width:clamp(12px,1.5vw,24px);border-radius:40% / 2px;
+  background:linear-gradient(var(--edge),#624f3b,#9d7e51 10%,#d8c49e 27%,#f3e8cf 42%,#cab18a 66%,#8d7352 88%,#5a4a37);
+}
+#homeScroll .scroll-left .scroll-rod{right:0}
+#homeScroll .scroll-right .scroll-rod{left:0}
+@media(max-height:500px) and (min-width:500px){
+  body[data-version=v6] #home{--signature-width:min(39vw,82vh,360px)}
+  #home .title-mark{left:calc(50% - 23% * var(--late-ui));top:calc(50% - 7% * var(--late-ui))}
+  body[data-version=v6] #home .menu{left:73%;top:43%;transform:translate(-50%,-50%);width:min(35vw,280px)}
+}
+@media(prefers-reduced-motion:reduce){
+  #homeScroll .scroll-panel{display:none}
+  body.loading-scroll #home .title-mark{transition:none}
+}
+@media(max-height:460px){
 #loading .loading-panel{bottom:max(3px,env(safe-area-inset-bottom,0px));}
 #bamboo-load{height:clamp(20px,7.2dvh,32px);}}
 
@@ -76,3 +133,6 @@ html[data-settings-only] #stage{visibility:hidden;pointer-events:none;}
 #settings .setting-select-option[aria-disabled=true]{opacity:.48;cursor:default;}
 @media(max-width:430px){#settings .settings-page .setting-select-row{gap:8px;font-size:15px;}#settings .setting-select-trigger,#settings .setting-select-option{font-size:15px;padding:8px 10px;}}
 #settings .setting-select-trigger>span,#settings .setting-select-option{font-family:var(--boku-font);}
+
+.settings-guide{margin:.8rem 0 .2rem;padding:.55rem .15rem .15rem 1.3rem;border-top:1px solid #99846766;color:#494638;font-size:.92em;line-height:1.5;}
+.settings-guide li+li{margin-top:.38em;}

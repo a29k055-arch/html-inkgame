@@ -8,9 +8,9 @@ const turnDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
 
 // The V5 mesh and all joint weights are retained. The leading end steers
 // first, while the rest of that same spine samples the recent heading path.
-const followTime={fish:.34,shrimp:.27,turtle:.23,dragon:.76};
+const followTime={fish:.34,shrimp:.27,turtle:.23,dragon:.82};
 function bendDelay(species,s) {
-  return followTime[species]*smooth((s-(species==='dragon'?.13:.09))/.85);
+  return followTime[species]*smooth((s-(species==='dragon'?.04:.09))/.85);
 }
 
 // An ordered enclosing-circle expansion used to change centre and zoom every
@@ -33,12 +33,13 @@ export function orientedEnvelope(points,heading=0){
 }
 function poseGeometry(c){
   if(c.v6Geometry?.pose===c.pose&&c.v6Geometry.time===c.time)return c.v6Geometry;
-  const points=[];
-  const rect=(bounds,pivot,m)=>{
+  const points=[],front=c.v5PlayerDetail?[]:null;
+  const rect=(bounds,pivot,m,frontLayer=false)=>{
     if(!bounds)return;
     for(const [x,y] of [[bounds.x,bounds.y],[bounds.x+bounds.w,bounds.y],[bounds.x+bounds.w,bounds.y+bounds.h],[bounds.x,bounds.y+bounds.h]]){
       const dx=x-pivot[0],dy=y-pivot[1];
-      points.push({x:m.x+m.a*dx+m.c*dy,y:m.y+m.b*dx+m.d*dy});
+      const point={x:m.x+m.a*dx+m.c*dy,y:m.y+m.b*dx+m.d*dy};
+      points.push(point);if(frontLayer)front.push(point);
     }
   };
   const visit=()=>{
@@ -47,13 +48,19 @@ function poseGeometry(c){
       rect(c.bodyBounds,[src.x,src.y],c.rigidTransform(target,Math.atan2(target.ty,target.tx),Math.atan2(src.ty,src.tx)));
     }else if(c.mesh){
       const mapped=c.mapMesh(c.mesh);
-      for(const i of c.mesh.activeIndices)points.push(mapped[i]);
+      for(const i of c.mesh.activeIndices){
+        points.push(mapped[i]);
+        if(front&&c.mesh.vertices[i].s<=.5)front.push(mapped[i]);
+      }
     }
     for(const l of c.layers){
+      const frontLayer=front&&l.anchor?.s<=.5;
       if(l.finMesh){
         const mapped=c.mapMesh(l.finMesh,l);
-        for(const i of l.finMesh.activeIndices)points.push(mapped[i]);
-      }else rect(l.bounds,l.pivot,c.layerTransform(l));
+        for(const i of l.finMesh.activeIndices){
+          points.push(mapped[i]);if(frontLayer)front.push(mapped[i]);
+        }
+      }else rect(l.bounds,l.pivot,c.layerTransform(l),frontLayer);
     }
   };
   visit();
@@ -61,14 +68,24 @@ function poseGeometry(c){
   // calibrated envelope and its margin. Avoid remapping all shrimp vertices.
   // Tests may construct a skeleton before attaching the painted layers.
   if(!points.length)for(const [x,y] of c.pose)points.push({x,y});
-  return c.v6Geometry={...orientedEnvelope(points,c.heading),pose:c.pose,time:c.time};
+  return c.v6Geometry={...orientedEnvelope(points,c.heading),front:front?.length?orientedEnvelope(front,c.heading):null,pose:c.pose,time:c.time};
 }
 function cachePoseMeshes(c){
   const map=c.mapMesh.bind(c),cache=new WeakMap();
+  const dragonBody=c.species==='dragon'&&c.mesh;
+  // In the dense dragon grid only the painted triangles reach either renderer.
+  // Keep their original indices while skipping the transparent texture area.
+  const bodyPoints=dragonBody?new Array(dragonBody.vertices.length):null;
+  if(dragonBody)for(const i of dragonBody.activeIndices)bodyPoints[i]={x:0,y:0};
   c.mapMesh=function(mesh,layer=null){
     const edge=!!this.shrimpEdgePass,previous=cache.get(mesh);
     if(previous?.pose===this.pose&&previous.time===this.time&&previous.edge===edge)return previous.mapped;
-    const mapped=map(mesh,layer);cache.set(mesh,{pose:this.pose,time:this.time,edge,mapped});return mapped;
+    let mapped;
+    if(mesh===dragonBody&&!layer){
+      for(const i of mesh.activeIndices){const v=mesh.vertices[i];this.mapPoint(v.s,v.t,bodyPoints[i]);}
+      mapped=bodyPoints;
+    }else mapped=map(mesh,layer);
+    cache.set(mesh,{pose:this.pose,time:this.time,edge,mapped});return mapped;
   };
   c.visualBounds=function(){return poseGeometry(this).bounds;};
 }
@@ -222,7 +239,7 @@ export function steerCreature(c,actor) {
       p.idle+(p.amplitude-p.idle)*this.drive;
     for(let i=0;i<segments;i++){
       const s=(i+.5)/segments,delay=bendDelay(this.species,s);
-      const flex=this.species==='dragon'?smooth((s-.12)/.18):smooth((s-.14)/.86);
+      const flex=this.species==='dragon'?smooth((s-.035)/.33):smooth((s-.14)/.86);
       const oscillation=this.species==='dragon'?Math.cos(s*TAU*p.waves-this.wavePhase):
         Math.sin(this.wavePhase-s*TAU*p.waves);
       const angle=this.angleAt(this.time-delay)+Math.PI+amplitude*flex*oscillation;
@@ -241,9 +258,14 @@ export function steerCreature(c,actor) {
       const previous=this.heading,target=direction();
       nativeStep(step); // Preserve V5 fins, legs, wing phase and feeler forces.
       const angle=turnDelta(previous,target);
-      const responsiveness=this.species==='turtle'?5:this.species==='fish'?10:24;
-      const limit=this.species==='turtle'?2.1:this.species==='fish'?7:16;
-      const turn=clamp(angle*(1-Math.exp(-responsiveness*step)),-limit*step,limit*step);
+      const responsiveness=this.species==='turtle'?5:this.species==='fish'?10:8;
+      const limit=this.species==='turtle'?2.1:this.species==='fish'?7:4.6;
+      let turn=clamp(angle*(1-Math.exp(-responsiveness*step)),-limit*step,limit*step);
+      if(this.species==='dragon'){
+        const oldRate=this.dragonTurnRate||0;
+        this.dragonTurnRate=oldRate+(turn/step-oldRate)*(1-Math.exp(-step*15));
+        turn=this.dragonTurnRate*step;
+      }
       this.heading=previous+turn;
       this.angularVelocity=step>0?turn/step:0;
       if(this.species==='dragon'){
@@ -302,7 +324,7 @@ export class HeadFirstPainter extends LivingPainter {
       // painted appendage. Leave an additional margin for articulated turns.
       // A lifetime envelope only expands in the exceptional case that a pose
       // exceeds its calibrated reserve; it never shrinks and pumps back up.
-      q.fitRadius=Math.max(fit.r*1.10,b?Math.hypot(b.w,b.h)*.51:0,
+      q.fitRadius=fit.front?fit.front.r*1.07:Math.max(fit.r*1.10,b?Math.hypot(b.w,b.h)*.51:0,
         ...(q.asset.pondGlide||[]).map(frame=>frame.radius*1.10));
       q.circleReady=true;
     }
@@ -312,10 +334,11 @@ export class HeadFirstPainter extends LivingPainter {
     const r=e.r,geometry=poseGeometry(q.creature);
     // Only a change in the simulated radius changes the scale. A naturally
     // curled tail becomes shorter without enlarging the head, fins or body.
+    const fit=geometry.front||geometry;
     q.geometry=geometry;
-    if(geometry.r>q.fitRadius)q.fitRadius=geometry.r*1.04;
+    if(fit.r>q.fitRadius)q.fitRadius=fit.r*1.04;
     q.scale=r*.97/q.fitRadius;
-    q.anchor={x:geometry.x,y:geometry.y};q.coreRadius=q.renderRadius=q.shownRadius=r;
+    q.anchor={x:fit.x,y:fit.y};q.coreRadius=q.renderRadius=q.shownRadius=r;
     q.bubble=false;q.x=e.x;q.y=e.y;
   }
   update(dt,arena,camera,viewport){
@@ -362,16 +385,18 @@ export class HeadFirstPainter extends LivingPainter {
   }
   visualPadding(e){
     if(e.morphGhost){const f=e.morphGhost;return e.r*Math.max(-f.left,-f.top,f.left+f.width,f.top+f.height);}
+    if(e.form?.species==='dragon')return e.r*4+4;
     return e.r*1.08+4;
   }
   raster(q,e,camera,viewport){
-    // All rigs use the stable collision circle, not each pose's changing
-    // bounding box. Reuse the raster backing store between poses instead of
-    // reallocating/recreating the canvas on nearly every frame.
+    // The collision disc encloses only the dragon's front. Include its entire
+    // painted silhouette in the tile, then clip to the visible water.
     const c=q.creature,k=q.scale,pad=12/camera.scale;
-    const x=Math.max(e.x-e.r-pad,camera.x-pad),y=Math.max(e.y-e.r-pad,camera.y-pad);
-    const right=Math.min(e.x+e.r+pad,camera.x+viewport.width/camera.scale+pad);
-    const bottom=Math.min(e.y+e.r+pad,camera.y+viewport.height/camera.scale+pad);
+    const bounds=q.geometry.front?q.geometry.bounds:null,a=q.anchor;
+    const x=Math.max(e.x+(bounds?(bounds.minX-a.x)*k:-e.r)-pad,camera.x-pad);
+    const y=Math.max(e.y+(bounds?(bounds.minY-a.y)*k:-e.r)-pad,camera.y-pad);
+    const right=Math.min(e.x+(bounds?(bounds.maxX-a.x)*k:e.r)+pad,camera.x+viewport.width/camera.scale+pad);
+    const bottom=Math.min(e.y+(bounds?(bounds.maxY-a.y)*k:e.r)+pad,camera.y+viewport.height/camera.scale+pad);
     if(right<=x||bottom<=y)return false;
     const w=right-x,h=bottom-y,span=e.r*2*camera.scale;
     const small=span<395;
@@ -461,7 +486,8 @@ export class HeadFirstPainter extends LivingPainter {
       const map=p=>{const point=c.mapPoint(p.s,p.t);return{x:(point.x-a.x)*k,y:(point.y-a.y)*k,w:p.w,r:(p.r||0)*c.length/c.sourceCurve.length*k,s:p.s};};
       samples=q.calibration.bodySamples.map(map);sections=q.calibration.bodySections.map(map);
     }
-    e.livingBody={species:q.species,coreRadius:e.r,samples,sections,bound:e.r,
+    const bound=q.geometry.front?(q.geometry.r+Math.hypot(q.geometry.x-a.x,q.geometry.y-a.y))*k:e.r;
+    e.livingBody={species:q.species,coreRadius:e.r,samples,sections,bound,
       area:(q.calibration.sourceArea||0)*(c.length/c.sourceCurve.length*k)**2,revision:++this.bodyRevision};
   }
   drawPlayer(ctx,player){

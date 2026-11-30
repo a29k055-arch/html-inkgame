@@ -7,6 +7,7 @@ import {createEnemyArt} from './enemy-art.mjs';
 import {createGround,createPondInk} from './pond-ink.mjs';
 import {defaultQuality,qualityLevel,profile} from './preferences.mjs';
 import {lightInk,simpleAnimals} from './light-ink.mjs';
+import {drawSpiritEyes} from './spirit-eyes.mjs';
 
 const TAU=Math.PI*2;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -60,7 +61,7 @@ class PondPainter extends HeadFirstPainter {
 
 // Spiralling ink ribbons between the two physical centres. Only enemy
 // contacts create a link; a small floating ink flake is an ordinary pickup.
-function inkLink(c,receiver,donor,t,z,red,alpha=1){
+function inkLink(c,receiver,donor,t,z,red,alpha=1,wild=false){
   const dx=donor.x-receiver.x,dy=donor.y-receiver.y,d=Math.hypot(dx,dy);
   if(d*z<1)return;
   // Use a broad, irregular ink current rather than three identical braided
@@ -69,7 +70,12 @@ function inkLink(c,receiver,donor,t,z,red,alpha=1){
   const large=Math.max(small,receiver.r||10,donor.r||8);
   const width=clamp(small*.13*(1+.16*Math.log(large/small)),1.6/z,5.6/z);
   const amplitude=Math.min(d*.07,Math.max(2/z,width*1.5));
-  const nx=-dy/d,ny=dx/d,rgb=red?'174,62,62':'48,143,177';
+  const nx=-dy/d,ny=dx/d,rgb=wild?'86,90,80':red?'174,62,62':'48,143,177';
+  const seam=clamp((receiver.r||small)/((receiver.r||small)+(donor.r||small)),.08,.92);
+  const inkWash=c.createLinearGradient(receiver.x,receiver.y,donor.x,donor.y);
+  inkWash.addColorStop(0,'rgba('+rgb+',.13)');
+  inkWash.addColorStop(seam,'rgba('+rgb+',.76)');
+  inkWash.addColorStop(1,'rgba('+rgb+',.17)');
   const at=(u,strand)=>{
     const envelope=Math.sin(Math.PI*u);
     const bend=.54*Math.sin(Math.PI*u+t*2.1);
@@ -82,9 +88,16 @@ function inkLink(c,receiver,donor,t,z,red,alpha=1){
     c.beginPath();c.moveTo(receiver.x,receiver.y);
     for(let i=1;i<=18;i++){const [x,y]=at(i/18,strand);c.lineTo(x,y);}
     if(strand===1){c.strokeStyle='rgba('+rgb+',.11)';c.lineWidth=width*2.8;c.stroke();}
-    c.strokeStyle='rgba('+rgb+','+(strand===1?.64:.35)+')';c.lineWidth=width*(strand===1?1:.56);c.stroke();
+    c.strokeStyle=strand===1?inkWash:'rgba('+rgb+',.32)';c.lineWidth=width*(strand===1?1.25:.48);c.stroke();
+    if(wild&&receiver.type===donor.type)continue;
     const u=1-((t*1.65+strand*.37)%1),[x,y]=at(u,strand);
-    c.fillStyle='rgba('+rgb+',.72)';c.beginPath();c.arc(x,y,width*.64,0,TAU);c.fill();
+    // A short travelling brush tip narrows towards the receiver. Its
+    // ends soften as it enters or leaves either ink body.
+    const [tailX,tailY]=at(Math.min(1,u+.055),strand);
+    const taper=width*.48*Math.sin(Math.PI*u);
+    c.beginPath();c.moveTo(tailX,tailY);c.quadraticCurveTo(x+nx*taper,y+ny*taper,x,y);
+    c.quadraticCurveTo(x-nx*taper,y-ny*taper,tailX,tailY);
+    c.fillStyle=red?'rgba(253,192,165,.86)':'rgba(205,238,225,.88)';c.fill();
   }
   c.restore();
 }
@@ -162,12 +175,15 @@ function drawPond(renderer,arena,w,npcs,effects,art,settings,transfers){
     renderer.drawWorldInk(c);
     if(hero.outgoingPaint)paintCreature(hero.outgoingPaint);
     if(hero.form)npcs.drawPlayer(c,hero);
+    else drawSpiritEyes(c,hero,w.time);
     if(settings.showRim){c.save();c.globalAlpha*=settings.rimOpacity;drawPlayerRim(c,w.player,z);c.restore();}
   };
   c.clearRect(0,0,renderer.viewW,renderer.viewH);c.fillStyle='#e7dfcc';
   c.fillRect(0,0,renderer.viewW,renderer.viewH);
   renderer.beginWorldClip();c.save();c.translate(-cam.x*z,-cam.y*z);c.scale(z,z);
-  if(renderer.ground.bounds?.pixelScale<.46)c.imageSmoothingQuality='medium';
+  // The overview's food, enemy and painting layers supply their own LOD.
+  // Mipmapping the changing full-map canvases again makes each frame stall.
+  if(renderer.ground.bounds?.pixelScale<.46)c.imageSmoothingQuality='low';
   renderer.ground.draw(c,arena);
   drawMotes(c,renderer,arena.foods);
   showPlants('flower');
@@ -179,6 +195,13 @@ function drawPond(renderer,arena,w,npcs,effects,art,settings,transfers){
   const dragon=hero.form?.species==='dragon';
   if(!dragon)drawHero();
   for(const e of threats.sort(byRadius))paintCreature(e);
+  for(const contact of w.contacts.values()){
+    const {wildA:a,wildB:b}=contact;
+      if(!a||!b||!contact.transferred||a.mass<=0||b.mass<=0)continue;
+    if(!renderer.visible(a,a.r)&&!renderer.visible(b,b.r))continue;
+    const receiver=a.mass>=b.mass?a:b;
+    inkLink(c,receiver,receiver===a?b:a,w.time,z,false,.46,true);
+  }
 
   showPlants('leaf');
   dragons.forEach(paintCreature);

@@ -14,7 +14,7 @@ import {createFullscreen} from './fullscreen.mjs';
 
 const canvas=document.querySelector('#world');
 const draw=createRenderer(canvas),camera=createCamera(canvas,document.querySelector('#revealMeter'));
-const minimap=createMinimap(document.querySelector('#minimap'),(x,y)=>{if(running())camera.inspect(world,x,y);});
+const minimap=createMinimap(document.querySelector('#minimap'),(x,y)=>{if(running())camera.inspect(world,x,y);},()=>{if(running())camera.follow();});
 const sound=createInkSound(),feedback=createFeedback(),fullscreen=createFullscreen();
 const STEP=1/60;
 let world=null,tutorial=null,kind='level',index=0,seed=0;
@@ -27,7 +27,7 @@ let opening,quality=defaultQuality(),fps=60,movement="stick",nextPaint=0,paintEl
 const ui=createUI({
   onStart:(k,i)=>start(k,i),
   onRestart:()=>kind==='tutorial' ? start('tutorial',0,{replaySeed:tutorialEntrySeed}) : start(kind,index,{keepSeed:true}),
-  onRetry:()=>start(kind,index,{keepSeed:true}),
+  onRetry:()=>start(kind,index,{keepSeed:world?.status!=='lost'}),
   onNextTutorial:()=>advanceTutorial(false),
   onUseItem:slot=>{
     if(!running())return;

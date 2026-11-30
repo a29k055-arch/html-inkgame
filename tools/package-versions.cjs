@@ -49,6 +49,7 @@ const {POND_ARTWORKS}=require(path.join(out,'src-v6','artworks.mjs'));
 const pondAssets = [
   'src-v6/app.mjs',
   'src-v6/opening.html','src-v6/opening-scene.mjs','src-v6/pond-ink.mjs','src-v6/enemy-art.mjs',
+  ...['moyu-flat.webp','moyu-glow.webp','bokuiki.svg','icon-192.png','icon-512.png'].map(n => `src-v6/art/brand/${n}`),
   ...['urchin-ink','vortex-ink','urchin-breath'].map(n => `src-v6/art/${n}.webp`),
   ...['bamboo-slip.png','bamboo-roll-cross-section.png','bamboo-scroll-open-24.png','bamboo-scroll.js','bamboo-scroll.css'].map(n => `assets/ui/bamboo-scroll/${n}`),
   'assets/home/menu-reference.png','src-v5/reveal/renderer.js','src-v5/ink/living-painter.js',

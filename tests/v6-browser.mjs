@@ -90,7 +90,8 @@ let chromeVersion;
 async function withBrowser(task) {
   const profile=await mkdtemp(path.join(tmpdir(),'boku-v6-qa-'));
   const proc=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking',
-    '--disable-sync','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],
+    '--disable-sync','--no-first-run','--proxy-server=http://127.0.0.1:9','--proxy-bypass-list=localhost;127.0.0.1',
+    '--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],
     {stdio:['ignore','ignore','pipe'],windowsHide:true});
   let startupLog='';
   proc.stderr.setEncoding('utf8').on('data',chunk=>{startupLog=(startupLog+chunk).slice(-2400);});
@@ -241,7 +242,7 @@ async function enterCatalogue(s,{capture,checkLoad=false}={}) {
     })()`);
   }
   if(checkLoad && capture){
-    await until(()=>js(`Number(${fromCover('#bamboo-load')}?.getAttribute('aria-valuenow'))>4 && ${fromCover('#loadingResources')}?.textContent.includes('MB')`),'painted bamboo loader and MB counts',55000);
+    await until(()=>js(`Number(${fromCover('#bamboo-load')}?.getAttribute('aria-valuenow'))>=86 && ${fromCover('#loadingResources')}?.textContent.includes('MB')`),'visible bamboo loader and MB counts',55000);
     if(await js('Boolean('+fromCover('#loading')+' && !'+fromCover('#loading')+'.hidden)'))await capture('loading');
   }
   await until(async()=>{
@@ -254,8 +255,8 @@ async function enterCatalogue(s,{capture,checkLoad=false}={}) {
     return {title:mark?.getAttribute('src'),titleDecoded:mark?.naturalWidth||0,
       primary:d.querySelector('#grindBtn').textContent.trim(),resources:window.__acceptanceLoad||[]};
   })()`);
-  assert.match(cover.title,/assets\/home\/menu-reference\.png/);
-  assert.ok(cover.titleDecoded>0 && cover.primary.length,'Original title and PLAY must be painted.');
+  assert.match(cover.title,/art\/brand\/moyu-flat\.webp$/);
+  assert.ok(cover.titleDecoded>0 && cover.primary.length,'Ink Realm signature and PLAY must be painted.');
   let receivedMb=null,resourceExample=null;
   if(checkLoad){
     const transfers=cover.resources.map(r=>{
@@ -626,7 +627,7 @@ try{
         await v5.rpc('Page.navigate',{url:base+'v5/'});
         await until(()=>v5.js('window.loadingMetrics?.resourcesReady && document.querySelector("#loading")?.hidden'),'frozen V5 cover ready',120000);
         oldCover=await v5.js(`({title:document.querySelector('.title-mark img')?.getAttribute('src'),play:document.querySelector('#grindBtn')?.textContent?.trim(),version:document.body.dataset.version})`);
-        assert.ok(cases[0].opening.title.endsWith(oldCover.title));
+        assert.match(oldCover.title,/assets\/home\/menu-reference\.png$/);
         assert.ok(oldCover.play && oldCover.version==='v5');
         if(process.env.V6_QA_SCREENSHOTS){
           const {data}=await v5.rpc('Page.captureScreenshot',{format:'png',fromSurface:true});

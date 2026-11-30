@@ -1,6 +1,6 @@
 import {getRigIcon} from './rig-icons.mjs';
 const sprites=new Map(),spriteCircles=new WeakMap();
-function spriteCircle(image){
+function spriteCircle(image,dragon=false){
   if(spriteCircles.has(image))return spriteCircles.get(image);
   const w=image.naturalWidth,h=image.naturalHeight,c=document.createElement('canvas');
   c.width=w;c.height=h;
@@ -10,15 +10,40 @@ function spriteCircle(image){
   for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(pixels[(y*w+x)*4+3]){
     minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
   }
-  let cx=(maxX+minX+1)/2,cy=(maxY+minY+1)/2,r=1;
+  const cx=(maxX+minX+1)/2,cy=(maxY+minY+1)/2;
+  const fx=(cx+maxX+1)/2;
+  let r=1,frontRadius=1;
   for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
     if(!pixels[(y*w+x)*4+3])continue;
     r=Math.max(r,Math.hypot(x+.5-cx,y+.5-cy)+.71);
+    if(dragon&&x+.5>=cx)frontRadius=Math.max(frontRadius,Math.hypot(x+.5-fx,y+.5-cy)+.71);
   }
   c.width=c.height=1;
-  const circle={x:cx,y:cy,r};spriteCircles.set(image,circle);return circle;
+  const circle={x:cx,y:cy,r,front:{x:fx,y:cy,r:frontRadius}};spriteCircles.set(image,circle);return circle;
 }
 const TAU=Math.PI*2;
+// The inexpensive dragon uses the same ink silhouette, distorted continuously
+// in source pixels. Adjacent strips share their endpoint so the neck never
+// hinges away from the skull, and the turn reaches the tail after the head.
+function swimDragon(c,im,fit,scale,time,bend){
+  const w=im.naturalWidth,h=im.naturalHeight;
+  c.scale(scale,scale);c.translate(-fit.x,-fit.y);
+  const offset=x=>{
+    const s=1-x/w;
+    return w*s*s*(.135*bend+.023*Math.sin(s*TAU-time*2.2));
+  };
+  let left=0,y=offset(0);
+  for(let i=1;i<=16;i++){
+    const right=Math.round(w*i/16),width=right-left,next=offset(right);
+    if(width>0){
+      c.save();c.translate(left,y);c.transform(1,(next-y)/width,0,1,0,0);
+      // Sample a one-source-pixel overlap to cover subpixel raster seams.
+      const extent=Math.min(w-left,width+.65);
+      c.drawImage(im,left,0,extent,h,0,0,extent,h);c.restore();
+    }
+    left=right;y=next;
+  }
+}
 export function simpleAnimals(art,quality){
   function image(id){
     if(!sprites.has(id)){const im=new Image();im.decoding='async';im.src=getRigIcon(id);sprites.set(id,im);}
@@ -27,15 +52,24 @@ export function simpleAnimals(art,quality){
   const orientations=new WeakMap();
   function animal(c,e,species,id){
     const im=image(id);if(!im.complete||!im.naturalWidth)return;
-    const fit=spriteCircle(im),scale=e.r*.97/fit.r;
+    const dragon=species==='dragon',whole=spriteCircle(im,dragon);
+    const fit=dragon&&e.form?whole.front:whole,scale=e.r*(dragon?.94:.97)/fit.r;
     const length=im.naturalWidth*scale,h=im.naturalHeight*scale;
     c.save();c.globalAlpha*=e.opacity??e.formOpacity??1;c.translate(e.x,e.y);
     const desired=Math.atan2(e.aim.y,e.aim.x),time=this?.pond?.time||0;
-    let state=orientations.get(e);if(!state){state={angle:desired,time};orientations.set(e,state);}
+    let state=orientations.get(e);if(!state||state.species!==species){state={angle:desired,time,species,turnRate:0};orientations.set(e,state);}
     const delta=Math.atan2(Math.sin(desired-state.angle),Math.cos(desired-state.angle));
     const dt=Math.max(0,Math.min(.1,time-state.time));
-    state.angle+=delta*(1-Math.exp(-dt*(species==='turtle'?4:species==='fish'?9:12)));state.time=time;
+    if(dragon){
+      const target=Math.max(-4.6,Math.min(4.6,delta*8));
+      state.turnRate+=(target-state.turnRate)*(1-Math.exp(-dt*15));
+      state.angle+=state.turnRate*dt;
+    }else state.angle+=delta*(1-Math.exp(-dt*(species==='turtle'?4:species==='fish'?9:12)));
+    state.time=time;
     const angle=state.angle;
+    if(dragon){
+      c.rotate(angle);swimDragon(c,im,fit,scale,time,state.turnRate/4.6);c.restore();return;
+    }
     c.rotate(angle+Math.sin(time*4)*.035);
     if(species==='shrimp'&&Math.cos(angle)<0)c.scale(1,-1);
     c.drawImage(im,-fit.x*scale,-fit.y*scale,length,h);c.restore();

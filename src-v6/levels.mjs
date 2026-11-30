@@ -87,7 +87,7 @@ function lessonWorld(meta,seed) {
     player:{x:405,y:330,mass:START_MASS,angle:0}, enemies:[],leaves:[],drops:[],items:[],tutorial:true,spawnItems:false};
   if (meta.index===0) {
     cfg.enemies=[
-      {id:'first-blue',type:'spike',x:520,y:330,mass:rivalMass(39),vx:0,vy:0},
+      {id:'first-blue',type:'spike',x:520,y:330,mass:Math.round(START_MASS*.94),vx:0,vy:0},
       {id:'red-compare',type:'hole',x:695,y:228,mass:rivalMass(175)}
     ];
   }
@@ -119,10 +119,27 @@ const bankRoutes = [
   [[.30,.35],[.84,.69],[.25,.79],[.81,.20],[.35,.55],[.82,.53]]
 ];
 
+// Four authored traversals share the painting's proportions. Reflect every
+// physical object and its heading together to preserve the opening contact.
+function layoutFor(seed){
+  const code=typeof seed==='number'?seed:Array.from(String(seed)).reduce((h,c)=>Math.imul(h,31)+c.charCodeAt(0),0);
+  return (code>>>0)%4;
+}
+function arrangeBanks(cfg,variant){
+  const mirrorX=Boolean(variant&1),mirrorY=Boolean(variant&2);
+  cfg.layoutVariant=variant;
+  for(const body of [cfg.player,...cfg.enemies,...cfg.leaves,...cfg.items,...cfg.drops]){
+    if(mirrorX){body.x=cfg.width-body.x;if(body.vx)body.vx=-body.vx;}
+    if(mirrorY){body.y=cfg.height-body.y;if(body.vy)body.vy=-body.vy;}
+    if(body.cornerBoss)body.cornerSlot=(body.y<cfg.height/2?'n':'s')+(body.x<cfg.width/2?'w':'e');
+  }
+  cfg.player.angle=mirrorX?Math.PI:0;
+  return cfg;
+}
 export function makeLevel(id, seed=1) {
   const meta=typeof id==='object' ? id : [TRIAL,...LEVELS,...TUTORIALS].find(entry=>entry.id===id);
   if (!meta) throw new RangeError('Unknown pond: '+id);
-  if (meta.kind==='trial') return scaleFood(makeTrial(seed,randomFor(seed)));
+  if (meta.kind==='trial') return arrangeBanks(scaleFood(makeTrial(seed,randomFor(seed),layoutFor(seed))),layoutFor(seed));
   if (meta.kind==='tutorial') return scaleFood(lessonWorld(meta,seed));
   const {index}=meta, rng=randomFor(seed);
   // New paintings are appended to the same deterministic difficulty series.
@@ -132,20 +149,20 @@ export function makeLevel(id, seed=1) {
     11700+extra*430,5900+extra*110,50+Math.min(36,extra*4),Math.min(.66,.44+extra*.025),Math.min(135,120+extra*2)
   ];
   const {width,height}=paintingSize(index,planWidth*planHeight);
-  const flip = rng() < .5;
-  const point = (u,v) => ({x:u*width, y:(flip?1-v:v)*height});
+  const variant=layoutFor(seed);
+  const point = (u,v) => ({x:u*width, y:v*height});
   const cfg = {id:meta.id,kind:'level',index,seed,width,height,speed:Math.round(speed*1.12),tutorial:false,spawnItems:true,flowerMass:30,foodSpacing:79,
-    player:{...point(.18,.50),mass:START_MASS,angle:0},enemies:[],leaves:[],drops:[],items:[]};
+    player:{...point(.18,.46),mass:START_MASS,angle:0},enemies:[],leaves:[],drops:[],items:[]};
   const enemies=cfg.enemies;
   const add = (key,type,mass,p,extra={}) => {
     const entity={id:key,type,mass:rivalMass(mass),...p,vx:0,vy:0,...extra};
     enemies.push(entity);
     return entity;
   };
-  const atOffset=(obj,x,y)=>({x:obj.x+x,y:obj.y+(flip?-y:y)});
+  const atOffset=(obj,x,y)=>({x:obj.x+x,y:obj.y+y});
   const leaf=(key,u,v,r,stored=0) => cfg.leaves.push({id:key,...point(u,v),r:r*1.2,stored,flowers:0});
-  const first=add('first-blue','spike',26,atOffset(cfg.player,145,12),{vy:flip?-9:9});
-  add('second-blue','hole',35,atOffset(cfg.player,255,-78),{vx:-3,vy:5});
+  const first=add('first-blue','spike',101,atOffset(cfg.player,145,12),{vy:9});
+  add('second-blue','hole',104,atOffset(cfg.player,255,-78),{vx:-3,vy:5});
   leaf('near-leaf',.18,.59,72,15);
   if(index===1) leaf('crossing-leaf',.43+165/width,.50,77,14);
   else if(index>=2) leaf('crossing-leaf',index>=4?.545:.56,index===3?.71:.39,86,9);
@@ -164,14 +181,14 @@ export function makeLevel(id, seed=1) {
   if(index===1) gate('lotus-gate',.43,.50,180,265,41,false);
   if(index===2) gate('twin-gate',.43,.47,260,380,15,true,4);
   if(index===3) {
-    add('feeding-whirl','hole',210,point(.51,.44),{vx:11,vy:flip?-2:2});
+    add('feeding-whirl','hole',210,point(.51,.44),{vx:11,vy:2});
     for(let i=0;i<8;i++) cfg.drops.push({id:'bay-drop-'+i,...point(.54+i*.006,.45+.014*Math.sin(i)),mass:4});
   }
   if(index>=4) {
     gate('west-gate',.43,.52,1550,2360,40,true,5);
     gate('east-gate',.59,.47,2930,2220,index===4?32:46,false,11);
     if(index===4) gate('outer-gate',.55,.65,1710,1360,56,true);
-    else add('feeding-whirl','hole',3200,point(.65,.68),{vx:12,vy:flip?4:-4});
+    else add('feeding-whirl','hole',3200,point(.65,.68),{vx:12,vy:-4});
     if(index>=7) gate('upper-gate',.72,.28,1450+index*95,2500+index*100,56,false,12);
     if(index>=9) gate('lower-gate',.36,.70,1830,2750,58,true,9);
   }
@@ -210,7 +227,7 @@ export function makeLevel(id, seed=1) {
     add('corner-'+slot,tier%2?'hole':'spike',mass,{x:width*u,y:height*v},
       {cornerBoss:true,cornerSlot:slot});
   }
-  const bays=bankRoutes[index%bankRoutes.length];
+  const bays=bankRoutes[(index+variant*3)%bankRoutes.length];
   const movers=[];
   const radius=m=>2*Math.sqrt(m);
   function clearSpot(pos,m) {
@@ -246,7 +263,7 @@ export function makeLevel(id, seed=1) {
     for(let j=0;j<slots;j++){
       // The final feeder is intentionally smaller than its nominal tier:
       // even after a failed approach, the player can recover through a catch.
-      const mass=j===0?Math.round(major*(openWater&&band===5?.82:1)):satellite;
+      const mass=Math.max(120+band*4,j===0?Math.round(major*(openWater&&band===5?.82:1)):satellite);
       const [shore,v]=bays[band];
       const u=index<4&&index!==2?shore:(shore<.5?shore*.65:.90+(shore-.80)*.50);
       let pos;
@@ -269,7 +286,9 @@ export function makeLevel(id, seed=1) {
   }
   // The leading creature has a reachable food budget even if the player
   // spent ink at several gates. Its initial home is clear of easy feeding chains.
-  const leadMass=Math.round(budget*.82);
+  const availableInk=enemies.reduce((total,e)=>total+e.mass,START_MASS);
+  const leadMass=index<10?Math.round(budget*.82):Math.max(Math.round(budget*.82),
+    Math.round(availableInk*Math.min(.76,.34+(index-10)*.06)/rivalMass(1)));
   let lead=point(.59,.14);
   if(!clearSpot(lead,leadMass)) {
     for(let i=0;i<200;i++) {
@@ -319,5 +338,11 @@ export function makeLevel(id, seed=1) {
   trail([[.24,.48],[.31,.59],[.35,.69]]);
   trail([[.67,.32],[.76,.32],[.83,.24]]);
   trail([[.67,.68],[.75,.74],[.84,.73]]);
-  return scaleFood(cfg);
+  // Later scrolls give each mature opponent a longer absorption window.
+  // This increases the value of shields, repositioning and nearby leaves.
+  cfg.sipDurationScale=1+Math.max(0,index-7)*.26;
+  if(index>=10){
+    for(const e of enemies)if(e.bankMajor&&(index>=14||Number(e.id.split('-')[1])%2===0))e.major=true;
+  }
+  return arrangeBanks(scaleFood(cfg),variant);
 }

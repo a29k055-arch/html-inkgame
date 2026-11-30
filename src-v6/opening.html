@@ -1,17 +1,24 @@
 <!doctype html>
 <html lang="zh"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>墨 — BOKU</title>
-<link rel="icon" href="data:,">
+<title>墨域 — BOKUIKI</title>
+<link rel="preload" as="image" href="./art/brand/moyu-flat.webp" fetchpriority="high">
+<link rel="icon" href="./art/brand/icon-192.png"><link rel="apple-touch-icon" href="./art/brand/icon-192.png">
 <link rel="stylesheet" href="../src-v5/ui/game.css">
 <link rel="stylesheet" href="../assets/ui/bamboo-scroll/bamboo-scroll.css?v=4296ecc">
 <link rel="stylesheet" href="./opening.css"><link rel="stylesheet" href="./locale.css">
 <script type="importmap">{"imports":{"../src-v5/data/save.js":"./opening-save.mjs"}}</script>
 </head><body data-experience="reveal" data-version="v6" data-home-visual="paper" class="loading-scroll">
-<main id="stage" aria-label="墨 — BOKU">
+<main id="stage" aria-label="墨域 — BOKUIKI">
  <canvas id="homeFluid" aria-hidden="true"></canvas><div id="homeWash" aria-hidden="true"></div>
  <div id="homeScroll" aria-hidden="true" data-state="loading"><div class="scroll-panel scroll-left"><i class="scroll-rod"></i></div><div class="scroll-panel scroll-right"><i class="scroll-rod"></i></div></div>
- <section id="home" inert><h1 class="title-mark" aria-label="墨"><img src="../assets/home/menu-reference.png" alt="" draggable="false"></h1><nav class="menu"><button id="grindBtn" class="brush selected" data-i18n="grind">开始</button><button id="albumBtn" class="brush" data-i18n="gallery">画廊</button><button id="settingsBtn" class="brush" data-i18n="settings">设定</button></nav></section>
+ <section id="home" inert>
+  <h1 class="title-mark" aria-label="墨域 — BOKUIKI">
+   <span class="ink-signature"><img src="./art/brand/moyu-flat.webp" alt="" width="1280" height="549" fetchpriority="high" draggable="false"><img class="ink-glow" src="./art/brand/moyu-glow.webp" alt="" width="1280" height="549" draggable="false"></span>
+   <img class="latin-signature" src="./art/brand/bokuiki.svg" alt="" width="1284" height="154" draggable="false">
+  </h1>
+  <nav class="menu"><button id="grindBtn" class="brush selected" data-i18n="grind">开始</button><button id="albumBtn" class="brush" data-i18n="gallery">画廊</button><button id="settingsBtn" class="brush" data-i18n="settings">设定</button></nav>
+ </section>
  <div id="homeFoot"><span class="version-badge">V6</span><span id="backgroundCaption"></span><button id="nextBackground" data-i18n="changeScene"></button></div>
  <section id="loading" aria-busy="true" class="overlay"><div class="panel loading-panel"><div class="loading-caption"><p id="loadingText" data-i18n="loading">正在准备水墨……</p><span id="loading-percent" aria-hidden="true">0%</span></div><canvas id="bamboo-load" role="progressbar" aria-label="载入" aria-valuemin="0" aria-valuemax="100"></canvas><progress id="loadProgress" max="1" value="0" aria-hidden="true"></progress><p id="loadingCurrent" dir="auto"></p><button class="ink-button" data-retry data-i18n="retry" hidden>重试</button></div></section>
 </main>
@@ -54,11 +61,13 @@
  <section id="settings-controls" class="settings-page" role="tabpanel" aria-labelledby="settings-tab-controls" hidden>
   <label><span id="movement-label"></span><select id="movement"><option value="tap"></option><option value="stick"></option></select></label>
   <label><span id="layout-label"></span><select id="controls"><option value="auto" data-i18n="auto"></option><option value="pc" data-i18n="pc"></option><option value="mobile" data-i18n="mobile"></option></select></label>
+ <ul id="controls-guide" class="settings-guide"></ul>
  </section>
  <section id="settings-camera" class="settings-page" role="tabpanel" aria-labelledby="settings-tab-camera" hidden>
   <label><span id="camera-label"></span><select id="camera-mode"><option value="auto"></option><option value="staged"></option></select></label>
   <label><span id="manual-label"></span><input id="manual-zoom" type="checkbox"></label>
   <p id="camera-detail" class="preference-note"></p>
+ <ul id="camera-guide" class="settings-guide"></ul>
  </section>
 </div>
 <footer class="settings-footer">

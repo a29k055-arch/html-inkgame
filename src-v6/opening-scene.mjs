@@ -32,13 +32,15 @@ document.body.dataset.homeVisual=cfg.homeVisual;
 class PondLoadingScroll extends LoadingScroll {
  renderResourceLines(){
    const l=wordsFor(),s=state;
-   // The same displayed work fraction drives the title, the scroll and its label.
-   // Only a completed and prepared scene can reach 100%.
+   // Keep the ink signature alone until the last quarter of actual boot work.
    const fraction=this.ready&&this.progress>.998?1:Math.min(.999,this.progress);
    const percent=Math.floor(fraction*100);
    const lang=getLanguage(),isPreparing=['download-ready','prepare','ready'].includes(s.phase);
-   document.body.style.setProperty('--title-reveal',fraction);
-   this.scroll.style.setProperty('--unfold',fraction);
+   const late=Math.max(0,(fraction-.74)/.26);
+   const unfold=late*late*(3-2*late);
+   document.body.style.setProperty('--late-ui',unfold);
+   this.scroll.style.setProperty('--unfold',unfold);
+   this.scroll.style.opacity=String(Math.min(1,late*7));
    if(bamboo&&this.drawnFraction!==fraction){bamboo.setProgress(fraction);this.drawnFraction=fraction;}
    progressCanvas.setAttribute('aria-valuenow',percent);progressCanvas.setAttribute('aria-label',l.assets);
    $('loading-percent').textContent=percent+'%';$('loadProgress').value=fraction;
@@ -60,7 +62,7 @@ function fail(error){
  $('loading').querySelector('[data-retry]').onclick=()=>{if(window.frameElement?.openingAction)action('retry');else window.parent.location.reload();};
 }
 const visualAssets=Promise.all([
- loader.track('title',$('home').querySelector('img').decode(),{required:true}),
+ loader.track('title',Promise.all([...$('home').querySelectorAll('.title-mark img')].map(img=>img.decode())),{required:true}),
  loader.track('bamboo',createBambooLoader(progressCanvas).then(obj=>{bamboo=obj;progressCanvas.setAttribute('role','progressbar');}),{required:true})
 ]);
 visualAssets.catch(fail);
@@ -128,8 +130,10 @@ const extraWords={
   fullscreen:'全屏游玩',fullscreenDetail:'浏览器支持时，进入或继续游戏自动尝试全屏；暂停或返回目录可恢复浏览器界面。iPhone 若无法全屏，请通过 Safari「添加到主屏幕」并以网页 App 打开。',
   resetSettingsQuestion:'确定恢复默认设置？',resetSettingsWarning:'将所有设置恢复为当前设备的默认值，游戏记录会保留。',resetSettingsConfirm:'确认恢复',
   resolution:'分辨率',fps:'帧率上限',unlimited:'无上限',rim:'显示自身体型圈',opacity:'体型圈透明度',
+  controlsGuide:["WASD 或方向键可随时控制移动。点击模式可按住并拖动以更改目的地，摇杆模式按住水面拖动，拖得越远速度越快。","按住 Shift、空格或右下角按钮喷墨。化身为鱼或龙时，同一按键改为向前吐泡。","按数字键 1、2、3，或点右侧对应道具格，即可使用已收集的道具。"],
+  cameraGuide:["点击或拖动小地图，查看池中其他位置。","双击或连续轻点两下小地图，让镜头重新跟随自己。","允许手动缩放时，滚轮或在水面双指捏合可调节视野。放大时镜头会回到自己。"],
   method:'移动方式',moves:['点击目的地','摇杆'],layout:'界面布局',
-  mode:'镜头模式',modes:['连续自动','分档自动'],manual:'允许手动缩放',hint:'连续自动使墨球在屏幕上的大小保持稳定；分档自动按成长阶段调整视野。手动放大时镜头回到自身。',
+  mode:'镜头模式',modes:['连续自动','分档自动'],manual:'允许手动缩放',hint:'连续自动使墨球在屏幕上的大小保持稳定；分档自动按成长阶段调整视野。',
   resetSettings:'重置设置',resetData:'重置记录',resetQuestion:'确定重置游戏记录？',resetWarning:'删除已完成的教学和关卡记录。保留所有设置。',resetConfirm:'确认重置',noMusic:'不播放',musicCredits:'音乐来源及许可：Charlie Huang / PeriTune'
  },
  ja:{
@@ -139,8 +143,10 @@ const extraWords={
   fullscreen:'全画面プレイ',fullscreenDetail:'ブラウザが対応している場合、開始・再開時に全画面に切り替わります。一時停止や一覧に戻ると解除されます。iPhoneで非対応の場合、Safariで「ホーム画面に追加」し、Webアプリとして開いてください。',
   resetSettingsQuestion:'設定を初期化しますか？',resetSettingsWarning:'端末に合った初期設定に戻ります。プレイ記録は維持されます。',resetSettingsConfirm:'初期化する',
   resolution:'解像度',fps:'最大フレームレート',unlimited:'無制限',rim:'自分の大きさの輪を表示',opacity:'輪の不透明度',
+  controlsGuide:["WASDキーか矢印キーで移動できます。タップ移動では、押したまま指やマウスを動かすと行き先が変わります。スティックでは、大きく倒すほど速く泳げます。","Shiftキー、スペースキー、または右下のボタンを長押しすると墨を吐きます。コイや龍の姿では、同じ操作で前方に泡を吐きます。","拾ったアイテムは、数字キーの1〜3か、画面右のアイコンで使えます。"],
+  cameraGuide:["ミニマップをタップしたり、押したまま動かしたりすると、その場所を見渡せます。","ミニマップをダブルクリック、またはすばやく2回タップすると、カメラが自分を追いかけます。","手動ズームをオンにすると、ホイールや水面でのピンチ操作で拡大・縮小できます。拡大すると自分の位置に戻ります。"],
   method:'移動方法',moves:['タップした場所へ移動','スティック'],layout:'画面レイアウト',
-  mode:'カメラの動き',modes:['連続自動ズーム','段階的な自動ズーム'],manual:'手動ズームを許可',hint:'連続ズームは墨の画面上の大きさを保ちます。段階ズームは成長に合わせて視野を変えます。手動で拡大すると自分に戻ります。',
+  mode:'カメラの動き',modes:['連続自動ズーム','段階的な自動ズーム'],manual:'手動ズームを許可',hint:'連続ズームは墨の画面上の大きさを保ちます。段階ズームは成長に合わせて視野を変えます。',
   resetSettings:'設定を初期化',resetData:'記録を消去',resetQuestion:'プレイ記録を消去しますか？',resetWarning:'チュートリアルとステージのクリア記録を消去します。設定は維持されます。',resetConfirm:'消去する',noMusic:'再生しない',musicCredits:'音楽クレジット：Charlie Huang / PeriTune'
  },
  en:{
@@ -150,8 +156,10 @@ const extraWords={
   fullscreen:'Fullscreen play',fullscreenDetail:'When supported by your browser, the game attempts fullscreen on entry or resume. Pause or return to the level list to restore browser controls. If fullscreen is unavailable on iPhone, use Safari’s Add to Home Screen and open as a web app.',
   resetSettingsQuestion:'Restore default settings?',resetSettingsWarning:'Restore all settings to the defaults for this device. Your game records will be kept.',resetSettingsConfirm:'Restore defaults',
   resolution:'Resolution',fps:'Frame rate limit',unlimited:'Unlimited',rim:'Show player size ring',opacity:'Ring opacity',
+  controlsGuide:["Swim with WASD or the arrow keys. In tap mode, hold and drag to change destination. In joystick mode, drag farther to swim faster.","Hold Shift, Space or the lower-right button to jet ink. As a carp or dragon, the same control blows bubbles ahead.","Press 1, 2 or 3, or tap the matching item on the right to use it."],
+  cameraGuide:["Click, tap or drag on the minimap to inspect the pond.","Double-click or double-tap the minimap to follow your swimmer again.","With manual zoom enabled, scroll or pinch on the water to change the view. Zoom in to return to your swimmer."],
   method:'Movement method',moves:['Tap to move','Joystick'],layout:'Interface layout',
-  mode:'Camera mode',modes:['Continuous auto','Stepped auto'],manual:'Allow manual zoom',hint:'Continuous auto keeps your ink a steady size on screen. Stepped auto adjusts the view at growth milestones. Manual zoom-in returns to your ink.',
+  mode:'Camera mode',modes:['Continuous auto','Stepped auto'],manual:'Allow manual zoom',hint:'Continuous auto keeps your ink a steady size on screen. Stepped auto adjusts the view at growth milestones.',
   resetSettings:'Reset settings',resetData:'Reset records',resetQuestion:'Reset your game records?',resetWarning:'Deletes tutorial and stage completion records. All settings are kept.',resetConfirm:'Reset records',noMusic:'No music',musicCredits:'Music credits: Charlie Huang / PeriTune'
  }
 };
@@ -167,6 +175,9 @@ function extraPrefs(){
    ['rim-label','rim'],['rim-opacity-label','opacity'],['movement-label','method'],['layout-label','layout'],
    ['camera-label','mode'],['manual-label','manual'],['camera-detail','hint'],['resetSettings','resetSettings'],['resetData','resetData'],['music-credits','musicCredits']
  ])$(id).textContent=l[key];
+ for(const [id,lines] of [['controls-guide',l.controlsGuide],['camera-guide',l.cameraGuide]]){
+   $(id).replaceChildren(...lines.map(line=>{const item=document.createElement('li');item.textContent=line;return item;}));
+ }
  const silent=$('bgmTrack').querySelector('option[value=none]');if(silent)silent.textContent=l.noMusic;
  const confirm=$('resetConfirm');
  for(const [key,value] of [['resetQuestion',l.resetQuestion],['resetWarning',l.resetWarning],['resetConfirm',l.resetConfirm]])confirm.querySelector('[data-i18n="'+key+'"]').textContent=value;

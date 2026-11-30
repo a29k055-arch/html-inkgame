@@ -9,7 +9,8 @@ import {POND_ARTWORKS} from './artworks.mjs';
 
 const root=new URL('../',import.meta.url);
 function bootImages(full){
- const files=['assets/home/menu-reference.png','assets/home/brush.svg','assets/ui/cloud-lines.svg',
+ const files=['src-v6/art/brand/moyu-flat.webp','src-v6/art/brand/moyu-glow.webp','src-v6/art/brand/bokuiki.svg',
+  'assets/home/brush.svg','assets/ui/cloud-lines.svg',
   'assets/ui/bamboo-scroll/bamboo-slip.png',
   ...POND_ARTWORKS.map(a=>'src-v6/art/paintings/'+a.id+'.webp'),
   ...['01','02'].map(n=>'assets/effects/start/start-'+n+'.webp'),

@@ -19,7 +19,7 @@ function addOutline(path,d,angle){
 }
 export function createFoodPainter(f){
   const chunks=new Map();
-  let overview=null,lastTime=-Infinity,lastVersion=-1;
+  let overview=null,overviewScale=0,lastTime=-Infinity,lastVersion=-1;
   function paintTile(c,tx,ty,pixelScale){
     const key=ty*f.tileColumns+tx,revision=f.tileVersions[key];
     let tile=chunks.get(key);
@@ -63,9 +63,16 @@ export function createFoodPainter(f){
     const worldWidth=f.columns*f.cw,worldHeight=f.rows*f.ch;
     const mapScale=Math.min(.48,2304/Math.max(worldWidth,worldHeight));
     if(b.pixelScale<=mapScale*1.08){
-      if(!overview){
-        overview=document.createElement('canvas');
-        overview.width=Math.ceil(worldWidth*mapScale);overview.height=Math.ceil(worldHeight*mapScale);
+      const needsDetail=overviewScale<mapScale&&b.pixelScale>overviewScale*1.08;
+      if(!overview||needsDetail||b.pixelScale<overviewScale*.43){
+        // Draw tiny motes at the pixel density of the actual overview. Use
+        // power-of-two steps and hysteresis to keep the surface during zoom.
+        const nextScale=Math.min(mapScale,2**Math.ceil(Math.log2(b.pixelScale)));
+        if(nextScale!==overviewScale){
+          overview??=document.createElement('canvas');overviewScale=nextScale;
+          overview.width=Math.ceil(worldWidth*overviewScale);overview.height=Math.ceil(worldHeight*overviewScale);
+          lastVersion=-1;
+        }
       }
       // A far speck's current only drifts fractions of a pixel between these
       // refreshes. Slot revisions still catch eaten and replaced food in the
@@ -75,7 +82,7 @@ export function createFoodPainter(f){
         brush.setTransform(1,0,0,1,0,0);brush.clearRect(0,0,overview.width,overview.height);
         brush.setTransform(overview.width/worldWidth,0,0,overview.height/worldHeight,0,0);
         for(let y=0;y<Math.ceil(f.rows/TILE);y++)
-          for(let x=0;x<f.tileColumns;x++)paintTile(brush,x,y,mapScale);
+          for(let x=0;x<f.tileColumns;x++)paintTile(brush,x,y,overviewScale);
         lastTime=f.time;lastVersion=f.version;
       }
       c.drawImage(overview,0,0,worldWidth,worldHeight);

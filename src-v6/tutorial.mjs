@@ -27,11 +27,11 @@ const hints={
   dragonTake:line('最后一只游来的是龙。碰到它的身体，将它收进道具格。','最後は龍です。泳いでくる龍の体に触れましょう。','The last creature is a dragon. Touch its body to collect it.'),
   dragonUse:line('点右侧的龙。龙形态持续二十秒。','右の龍を選びましょう。変身は20秒間続きます。','Select the dragon. Its form lasts twenty seconds.'),
   dragonTry:line('靠近红圈，让散墨被吸过来，同时试着向前吐泡。','赤い輪に触れてみましょう。墨の粒が寄ってきたら、前に泡を吐いてみてください。','Approach the red rim. As ink drifts toward you, blow bubbles ahead.'),
-  jet:line('面向右边，按住放墨键，用喷出的墨推开身后的刺球。','右を向いて墨を吐くボタンを長押しし、後ろのトゲ玉を押してみましょう。','Face right and hold the ink button. Use the jet to push the ball behind you.'),
-  store:line('游进荷叶，在叶面上按住放墨键。','ハスの葉に乗って、墨を吐くボタンを長押ししましょう。','Swim onto the lotus leaf and hold the ink button.'),
+  jet:line('面向右边，按住喷墨键，用喷出的墨推开身后的刺球。','右を向いて墨を吐くボタンを長押しし、後ろのトゲ玉を押してみましょう。','Face right and hold the ink button. Use the jet to push the ball behind you.'),
+  store:line('游进荷叶，在叶面上按住喷墨键。','ハスの葉に乗って、墨を吐くボタンを長押ししましょう。','Swim onto the lotus leaf and hold the ink button.'),
   fullLeaf:line('这片叶子已经开了三朵花。先吃一朵，腾出位置。','この葉にはもう3輪咲いています。1輪食べて場所を空けましょう。','This leaf already has three flowers. Eat one to make room.'),
   bloom:line('再喷一点，看看荷叶外缘，花就快开了。','もう少し墨を注ぎましょう。葉のすぐ外に花が咲きます。','Give it a little more ink. Watch just beyond the edge of the leaf.'),
-  flower:line('松开放墨键，游到荷花上，把墨补回来。','ボタンを離して、咲いた花に触れましょう。墨を補充できます。','Release the button. Swim into the blossom to regain ink.'),
+  flower:line('松开喷墨键，游到荷花上，把墨补回来。','ボタンを離して、咲いた花に触れましょう。墨を補充できます。','Release the button. Swim into the blossom to regain ink.'),
   done:line('教学完成。','チュートリアル完了！','Lesson complete.')
 };
 const sequences=[
@@ -113,6 +113,9 @@ function enter(t,w){
       t.exit={x:554,y:w.height/2+12,r:27};
     } else if(f==='shrimp'){
       spawnDrop(w,{id:'lesson-ink',x:501,y:w.height/2-3,mass:7,ready:true});
+      for(const [i,[dx,dy]] of [[84,-45],[115,-80],[150,-35],[96,38],[140,73],[62,91],[175,22],[59,-75]].entries()){
+        spawnDrop(w,{id:'shrimp-ink-'+i,x:w.player.x+dx,y:w.player.y+dy,mass:3+i%3});
+      }
       putEnemy(w,'shrimp-food','spike',529,355,25);
       putEnemy(w,'shrimp-danger','hole',645,239,178);
     } else {

@@ -1,5 +1,5 @@
 import {createFullscreen} from '../src-v6/fullscreen.mjs';
-import {createCamera} from '../src-v6/view.mjs';
+import {createCamera,createMinimap} from '../src-v6/view.mjs';
 // Deterministic pointer ownership regression. The browser/device UI pass is reported separately.
 import assert from 'node:assert/strict';
 import {createInput} from '../src-v6/input.mjs';
@@ -80,7 +80,11 @@ assert.deepEqual(input.read(),rest);
 // The keyboard and arrow bindings must describe a full turn at normal speed,
 // including the changing body radius and actual prey in the open pond.
 for(const keys of [['KeyD','KeyS','KeyA','KeyW'],['ArrowRight','ArrowUp','ArrowLeft','ArrowDown']]){
-  const world=createWorld(makeLevel('trial',343)),p=world.player,points=[];
+  const pond=makeLevel('trial',343);
+  // Verify the steering curve in open water. A collision with a seeded shoal
+  // intentionally changes the trajectory and belongs in the physics tests.
+  pond.enemies=pond.enemies.filter(e=>Math.hypot(e.x-pond.player.x,e.y-pond.player.y)>350);
+  const world=createWorld(pond),p=world.player,points=[];
   send(window,'keydown',{code:keys[0]});
   // Steer in the opening water before reaching the newly populated crossing.
   for(let f=0;f<25;f++)stepWorld(world,input.read(),1/60);
@@ -252,4 +256,34 @@ for(const [width,height,barBottom] of [[1440,900,53],[390,844,43],[844,390,53]])
   assert.ok(fullscreen.active());
   fullscreen.leave();assert.equal(exits,1);assert.ok(!fullscreen.active());
   const unsupported=createFullscreen({documentElement:{}});unsupported.enter(true);unsupported.leave();assert.equal(unsupported.active(),false);
+}
+
+{
+  const surface=new Surface(), positions=[];
+  const context=new Proxy({}, {get:(obj,key)=>obj[key]??(()=>{})});
+  const map={parentElement:surface,clientWidth:120,clientHeight:120,
+    getContext:()=>context,getBoundingClientRect:()=>({left:0,top:0})};
+  document.createElement=()=>({getContext:()=>context});
+  let follows=0;
+  const draw=createMinimap(map,(x,y)=>positions.push([x,y]),()=>{follows++;});
+  draw({width:1000,height:1000,time:0,leaves:[],enemies:[],player:{x:500,y:500}},
+    {scale:1,x:500,y:500},{clientWidth:450,clientHeight:450});
+  function gesture(type,id,x,y,motion=0){
+    const event={pointerType:type,pointerId:id,button:0,clientX:x,clientY:y};
+    send(surface,'pointerdown',event);
+    if(motion)send(surface,'pointermove',{...event,clientX:x+motion});
+    send(surface,'pointerup',{...event,clientX:x+motion});
+  }
+  for(const type of ['touch','mouse']){
+    const start=follows;
+    gesture(type,1,30,40);
+    assert.equal(follows,start);
+    assert.ok(positions.at(-1)[0]<500&&positions.at(-1)[1]<500);
+    gesture(type,2,31,40);
+    assert.equal(follows,start+1,'A double tap/click resumes following the player');
+    gesture(type,3,30,40,50);
+    assert.ok(positions.at(-1)[0]>500,'Dragging inspects the far side of the map');
+    gesture(type,4,80,40);
+    assert.equal(follows,start+1,'A drag cannot become the first tap of a double tap');
+  }
 }

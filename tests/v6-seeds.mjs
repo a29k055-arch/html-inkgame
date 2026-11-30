@@ -13,6 +13,16 @@ function matchesArtwork(pond,index){
   assert.ok(Math.abs(pond.width/pond.height-artworkRatios[index])<1e-10);
   assert.equal(pond.player.mass,START_MASS);
 }
+function checkFirstMeals(pond){
+  const edible=pond.enemies.filter(e=>e.mass<pond.player.mass);
+  assert.ok(edible.length>=1&&edible.length<=2,'one or two opening catches');
+  assert.ok(edible.every(e=>e.mass>=.92*pond.player.mass&&dist(e,pond.player)<350),'close-sized opening rivals in reach');
+}
+for(const level of [...LEVELS,TRIAL]){
+  const layouts=[0,1,2,3].map(seed=>makeLevel(level,seed));
+  assert.equal(new Set(layouts.map(w=>w.layoutVariant)).size,4);
+  assert.equal(new Set(layouts.map(w=>w.player.x+','+w.player.y)).size,4);
+}
 function fourCorners(pond){
   const bosses=pond.enemies.filter(e=>e.cornerBoss);
   assert.deepEqual(bosses.map(e=>e.cornerSlot).sort(),['ne','nw','se','sw']);
@@ -43,7 +53,7 @@ for(const level of LEVELS){
     assert.ok(enemies.length>=lo && enemies.length<=hi);
     assert.equal(new Set(enemies.map(e=>e.id)).size,enemies.length);
     const p=world.player;
-    assert.ok(enemies.filter(e=>e.mass<p.mass && dist(p,e)<350).length>=2);
+    checkFirstMeals(world);
     // A complete nominal feeding sequence may never deadlock on a mass gap.
     let obtainable=p.mass;
     for(const e of enemies.slice().sort((a,b)=>a.mass-b.mass)){
@@ -78,12 +88,12 @@ for(let seed=0;seed<count;seed++){
   assert.ok(es.filter(e=>Math.hypot(e.vx,e.vy)>.2).length>=es.length*.85);
   // A visible opening school with genuine near-term growth opportunities.
   const firstScreen=es.filter(e=>Math.abs(e.x-p.x)<=400&&Math.abs(e.y-p.y)<=255);
-  assert.ok(firstScreen.length>=12);
-  assert.ok(firstScreen.filter(e=>e.mass<p.mass).length>=7);
+  assert.ok(firstScreen.length>=7);
+  checkFirstMeals(pond);
   const main=es.filter(e=>!e.id.startsWith('trial-school-')).sort((a,b)=>a.mass-b.mass);
   const reserves=es.filter(e=>e.id.startsWith('trial-school-'));
   const tiers=main.map(e=>e.mass);
-  assert.equal(tiers[0],p.mass/2);assert.equal(tiers[1],p.mass);
+  assert.ok(tiers[0]<p.mass&&tiers[1]>p.mass);
   for(let i=2;i<13;i++)assert.equal(tiers[i],tiers[i-1]+tiers[i-2]);
   assert.deepEqual(tiers,TRIAL_LADDER);
   // Every main body is edible after the previous one; before each giant's
@@ -108,7 +118,7 @@ for(let seed=0;seed<count;seed++){
     assert.ok(dist(onRoute,danger)>radius(p.mass)+radius(danger.mass)+15,'blocked opening catch');
   }
   assert.ok(Math.floor(pond.width/pond.foodSpacing)*Math.floor(pond.height/pond.foodSpacing)>=3800);
-  assert.ok(es.filter(e=>e.mass<p.mass&&dist(e,p)<220).length>=4);
+
   for(const type of ['fish','shrimp','turtle'])assert.ok(pond.items.some(i=>i.type===type&&dist(i,p)<600));
   for(const [i,e] of es.entries()){
     const r=radius(e.mass);
