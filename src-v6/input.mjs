@@ -7,10 +7,14 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0]};
   let origin = null, axisX = 0, axisY = 0, actionPointer = null;
   let keyboard=false, mode='stick', destination=null, aimPointer=null;
+  let lastTap=null, tapStart=null, targetSprint=false, stickSprint=0;
+  let lastKey=null, sprintKey=null;
+  const doublePressMs=320;
   let pinchDistance = 0, pinching = false, actionBlocked = false;
   const held = () => actionPointer !== null || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('Space');
   function hideStick() {
     origin = null;
+    stickSprint=0;
     axisX = axisY = 0;
     joystick.hidden = true;
     joystick.classList.remove('active');
@@ -18,6 +22,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
   }
   function reset() {
     keyboard=false;destination=aimPointer=null;
+    lastTap=tapStart=lastKey=sprintKey=null;targetSprint=false;
     pointers.clear();
     keys.clear();
     actionPointer = null;
@@ -45,6 +50,10 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     if (pointers.size === 1 && mode==='tap'){
       aimPointer=e.pointerId;
       destination=destinationAt(pointers.get(aimPointer));
+      targetSprint=getPlayer?.()?.form==='fish' && lastTap?.type===e.pointerType &&
+        e.timeStamp-lastTap.time<=doublePressMs && Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<=24;
+      tapStart={x:e.clientX,y:e.clientY,time:e.timeStamp,type:e.pointerType};
+      lastTap=null;
     }else if (pointers.size === 1) {
       origin = {id:e.pointerId, x:e.clientX, y:e.clientY};
       joystick.style.left = e.clientX+'px'; joystick.style.top = e.clientY+'px';
@@ -53,6 +62,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
       origin.reach=Math.max(35,joystick.getBoundingClientRect().width/2 || 64);
     } else {
       hideStick(); aimPointer=destination=null;pinching = true;
+      tapStart=lastTap=null;targetSprint=false;
       pinchDistance = centerAndDistance().d;
     }
   });
@@ -61,6 +71,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     // A mouse released outside the window may re-enter without a pointerup.
     if(e.pointerType==='mouse' && (e.buttons&1)===0){releaseWorld(e);return;}
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(e.pointerId===aimPointer&&tapStart&&Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)>14)tapStart=null;
     if (pinching) {
       if (pointers.size === 2) {
         const {x,y,d} = centerAndDistance();
@@ -73,11 +84,12 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     const dx=e.clientX-origin.x, dy=e.clientY-origin.y, distance=Math.hypot(dx,dy);
     const reach=origin.reach;
     const travel=clamp((distance-1.5)/(reach-1.5),0,1);
+    stickSprint=getPlayer?.()?.form==='fish'?clamp((distance-reach)/(reach*.5),0,1):0;
     // A light drag meters speed; the outer part of the disc is a full stroke.
     const throttle=travel*(.23+.77*travel**.85);
     const nx=distance?dx/distance:0,ny=distance?dy/distance:0;
     axisX=nx*throttle;axisY=ny*throttle;
-    const knobTravel=travel*(reach-17);
+    const knobTravel=travel*(reach-17)+stickSprint*reach*.5;
     stick.style.transform='translate(-50%,-50%) translate('+nx*knobTravel+'px,'+ny*knobTravel+'px)';
   }
   canvas.addEventListener('pointermove',moveWorld);
@@ -90,6 +102,9 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     if (origin?.id===e.pointerId) hideStick();
     if(aimPointer===e.pointerId){
       destination=e.type==='pointerup'&&active()?destinationAt({x:e.clientX,y:e.clientY}):null;
+      if(destination&&tapStart&&!targetSprint&&e.timeStamp-tapStart.time<=doublePressMs&&
+          Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<=14)lastTap={...tapStart,time:e.timeStamp};
+      tapStart=null;
       aimPointer=null;
     }
     if (pointers.size===0) {pinching=false; pinchDistance=0;}
@@ -126,11 +141,17 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     if (!active() || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code==='Space' && e.target instanceof HTMLButtonElement && e.target!==actionButton) return;
     if (directions[e.code] || ['ShiftLeft','ShiftRight','Space'].includes(e.code)) {
-      if(directions[e.code]){keyboard=true;aimPointer=destination=null;}
+      if(directions[e.code]){
+        keyboard=true;aimPointer=destination=lastTap=tapStart=null;targetSprint=false;
+        if(!keys.has(e.code)&&!e.repeat){
+          if(getPlayer?.()?.form==='fish'&&lastKey?.code===e.code&&e.timeStamp-lastKey.time<=doublePressMs)sprintKey=e.code;
+          lastKey={code:e.code,time:e.timeStamp};
+        }
+      }
       e.preventDefault(); keys.add(e.code);
     }
   });
-  window.addEventListener('keyup',e=>{keys.delete(e.code);if(!held())actionBlocked=false;});
+  window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code===sprintKey)sprintKey=null;if(!held())actionBlocked=false;});
   window.addEventListener('blur',reset);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
   hideStick();
@@ -144,7 +165,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     if(mode==='tap'&&destination&&p){
       const dx=destination.x-p.x,dy=destination.y-p.y,d=Math.hypot(dx,dy);
       // Ease thrust before arrival to let existing water drag stop the body.
-      if(d<=1.5)destination=null;
+      if(d<=1.5){destination=null;targetSprint=false;}
       else {
         const throttle=Math.min(1,d/Math.max(48,Math.min(105,p.r*1.2)));
         x=dx/d*throttle;y=dy/d*throttle;
@@ -153,6 +174,10 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     for(const key of keys) if(directions[key]){x+=directions[key][0];y+=directions[key][1];}
     const scale=Math.max(1,Math.hypot(x,y));
     const intent={x:x/scale,y:y/scale,action:held()&&!actionBlocked};
+    if(p?.form==='fish'){
+      const sprint=sprintKey||targetSprint&&destination?1:stickSprint;
+      if(sprint>0&&Math.hypot(x,y)>0)intent.fishSprint=sprint;
+    }else{targetSprint=false;stickSprint=0;sprintKey=null;}
     if(keyboard)intent.keyboard=true;
     return intent;
   }};

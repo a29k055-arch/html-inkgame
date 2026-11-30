@@ -83,15 +83,20 @@ for(let seed=0;seed<count;seed++){
   fourCorners(pond);
   if(seed===0)matchesArtwork(pond,TRIAL.artworkIndex);
   assert.equal(TRIAL.artworkIndex,0);
-  assert.equal(es.length,134);
+  assert.ok(es.length>=50&&es.length<=65);
   assert.ok(es.some(e=>e.major && !e.cornerBoss && e.x>pond.width*.4 && e.x<pond.width*.65));
   assert.ok(es.filter(e=>Math.hypot(e.vx,e.vy)>.2).length>=es.length*.85);
-  // A visible opening school with genuine near-term growth opportunities.
+  // A framed inlet with a first catch and its successor, and no surrounding swarm.
   const firstScreen=es.filter(e=>Math.abs(e.x-p.x)<=400&&Math.abs(e.y-p.y)<=255);
-  assert.ok(firstScreen.length>=7);
+  assert.equal(firstScreen.length,2);
   checkFirstMeals(pond);
-  const main=es.filter(e=>!e.id.startsWith('trial-school-')).sort((a,b)=>a.mass-b.mass);
-  const reserves=es.filter(e=>e.id.startsWith('trial-school-'));
+  const main=es.filter(e=>!e.id.startsWith('trial-bay-')).sort((a,b)=>a.mass-b.mass);
+  const reserves=es.filter(e=>e.id.startsWith('trial-bay-'));
+  assert.ok(reserves.every(e=>dist(e,p)>=1100));
+  for(let row=0;row<11;row++)for(let col=0;col<7;col++){
+    const centre={x:(col+.5)*pond.width/7,y:(row+.5)*pond.height/11};
+    assert.ok(es.some(e=>dist(e,centre)-radius(e.mass)<775),'empty stretch of water');
+  }
   const tiers=main.map(e=>e.mass);
   assert.ok(tiers[0]<p.mass&&tiers[1]>p.mass);
   for(let i=2;i<13;i++)assert.equal(tiers[i],tiers[i-1]+tiers[i-2]);
@@ -105,6 +110,7 @@ for(let seed=0;seed<count;seed++){
   const optionalBudget=reserveBudget+fieldBudget+pond.drops.reduce((sum,d)=>sum+d.mass,0);
   for(let i=0;i<main.length;i++){
     assert.ok(growth>main[i].mass);
+    if(i<11)assert.ok(growth<main[i+1].mass,'next rung already open before the current meal');
     if(i>=13&&i<main.length-1)assert.ok(growth+optionalBudget<main[i+1].mass);
     growth+=main[i].mass;
   }

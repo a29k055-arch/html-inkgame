@@ -79,7 +79,7 @@ async function loadResources(report,prepare){
  snapshot('ready',true,1);
 }
 
-export function connectOpening({getLanguage,onPlay,onHelp,onGallery,onLanguage,onPreferences,onSoundUnlock,prepare}={}){
+export function connectOpening({getLanguage,allPaintingsOpen,unlockPaintings,onPlay,onHelp,onGallery,onLanguage,onPreferences,onSoundUnlock,prepare}={}){
  const frame=document.getElementById('v6-opening'),scene=document.getElementById('pond-app');
  let active=true,ready=false,loading=null,state={phase:'start'},failure=null,returnFromSettings=null;
  const send=(message)=>frame.contentWindow?.postMessage({scope:'boku-v6-cover',...message},location.origin);
@@ -101,12 +101,14 @@ export function connectOpening({getLanguage,onPlay,onHelp,onGallery,onLanguage,o
  frame.openingAction=(action,value)=>{
    if(action==='hello'){init();return;}
    if(action==='current-language')return getLanguage?.()||'zh';
+   if(action==='all-paintings-open')return allPaintingsOpen?.();
    if(action==='unmute'){onSoundUnlock?.();return;}
    if(action==='language'){onLanguage?.(value);return;}
    if(action==='preferences'){onPreferences?.(value);return;}
    if(action==='settings-closed' && returnFromSettings){const resume=returnFromSettings;returnFromSettings=null;hide();resume();return;}
    if(action==='retry'){location.reload();return;}
    if(!ready||!active)return;
+   if(action==='unlock-paintings'){unlockPaintings?.();return;}
    onSoundUnlock?.();
    if(action==='play'){hide();onPlay?.();}
    else if(action==='help'){hide();(onHelp||onPlay)?.();}

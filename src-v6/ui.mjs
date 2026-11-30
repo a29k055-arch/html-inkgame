@@ -28,7 +28,8 @@ const translations = {
   release:['喷墨','墨を吐く','Jet ink'],bubble:['吐泡','泡を吐く','Bubbles'],
   fish:['鲤鱼','コイ','Carp'],shrimp:['虾','エビ','Shrimp'],turtle:['乌龟','カメ','Turtle'],dragon:['墨龙','墨の龍','Ink dragon'],
   slot:['道具格 {n}','アイテム枠 {n}','Item slot {n}'],empty:['空','空','Empty'],
-  use:['使用{name}','{name}を使う','Use {name}'],skipStep:['跳过本关','チュートリアルをスキップ','Skip tutorial'],
+  use:['使用{name}','{name}を使う','Use {name}'],skipStep:['跳过本节','このレッスンをスキップ','Skip this lesson'],
+  lessonEnded:['教学结束','チュートリアル終了','End of tutorial'],
   mouse:['按住水面拖动来游动；滚轮缩放。按住 Shift 或空格使用交互键，数字键 1–3 使用已收集的道具。','水面をドラッグして移動、ホイールで拡大・縮小します。Shiftキーかスペースキーを押し続けると墨や泡が出ます。アイテムは数字キーの1～3で使えます。','Hold and drag on the water to swim. Scroll to zoom. Hold Shift or Space to jet ink or blow bubbles. Use items with 1–3.'],
   touch:['在水面拖动来游动，双指捏合缩放。按住右下按钮喷墨或吐泡，轻点右侧圆格使用道具。','水面をドラッグして移動、2本の指で拡大・縮小します。右下のボタンを長押しすると墨や泡が出ます。アイテムは右のアイコンをタップして使います。','Drag on the water to swim and pinch to zoom. Hold the lower-right button to jet ink or blow bubbles. Tap a circle on the right to use an item.'],
   won:['画卷已揭','絵が完成しました','Painting revealed'],lost:['墨量已尽','墨が尽きました','Ink depleted'],studied:['习墨完成','チュートリアル完了','Lesson complete'],
@@ -55,7 +56,7 @@ export function loadProgress(storage) {
   let data={};
   try { data=JSON.parse(storage?.getItem(saveKey) || '{}') || {}; } catch {}
   const indices=(value,n)=>Array.isArray(value)?[...new Set(value.filter(i=>Number.isInteger(i)&&i>=0&&i<n))]:[];
-  return {lang:languages.includes(data.lang)?data.lang:chooseLanguage(globalThis.navigator?.languages||[]),
+  return {allPaintingsOpen:data.allPaintingsOpen===true,lang:languages.includes(data.lang)?data.lang:chooseLanguage(globalThis.navigator?.languages||[]),
     sound:data.sound!==false, lessons:indices(data.lessons,TUTORIALS.length), trial:data.trial===true, trialPaintings:Array.isArray(data.trialPaintings)?data.trialPaintings.filter(id=>POND_ARTWORKS.some(art=>art.id===id)):(data.trial===true?[5]:[]), levels:indices(data.levels,LEVELS.length)};
 }
 function stageList(kind) { return kind==='tutorial'?TUTORIALS:kind==='trial'?[TRIAL]:LEVELS; }
@@ -96,7 +97,7 @@ export function createUI(actions={}) {
     translate:text,frameDuration:reduced?0:1100,flashDuration:reduced?0:450,
     onDone(){if(ended&&!ending.open)ending.showModal();}
   });
-  const unlocked=meta=>meta.kind==='tutorial'||meta.index===0||progress.levels.includes(meta.index-1);
+  const unlocked=meta=>progress.allPaintingsOpen||meta.kind==='tutorial'||meta.index===0||progress.levels.includes(meta.index-1);
   const finished=meta=>meta.kind==='trial'?progress.trial:(meta.kind==='tutorial'?progress.lessons:progress.levels).includes(meta.index);
 
   function closeDialog(dialog){if(dialog.open)dialog.close();}
@@ -209,7 +210,7 @@ export function createUI(actions={}) {
     const meta=stageList(activeKind)[activeIndex],{won,seconds}=ended,lesson=activeKind==='tutorial';
     $('end-kicker').hidden=lesson;
     $('end-kicker').textContent=text(won?'won':'lost');
-    $('end-title').textContent=lesson?text('studied'):meta.title[progress.lang];
+    $('end-title').textContent=lesson?text(won?'studied':'lessonEnded'):meta.title[progress.lang];
     $('end-note').textContent=lesson?text('studyNote'):won?text('elapsed',{time:formatTime(seconds)}):text('tryNote');
     const btn=$('end-main');
     $('end-first').hidden=!lesson;
@@ -270,6 +271,8 @@ export function createUI(actions={}) {
   localize();
   return {home,begin,transition,complete,result,update:hud,setPaused:pausedState,openSettings,setLanguage:chooseLang,
     openCatalogue(group,index=0){home();catalogue.open(group,index);},
+    get allPaintingsOpen(){return LEVELS.every(unlocked);},
+    unlockAllPaintings(){progress.allPaintingsOpen=true;write();catalogue.update();},
     hint(value){
       if(value===lastHint)return;
       lastHint=value;

@@ -1,5 +1,6 @@
 import {LivingPainter,denseDragonMesh,livingSpecies,LIVING_RIGS} from '../src-v5/ink/living-painter.js';
 import {makeCurve,sampleCurve,sampleSmoothFrame} from '../previews/creature-rig/runtime/ink-creature.mjs';
+import {dragonYawRate} from './dragon-turn.mjs';
 
 const TAU=2*Math.PI;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -235,14 +236,23 @@ export function steerCreature(c,actor) {
     const p=this.profile,points=[[this.x,this.y]],step=this.length/segments;
     // A straight swim sends only a small travelling wave down the spine.
     // A turn stores the recent yaw and propagates it towards the tail.
-    const amplitude=this.species==='dragon'?.095+.04*this.drive+.46*this.dragonBend:
+    const dragon=this.species==='dragon';
+    const amplitude=dragon?.095+.04*this.drive+.24*this.dragonBend:
       p.idle+(p.amplitude-p.idle)*this.drive;
+    let preceding=this.heading+Math.PI;
     for(let i=0;i<segments;i++){
       const s=(i+.5)/segments,delay=bendDelay(this.species,s);
       const flex=this.species==='dragon'?smooth((s-.035)/.33):smooth((s-.14)/.86);
       const oscillation=this.species==='dragon'?Math.cos(s*TAU*p.waves-this.wavePhase):
         Math.sin(this.wavePhase-s*TAU*p.waves);
-      const angle=this.angleAt(this.time-delay)+Math.PI+amplitude*flex*oscillation;
+      let angle=this.angleAt(this.time-delay)+Math.PI+amplitude*flex*oscillation;
+      if(dragon){
+        // Distribute a tight reversal over successive vertebrae. This keeps
+        // the neck from folding at one joint while the long tail catches up.
+        const maxBend=(3.4+2*s)/segments;
+        angle=preceding+clamp(turnDelta(preceding,angle),-maxBend,maxBend);
+        preceding=angle;
+      }
       const last=points[i];
       points.push([last[0]+Math.cos(angle)*step,last[1]+Math.sin(angle)*step]);
     }
@@ -263,7 +273,7 @@ export function steerCreature(c,actor) {
       let turn=clamp(angle*(1-Math.exp(-responsiveness*step)),-limit*step,limit*step);
       if(this.species==='dragon'){
         const oldRate=this.dragonTurnRate||0;
-        this.dragonTurnRate=oldRate+(turn/step-oldRate)*(1-Math.exp(-step*15));
+        this.dragonTurnRate=dragonYawRate(angle,oldRate,step);
         turn=this.dragonTurnRate*step;
       }
       this.heading=previous+turn;

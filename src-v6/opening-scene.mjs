@@ -32,15 +32,13 @@ document.body.dataset.homeVisual=cfg.homeVisual;
 class PondLoadingScroll extends LoadingScroll {
  renderResourceLines(){
    const l=wordsFor(),s=state;
-   // Keep the ink signature alone until the last quarter of actual boot work.
+   // The bamboo tracks the full load. The final quarter brings in the menu.
    const fraction=this.ready&&this.progress>.998?1:Math.min(.999,this.progress);
    const percent=Math.floor(fraction*100);
    const lang=getLanguage(),isPreparing=['download-ready','prepare','ready'].includes(s.phase);
    const late=Math.max(0,(fraction-.74)/.26);
    const unfold=late*late*(3-2*late);
    document.body.style.setProperty('--late-ui',unfold);
-   this.scroll.style.setProperty('--unfold',unfold);
-   this.scroll.style.opacity=String(Math.min(1,late*7));
    if(bamboo&&this.drawnFraction!==fraction){bamboo.setProgress(fraction);this.drawnFraction=fraction;}
    progressCanvas.setAttribute('aria-valuenow',percent);progressCanvas.setAttribute('aria-label',l.assets);
    $('loading-percent').textContent=percent+'%';$('loadProgress').value=fraction;
@@ -115,6 +113,11 @@ function openPreferences(inside=false){
   if(!$('settings').open)$('settings').showModal();
 }
 $('settingsBtn').onclick=()=>openPreferences();
+$('unlockPaintings').onclick=()=>{
+  if(settingsOnly)return;
+  action('unlock-paintings');
+  extraPrefs();
+};
 $('closeSettings').onclick=()=>$('settings').close();
 $('materialNoticeBtn').onclick=()=>$('materialNotice').showModal();
 $('closeMaterialNotice').onclick=()=>$('materialNotice').close();
@@ -122,6 +125,11 @@ $('settings').addEventListener('close',()=>{if(settingsOnly){settingsOnly=false;
 $('resetData').onclick=()=>{if(!settingsOnly)$('resetConfirm').showModal();};
 $('cancelReset').onclick=()=>$('resetConfirm').close();
 $('confirmReset').onclick=()=>{if(!settingsOnly){resetPondSave();parent.location.reload();}};
+const unlockLabels={
+ zh:['解锁所有画卷','所有画卷已解锁'],
+ ja:['すべての絵巻を解放','すべての絵巻を解放済み'],
+ en:['Unlock all paintings','All paintings unlocked']
+};
 const extraWords={
  zh:{
   tabs:['常规','音效与音乐','画面质量','操作设置','视角设置'],tabList:'设置分类',
@@ -130,7 +138,7 @@ const extraWords={
   fullscreen:'全屏游玩',fullscreenDetail:'浏览器支持时，进入或继续游戏自动尝试全屏；暂停或返回目录可恢复浏览器界面。iPhone 若无法全屏，请通过 Safari「添加到主屏幕」并以网页 App 打开。',
   resetSettingsQuestion:'确定恢复默认设置？',resetSettingsWarning:'将所有设置恢复为当前设备的默认值，游戏记录会保留。',resetSettingsConfirm:'确认恢复',
   resolution:'分辨率',fps:'帧率上限',unlimited:'无上限',rim:'显示自身体型圈',opacity:'体型圈透明度',
-  controlsGuide:["WASD 或方向键可随时控制移动。点击模式可按住并拖动以更改目的地，摇杆模式按住水面拖动，拖得越远速度越快。","按住 Shift、空格或右下角按钮喷墨。化身为鱼或龙时，同一按键改为向前吐泡。","按数字键 1、2、3，或点右侧对应道具格，即可使用已收集的道具。"],
+  controlsGuide:["WASD 或方向键可随时控制移动。点击模式可按住并拖动以更改目的地，摇杆模式按住水面拖动，拖得越远速度越快。","按住 Shift、空格或右下角按钮喷墨。化身为鱼或龙时，同一按键改为向前吐泡。","按数字键 1、2、3，或点右侧对应道具格，即可使用已收集的道具。","化身鲤鱼时，把摇杆拖出外圈、双击目的地，或连按两次同一个方向键并按住，即可冲刺。"],
   cameraGuide:["点击或拖动小地图，查看池中其他位置。","双击或连续轻点两下小地图，让镜头重新跟随自己。","允许手动缩放时，滚轮或在水面双指捏合可调节视野。放大时镜头会回到自己。"],
   method:'移动方式',moves:['点击目的地','摇杆'],layout:'界面布局',
   mode:'镜头模式',modes:['连续自动','分档自动'],manual:'允许手动缩放',hint:'连续自动使墨球在屏幕上的大小保持稳定；分档自动按成长阶段调整视野。',
@@ -143,7 +151,7 @@ const extraWords={
   fullscreen:'全画面プレイ',fullscreenDetail:'ブラウザが対応している場合、開始・再開時に全画面に切り替わります。一時停止や一覧に戻ると解除されます。iPhoneで非対応の場合、Safariで「ホーム画面に追加」し、Webアプリとして開いてください。',
   resetSettingsQuestion:'設定を初期化しますか？',resetSettingsWarning:'端末に合った初期設定に戻ります。プレイ記録は維持されます。',resetSettingsConfirm:'初期化する',
   resolution:'解像度',fps:'最大フレームレート',unlimited:'無制限',rim:'自分の大きさの輪を表示',opacity:'輪の不透明度',
-  controlsGuide:["WASDキーか矢印キーで移動できます。タップ移動では、押したまま指やマウスを動かすと行き先が変わります。スティックでは、大きく倒すほど速く泳げます。","Shiftキー、スペースキー、または右下のボタンを長押しすると墨を吐きます。コイや龍の姿では、同じ操作で前方に泡を吐きます。","拾ったアイテムは、数字キーの1〜3か、画面右のアイコンで使えます。"],
+  controlsGuide:["WASDキーか矢印キーで移動できます。タップ移動では、押したまま指やマウスを動かすと行き先が変わります。スティックでは、大きく倒すほど速く泳げます。","Shiftキー、スペースキー、または右下のボタンを長押しすると墨を吐きます。コイや龍の姿では、同じ操作で前方に泡を吐きます。","拾ったアイテムは、数字キーの1〜3か、画面右のアイコンで使えます。","コイに変身したら、スティックを外側まで引くか、行き先をダブルタップするとダッシュできます。キーボードでは同じ方向キーを2回押して、そのまま押し続けます。"],
   cameraGuide:["ミニマップをタップしたり、押したまま動かしたりすると、その場所を見渡せます。","ミニマップをダブルクリック、またはすばやく2回タップすると、カメラが自分を追いかけます。","手動ズームをオンにすると、ホイールや水面でのピンチ操作で拡大・縮小できます。拡大すると自分の位置に戻ります。"],
   method:'移動方法',moves:['タップした場所へ移動','スティック'],layout:'画面レイアウト',
   mode:'カメラの動き',modes:['連続自動ズーム','段階的な自動ズーム'],manual:'手動ズームを許可',hint:'連続ズームは墨の画面上の大きさを保ちます。段階ズームは成長に合わせて視野を変えます。',
@@ -156,7 +164,7 @@ const extraWords={
   fullscreen:'Fullscreen play',fullscreenDetail:'When supported by your browser, the game attempts fullscreen on entry or resume. Pause or return to the level list to restore browser controls. If fullscreen is unavailable on iPhone, use Safari’s Add to Home Screen and open as a web app.',
   resetSettingsQuestion:'Restore default settings?',resetSettingsWarning:'Restore all settings to the defaults for this device. Your game records will be kept.',resetSettingsConfirm:'Restore defaults',
   resolution:'Resolution',fps:'Frame rate limit',unlimited:'Unlimited',rim:'Show player size ring',opacity:'Ring opacity',
-  controlsGuide:["Swim with WASD or the arrow keys. In tap mode, hold and drag to change destination. In joystick mode, drag farther to swim faster.","Hold Shift, Space or the lower-right button to jet ink. As a carp or dragon, the same control blows bubbles ahead.","Press 1, 2 or 3, or tap the matching item on the right to use it."],
+  controlsGuide:["Swim with WASD or the arrow keys. In tap mode, hold and drag to change destination. In joystick mode, drag farther to swim faster.","Hold Shift, Space or the lower-right button to jet ink. As a carp or dragon, the same control blows bubbles ahead.","Press 1, 2 or 3, or tap the matching item on the right to use it.","As a carp, drag past the joystick rim or double-tap a destination to dash. On a keyboard, tap a direction twice and hold the second press."],
   cameraGuide:["Click, tap or drag on the minimap to inspect the pond.","Double-click or double-tap the minimap to follow your swimmer again.","With manual zoom enabled, scroll or pinch on the water to change the view. Zoom in to return to your swimmer."],
   method:'Movement method',moves:['Tap to move','Joystick'],layout:'Interface layout',
   mode:'Camera mode',modes:['Continuous auto','Stepped auto'],manual:'Allow manual zoom',hint:'Continuous auto keeps your ink a steady size on screen. Stepped auto adjusts the view at growth milestones.',
@@ -187,6 +195,10 @@ function extraPrefs(){
  $('rim-opacity').value=Math.round(cfg.rimOpacity*100);$('rim-opacity').disabled=!cfg.showRim;
  $('rim-opacity-value').textContent=$('rim-opacity').value+'%';
  $('resetData').hidden=settingsOnly;
+ const unlock=$('unlockPaintings');
+ unlock.hidden=settingsOnly;
+ unlock.disabled=Boolean(action('all-paintings-open'));
+ unlock.textContent=unlockLabels[getLanguage()][Number(unlock.disabled)];
   selects.sync();
 }
 $('movement').onchange=e=>{cfg.movement=e.target.value;persist();};

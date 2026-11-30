@@ -11,7 +11,7 @@
 </head><body data-experience="reveal" data-version="v6" data-home-visual="paper" class="loading-scroll">
 <main id="stage" aria-label="墨域 — BOKUIKI">
  <canvas id="homeFluid" aria-hidden="true"></canvas><div id="homeWash" aria-hidden="true"></div>
- <div id="homeScroll" aria-hidden="true" data-state="loading"><div class="scroll-panel scroll-left"><i class="scroll-rod"></i></div><div class="scroll-panel scroll-right"><i class="scroll-rod"></i></div></div>
+ <div id="homeScroll" aria-hidden="true" hidden></div>
  <section id="home" inert>
   <h1 class="title-mark" aria-label="墨域 — BOKUIKI">
    <span class="ink-signature"><img src="./art/brand/moyu-flat.webp" alt="" width="1280" height="549" fetchpriority="high" draggable="false"><img class="ink-glow" src="./art/brand/moyu-glow.webp" alt="" width="1280" height="549" draggable="false"></span>
@@ -38,6 +38,7 @@
 <label><span data-i18n="background"></span><select id="backgroundPolicy"><option value="fixed" data-i18n="fixed"></option><option value="random" data-i18n="random"></option><option value="rotate" data-i18n="rotate"></option><option value="unlocked" data-i18n="unlockedPool"></option></select></label>
 
   <button id="materialNoticeBtn" type="button" class="text-link" data-i18n="materialNotice"></button>
+  <button id="unlockPaintings" type="button" class="ink-button secondary"></button>
   <button id="resetData" type="button" class="ink-button secondary"></button>
  </section>
  <section id="settings-audio" class="settings-page" role="tabpanel" aria-labelledby="settings-tab-audio" hidden>

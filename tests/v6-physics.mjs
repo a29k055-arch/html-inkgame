@@ -112,6 +112,17 @@ test('dragon straightens at speed and lets the tail follow a corner for both pla
     assert.ok(bend.width>40&&bend.height>18,JSON.stringify(bend));
     for(let i=0;i<140;i++){c.setInput(0,1);c.update(1/60);}
     const settled=bounds();assert.ok(settled.height>98&&settled.width<7,JSON.stringify(settled));
+    for(let frame=0;frame<90;frame++){
+      actor.aim={x:(frame%2?1:-1)*.015,y:-1};
+      const oldRate=c.angularVelocity;c.update(1/60);
+      assert.ok(Math.abs(c.angularVelocity-oldRate)<=40/60+1e-7);
+      let previous;
+      for(let j=1;j<c.pose.length;j++){
+        const [x,y]=c.pose[j],last=c.pose[j-1],tangent=Math.atan2(y-last[1],x-last[0]);
+        if(j>1)assert.ok(Math.abs(Math.atan2(Math.sin(tangent-previous),Math.cos(tangent-previous)))<=5.4/(c.pose.length-1)+1e-7);
+        previous=tangent;
+      }
+    }
   }
 });
 test('distant turning creatures keep their original animated frames while close turns use joints',()=>{
@@ -502,12 +513,14 @@ test('transformed inertia preserves gradual turns and turtle coasts longest',()=
   tick(w,{},1);return {coast:(w.player.x-x)/prior,entry:prior};
  };
  const ink=sample('ink'),fish=sample('fish'),turtle=sample('turtle');
- assert.ok(fish.coast>ink.coast*2);
+ assert.ok(fish.coast>ink.coast && fish.coast<ink.coast*1.4);
  assert.ok(turtle.coast>fish.coast&&turtle.entry<ink.entry);
  const t=base();activate(t,'turtle');near(t.player.formTime,12);
  const w=base();activate(w,'fish');tick(w,{x:1},1);
  tick(w,{x:-1},1/60);
  assert.ok(w.player.vx>0&&Math.abs(w.player.angle)<.1,'Animal cannot instantaneously reverse');
+ const sprint=base();activate(sprint,'fish');tick(sprint,{x:1,fishSprint:1},.2);
+ tick(sprint,{},1/60);near(Math.hypot(sprint.player.vx,sprint.player.vy),0);
  assert.equal(magnetReach({form:'shrimp'}),316);
  assert.equal(magnetReach({form:'dragon'}),520);
 });
@@ -518,6 +531,11 @@ test('small pads scale, overlapping pads merge and detached flowers freeze and r
  const initial=a.flowers[0].r;
  w.player.mass=50000;w.player.r=radius(w.player.mass);tick(w,{},1/60);
  assert.ok(a.r>a.baseRadius&&a.flowers[0].r>initial);
+ assert.ok(a.r<a.baseRadius*1.05&&w.leaves.length===3,'A large meal queues growth without jumping or merging on frame one');
+ const firstRadius=a.r,firstFlower=a.flowers[0].r,firstMass=a.flowers[0].mass;
+ w.player.mass=216;w.player.r=radius(216);tick(w,{},3);
+ assert.ok(a.r>firstRadius&&a.flowers[0].r>firstFlower,'Stored growth continues after the player loses mass');
+ near(a.flowers[0].mass,firstMass);
  assert.equal(large.r,250);
  assert.equal(w.leaves.length,2);assert.ok(!w.leaves.includes(b));
  const f=w.detachedFlowers[0];assert.ok(f&&f.leafId==='b');

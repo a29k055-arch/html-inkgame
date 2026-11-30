@@ -7,6 +7,7 @@ import {mkdtemp,mkdir,readFile,stat,rm,writeFile} from 'node:fs/promises';
 import http from 'node:http';
 import {rivalMass} from '../src-v6/levels-scale.mjs';
 import {LEVELS,makeLevel} from '../src-v6/levels.mjs';
+import {prepareDeviceScene} from './v6-device-scene.mjs';
 const slatCount=LEVELS.length+2;
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -26,6 +27,10 @@ const srv=http.createServer(async (req,res)=>{
   try {
     const url=new URL(req.url,'http://localhost');
     if(!url.pathname.startsWith(prefix)) throw new Error('wrong deployment root');
+    if(url.pathname===prefix+'__qa__/device.html'){
+      res.writeHead(200,{'content-type':'text/html'});
+      res.end('<meta name="viewport" content="width=device-width, initial-scale=1"><base href="../"><body style="margin:0"><canvas style="width:100vw;height:100vh"></canvas>');return;
+    }
     // Keep the victory fixture entirely on this ephemeral test server. The
     // production entry, physics tick, reveal, UI, storage and next level run normally.
     if(url.pathname===prefix+'__qa__/finish.html') {
@@ -228,6 +233,8 @@ async function enterCatalogue(s,{capture,checkLoad=false}={}) {
   const blocked=await js('Boolean(document.querySelector("#pond-app")?.inert || document.querySelector("#library")?.hidden)');
   assert.equal(blocked,true,'Gallery must be unavailable before PLAY.');
   if(checkLoad){
+    assert.equal(await js(doc+'.querySelectorAll("#homeScroll .scroll-panel").length'),0);
+    assert.equal(await js('getComputedStyle('+fromCover('.loading-panel')+').opacity'),'1','The real progress panel is visible during the whole load.');
     await js(`(()=>{
       const d=${doc},arr=window.__acceptanceLoad=[];
       const sample=()=>{
@@ -434,7 +441,9 @@ async function exercise(endpoint,mobile) {
     // Reach the first edible creature through the actual input path.
     await until(()=>js('document.querySelector("#lesson").dataset.phase==="active"'),'player introduction ends',30000);
     await steerRight(46);
-    await until(async()=>Number(await text('#mass-value'))>amountBefore || await text('#pond-name')!==lessonOne,'first uptake',22000);
+    // The five introductory flecks together grant ten ink. Keep swimming
+    // until there has also been a real transfer from the first blue rival.
+    await until(async()=>Number(await text('#mass-value'))>amountBefore+10 || await text('#pond-name')!==lessonOne,'first rival uptake',22000);
     await stopSteering();
     await until(()=>js('document.querySelector("#lesson").dataset.lesson==="2" && document.querySelector("#lesson").dataset.phase==="active"'),'second tutorial after its introduction',45000);
     await until(()=>js('!document.querySelector("#ink-wipe").getClientRects().length'),'transition cleared');
@@ -452,7 +461,13 @@ async function exercise(endpoint,mobile) {
     if(!mobile)assert.ok(timerGap>=10,'The timer must be separated from Pause.');
     await click('#pause');await waitVisible('#options');
     assert.equal(await text('#options-title'),'暂停');assert.equal(await text('#exit-run'),'返回目录');
-    await click('#exit-run');await waitVisible('#library');
+    await click('#resume');
+    for(const lesson of ['3','4']){
+      await click('#skip-step');
+      await until(()=>js('document.querySelector("#lesson").dataset.lesson==="'+lesson+'" && document.querySelector("#lesson-veil").hidden'),'skip advances one lesson');
+    }
+    await click('#skip-step');await waitVisible('#ending');
+    await click('#end-home');await waitVisible('#library');
     await until(()=>js('!document.querySelector("#ink-wipe").getClientRects().length'),'catalogue ready');
     // The standalone experience is available before finishing the tutorial or a painting.
     await click('#slips [data-kind=trial][data-index="0"]');
@@ -534,6 +549,7 @@ async function exercise(endpoint,mobile) {
       await click('#pause-settings');
       await until(()=>js(coverDoc+'.querySelector("#settings").open'),'in-game settings');
       assert.equal(await js(coverDoc+'.querySelector("#resetData").hidden'),true);
+      assert.equal(await js(coverDoc+'.querySelector("#unlockPaintings").hidden'),true);
       await click('#settings-tab-display',true);
       await js(`(()=>{const d=${coverDoc};for(const [id,value] of [['quality','3'],['resolution','720'],['fps','45']]){const el=d.getElementById(id);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));}})()`);
       await click('#closeSettings',true);
@@ -543,6 +559,12 @@ async function exercise(endpoint,mobile) {
       await click('#pause');await waitVisible('#options');
     }
     await click('#exit-run');await waitVisible('#library');
+    await until(()=>js('document.querySelector("#ink-wipe").getClientRects().length===0'),'catalogue ready after trial');
+    await click('#slips [data-kind=tutorial]');await click('#start');
+    await until(()=>js('document.querySelector("#lesson").dataset.lesson==="1" && document.querySelector("#lesson-veil").hidden'),'first lesson ready');
+    await click('#skip-step');
+    await until(()=>js('document.querySelector("#lesson").dataset.lesson==="2" && document.querySelector("#lesson-veil").hidden'),'skipping the first lesson enters the second');
+    await click('#pause');await click('#exit-run');await waitVisible('#library');
     await click('#back-cover');
     await enterCatalogue(s);
     const textures=['urchin-ink.webp','vortex-ink.webp'];
@@ -601,6 +623,18 @@ async function endToNextPainting(endpoint) {
     await click(card(1));await click('#start');await until(()=>showing('#field'),'re-enter unlocked painting');
     const next=await js(q('#pond-name')+'.textContent');
     assert.notEqual(name,next);
+    await rpc('Page.reload',{ignoreCache:true});
+    const cover='document.querySelector("#v6-opening")?.contentDocument';
+    await until(()=>js(cover+'?.querySelector("#loading")?.hidden'),'cover ready for unlock');
+    await click('#settingsBtn',true);await click('#unlockPaintings',true);
+    assert.ok(await js(cover+'.querySelector("#unlockPaintings").disabled'));
+    await click('#closeSettings',true);
+    await enterCatalogue(s);
+    const openCount='document.querySelectorAll("#slips [data-kind=level][data-locked=false]").length';
+    assert.equal(await js(openCount),LEVELS.length);
+    assert.equal(await js(q(card(2))+'.dataset.complete'),'false');
+    await rpc('Page.reload',{ignoreCache:true});await enterCatalogue(s);
+    assert.equal(await js(openCount),LEVELS.length);
     assert.deepEqual(problems,[]);
     return {fixture:'partially painted pond finished by fully absorbing the last rival',revealed:name,advanced:next,persisted:true,subsequentPaintingLocked:true};
   }finally {await close();}
@@ -611,6 +645,33 @@ try{
     console.log('Exercising '+(mobile?'touch':'mouse')+' from the shipped cover.');
     const report=await withBrowser(endpoint=>exercise(endpoint,mobile));
     cases.push(report);console.log(JSON.stringify(report));
+  }
+  // Profile geometry, pixel density and explicit CPU slowdown. The runner
+  // supplies the same Chrome and GPU for every case, including iOS sizes.
+  for(const [device,width,height,deviceScaleFactor,rate,quality] of [
+    ['iPhone 12 size',390,844,3,4,2],
+    ['Galaxy A size',412,915,2.625,6,2],
+    ['Galaxy S size',360,780,3,2,4],
+    ['Pixel size',412,915,2.625,3,3],
+    ['Desktop',1440,900,1,1,5]
+  ]){
+    await withBrowser(async endpoint=>{
+      const tab=await session(endpoint);
+      try{
+        await tab.rpc('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor,mobile:rate>1});
+        await tab.rpc('Emulation.setCPUThrottlingRate',{rate});
+        await tab.rpc('Page.navigate',{url:base+'__qa__/device.html'});
+        await until(()=>tab.js("location.pathname.endsWith('device.html') && !!document.querySelector('canvas')"),'device scene loaded');
+        await tab.js('('+prepareDeviceScene.toString()+')('+quality+')');
+        for(const scene of ['opening','dragon','giants']){
+          const row=await tab.js('window.measureDeviceScene('+JSON.stringify(scene)+')');
+          assert.equal(row.samples,72);
+          if(scene==='dragon')assert.equal(row.form,'dragon');
+          console.log('V6_DEVICE '+JSON.stringify({device,width,height,deviceScaleFactor,rate,quality,...row}));
+        }
+        assert.deepEqual(tab.problems,[]);
+      }finally{await tab.close();}
+    });
   }
   console.log('Exercising victory, full painting and saved unlock.');
   const finish=await withBrowser(endToNextPainting);

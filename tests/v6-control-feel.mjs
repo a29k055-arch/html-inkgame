@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import {START_MASS} from '../src-v6/levels-scale.mjs';
 import {createWorld,stepWorld,useItem} from '../src-v6/sim.mjs';
 
-function stroke(mass,emitting,form){
+function stroke(mass,emitting,form,fishSprint=0){
   const w=createWorld({tutorial:true,spawnItems:false,speed:132,seed:73,width:8000,height:3000,
     player:{x:3000,y:1500,mass}});
   if(form){w.player.inventory.push({type:form});useItem(w,0);}
   const shotMasses=new Set(),shotRadii=new Set();
   for(let frame=0;frame<240;frame++){
-    stepWorld(w,{x:1,action:emitting},1/60);
+    stepWorld(w,{x:1,action:emitting,fishSprint},1/60);
     for(const shot of w.shots){
       shotMasses.add(shot.mass);shotRadii.add(shot.r);
     }
@@ -29,7 +29,10 @@ assert.ok(small.speed>109&&small.speed<111);
 assert.ok(smallJet.speed/small.speed>1.21&&smallJet.speed/small.speed<1.23);
 assert.ok(large.speed/small.speed>1.85&&large.speed/small.speed<1.9);
 assert.ok(largeJet.speed/large.speed>1.67&&largeJet.speed/large.speed<1.69);
-assert.ok(Math.abs(fish.speed/small.speed-2.0)<1e-6);
+assert.ok(Math.abs(fish.speed/small.speed-1.15)<1e-6);
+const dash=stroke(START_MASS,false,'fish',1),dashBubble=stroke(START_MASS,true,'fish',1);
+assert.ok(Math.abs(dash.speed/small.speed-2.2)<1e-6);
+assert.ok(dashBubble.speed>dash.speed*1.21);
 assert.equal(fishBubble.paid,0);assert.ok(fishBubble.speed>fish.speed*1.21);
 assert.ok(massive.speed>large.speed*1.4&&massiveJet.speed>massive.speed*1.8);
 assert.ok(smallJet.paid>=17&&smallJet.paid<=22);

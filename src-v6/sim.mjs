@@ -105,11 +105,11 @@ export function spawnDrop(w, def) {
   w.drops.push(d);
   return d;
 }
-function flowerSites(w,leaf) {
-  const r=Math.min(15,leaf.baseRadius*.18)*(leaf.r/leaf.baseRadius);
+function flowerSites(w,leaf,layoutRadius) {
+  const r=Math.min(23,leaf.baseRadius*.25)*(layoutRadius/leaf.baseRadius);
   const petalRadius=r*1.225;
   const centre=leaf.angle+(w.rigSeed%113)*.037+leaf.x*.013+leaf.y*.017;
-  const arc=2*Math.asin(petalRadius/(leaf.r+petalRadius));
+  const arc=2*Math.asin(petalRadius/(layoutRadius+petalRadius));
   let best=[];
   // Move the cluster as a whole around the rim until all stems fit between
   // the pad and the shore. This keeps a corner from splitting a flower bed.
@@ -120,7 +120,7 @@ function flowerSites(w,leaf) {
       const angle=base+offset;
       const sector=((angle/TAU%1+1)%1)*lotusEdge.length,index=Math.floor(sector);
       const edge=lotusEdge[index]+(lotusEdge[(index+1)%lotusEdge.length]-lotusEdge[index])*(sector-index);
-      const reach=Math.max(leaf.r+.5,leaf.r*1.05*edge+petalRadius*.94);
+      const reach=Math.max(layoutRadius+.5,layoutRadius*1.05*edge+petalRadius*.94);
       const x=leaf.x+reach*Math.cos(angle),y=leaf.y+reach*Math.sin(angle);
       if(x<petalRadius||x>w.width-petalRadius||y<petalRadius||y>w.height-petalRadius)continue;
       if(sites.some(other=>Math.hypot(other.x-x,other.y-y)<2*petalRadius*.91))continue;
@@ -131,6 +131,18 @@ function flowerSites(w,leaf) {
   }
   return best;
 }
+// Pick one stem direction per flower for its entire life. A layout that
+// fits the full-grown pad also fits each intermediate size nearer its centre.
+function sizeFlowerSites(leaf) {
+  for(const site of leaf.sites){
+    site.x=leaf.x+site.offsetX*leaf.r;site.y=leaf.y+site.offsetY*leaf.r;
+    site.r=site.radiusRatio*leaf.r;
+  }
+  for(const flower of leaf.flowers){
+    const site=leaf.sites[flower.slot];
+    flower.x=site.x;flower.y=site.y;flower.r=site.r;
+  }
+}
 function placeFlower(leaf) {
   const site=leaf.sites.find(s=>!leaf.flowers.some(f=>f.slot===s.slot));
   if(site)leaf.flowers.push({...site,id:leaf.id+'-f'+site.slot,mass:leaf.capacity});
@@ -139,7 +151,21 @@ export function spawnLeaf(w, def) {
   const leaf = body(w, def, 'leaf');
   leaf.r = def.r ?? 66; leaf.baseRadius=leaf.r; leaf.capacity = def.capacity ?? w.flowerMass;
   leaf.stored = def.stored ?? 0; leaf.flowers = [];
-  leaf.sites=flowerSites(w,leaf);
+  leaf.maxRadius=leaf.baseRadius;
+  if(!w.tutorial&&leaf.baseRadius<220){
+    leaf.maxRadius=Math.max(leaf.baseRadius,Math.min(leaf.baseRadius*3.4,Math.min(w.width,w.height)*.35));
+  }
+  leaf.sites=flowerSites(w,leaf,leaf.maxRadius);
+  while(leaf.sites.length<3&&leaf.maxRadius>leaf.baseRadius){
+    leaf.maxRadius=Math.max(leaf.baseRadius,leaf.maxRadius*.85);
+    leaf.sites=flowerSites(w,leaf,leaf.maxRadius);
+  }
+  for(const s of leaf.sites){
+    s.offsetX=(s.x-leaf.x)/leaf.maxRadius;s.offsetY=(s.y-leaf.y)/leaf.maxRadius;
+    s.radiusRatio=s.r/leaf.maxRadius;
+  }
+  leaf.targetRadius=leaf.r;
+  sizeFlowerSites(leaf);
   const count = Array.isArray(def.flowers) ? def.flowers.length : def.flowers ?? 0;
   for(let i=0;i<Math.min(3,count);i++) placeFlower(leaf);
   w.leaves.push(leaf);
@@ -189,24 +215,20 @@ function bank(w,leaf,ink) {
   }
   return amount;
 }
-function adaptLeaves(w) {
+function adaptLeaves(w,dt) {
   if(w.tutorial)return;
   const growth=clamp(1+Math.log2(Math.max(1,w.player.mass/(START_MASS*8)))*.32,1,3.4);
   let adapted=false;
+  const fraction=-Math.expm1(-dt*.94);
   for(const leaf of w.leaves){
     // The large authored sanctuaries keep their shape. Smaller pads open
     // gradually with the growing ink, and keep their original stem anchors.
     if(leaf.baseRadius>=220)continue;
-    const target=Math.max(leaf.baseRadius,Math.min(leaf.baseRadius*growth,Math.min(w.width,w.height)*.35));
-    if(Math.abs(target-leaf.r)<1)continue;
-    const previous=leaf.r;leaf.r=target;
-    const sites=flowerSites(w,leaf);
-    if(sites.length<leaf.sites.length){leaf.r=previous;continue;}
-    for(const flower of leaf.flowers){
-      const site=sites.find(site=>site.slot===flower.slot);
-      if(site)Object.assign(flower,site);
-    }
-    leaf.sites=sites;
+    leaf.targetRadius=Math.max(leaf.targetRadius,Math.min(leaf.baseRadius*growth,leaf.maxRadius));
+    const remaining=leaf.targetRadius-leaf.r;
+    if(remaining<=0)continue;
+    leaf.r+=remaining<.01?remaining:remaining*fraction;
+    sizeFlowerSites(leaf);
     adapted=true;
   }
   if(!adapted)return;
@@ -315,7 +337,8 @@ function playerStep(w,input,dt) {
   p.emitting=w.held&&!w.waitRelease;
   const growth=clamp(Math.log2(Math.max(1,p.mass/START_MASS))/7,0,1);
   const lateGrowth=clamp(Math.log2(Math.max(1,p.mass/70000))/2.5,0,1);
-  const formSpeed=p.form==='fish'?2.0:p.form==='dragon'?1.36:p.form==='turtle'?.91:1;
+  const fishSprint=p.form==='fish'&&strength>0?clamp(input.fishSprint||0,0,1):0;
+  const formSpeed=p.form==='fish'?1.15+1.05*fishSprint:p.form==='dragon'?1.36:p.form==='turtle'?.91:1;
   const cruise=w.speed*1.10*(.88+.78*growth+.94*lateGrowth)*formSpeed;
   const boost=.22+.46*growth+.24*lateGrowth;
   const throttle=p.form==='fish'?strength*(.68+.32*strength):strength;
@@ -351,7 +374,8 @@ function playerStep(w,input,dt) {
   if(speed===0){
     // With no thrust, water drag acts on the actual velocity vector. Releasing a
     // stick mid-turn must keep that tangent, just like releasing the keyboard.
-    const drag=Math.exp(-(p.form==='ink'?4.8:p.form==='fish'?2.1:p.form==='turtle'?1.35:1.8)*dt);
+    const releasedSprint=p.form==='fish'&&p.fishSprint>0;
+    const drag=releasedSprint?0:Math.exp(-(p.form==='ink'?4.8:p.form==='fish'?3.8:p.form==='turtle'?1.35:1.8)*dt);
     p.vx*=drag;p.vy*=drag;
     if(currentSpeed>.1){
       const bearing=Math.atan2(p.vy,p.vx);
@@ -364,7 +388,7 @@ function playerStep(w,input,dt) {
     // A long stroke follows the carp's gradual heading. Small stick
     // deflections instead brake toward the requested point without forcing
     // a wide U-turn beside an obstacle.
-    const ease=1-Math.exp(-dt*8.4);
+    const ease=1-Math.exp(-dt*10.5);
     const steering=clamp((strength-.28)/.42,0,1);
     const headGap=Math.atan2(Math.sin(p.angle-requested),Math.cos(p.angle-requested));
     const bearing=requested+headGap*steering;
@@ -382,6 +406,7 @@ function playerStep(w,input,dt) {
     p.vx+=(dx*speed-p.vx)*ease;p.vy+=(dy*speed-p.vy)*ease;
   }
   if(speed===0 && Math.hypot(p.vx,p.vy)<.1) p.vx=p.vy=0;
+  p.fishSprint=fishSprint;
   p.x+=p.vx*dt;p.y+=p.vy*dt;
   bounded(w,p);
   if(strength>.04){ w.travel+=Math.hypot(p.vx,p.vy)*dt;
@@ -784,7 +809,7 @@ function tick(w,input,dt) {
   for(const e of w.enemies){e.beforeX=e.x;e.beforeY=e.y;}
   w.time+=dt;
   playerStep(w,input,dt);
-  adaptLeaves(w);
+  adaptLeaves(w,dt);
   for(const l of w.leaves) bank(w,l,l.capacity*dt/30);
   projectileStep(w,dt);drift(w,dt);foods(w);itemStep(w,dt);
   const contacts=new Map();

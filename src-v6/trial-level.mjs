@@ -12,11 +12,11 @@ export const TRIAL={
 };
 
 // A Fibonacci backbone with increasingly near-doubling giant meals.
-// Satellites are distributed by their anchor's tier, never as random equal
-// rivals; their budget is deliberately too small to skip the next giant.
+// The opening has one catch per rung. Mid-sized rivals occupy separate
+// stretches of open water; the four final rivals must still be taken in order.
 const units=[Math.round(START_MASS*.94),264];
 while(units.length<13)units.push(units.at(-1)+units.at(-2));
-export const TRIAL_LADDER=[...units,135000,245000,460000,870000];
+export const TRIAL_LADDER=[...units,135000,275000,530000,1020000];
 const masses=TRIAL_LADDER;
 const radius=mass=>2*Math.sqrt(mass);
 
@@ -67,18 +67,18 @@ export function makeTrial(seed,rng,variant=0){
     }
     throw new Error('No room for trial mass '+r);
   }
-  // Compact opening and middle schools, followed by wide shoreline giants.
+  // Bend the trail away from spawn; each early catch leads to the next.
   // Set the giant cores first to guarantee valid clear starts, then place
   // the smaller bodies into the remaining water without overlapping them.
   const ladder=[
     ['trial-first-blue','spike',inlet(115,3)],
     ['trial-step-1','hole',inlet(310,-40)],
-    ['trial-step-2','spike',inlet(450,-250)],
-    ['trial-step-3','hole',inlet(635,100)],
-    ['trial-step-4','spike',inlet(960,-125)],
-    ['trial-step-5','hole',point([.43,.47,.39,.45][variant],.43)],
-    ['trial-step-6','spike',point(.35,[.34,.37,.31,.39][variant])],
-    ['trial-step-7','hole',point(.26,.27)],
+    ['trial-step-2','spike',inlet(560,-135)],
+    ['trial-step-3','hole',inlet(850,-225)],
+    ['trial-step-4','spike',inlet(1170,-330)],
+    ['trial-step-5','hole',inlet(1510,[-560,-430,-680,-510][variant])],
+    ['trial-step-6','spike',inlet(1780,[-980,-810,-1200,-930][variant])],
+    ['trial-step-7','hole',point(.48,.34)],
     ['trial-step-8','spike',point([.50,.59,.47,.43][variant],.49)],
     ['trial-step-9','hole',point(.72,.54)],
     ['trial-step-10','spike',point(.60,[.68,.72,.62,.77][variant])],
@@ -95,23 +95,23 @@ export function makeTrial(seed,rng,variant=0){
     const pos=place(ideal,radius(masses[tier]),45);
     main[tier]=add(id,type,masses[tier],pos,tier===0?{vx:0,vy:0}:flags||{});
   }
-  // Each tier carries a local school of 5–9 lower-mass enemies. Unlike an
-  // isolated single catch, a player can chain near-by targets and see larger
-  // silhouettes further ahead. Late schools weigh only 1.6% of their giant.
-  for(let tier=0;tier<main.length;tier++){
-    const anchor=main[tier],n=tier<5?9:6;
-    const schoolBudget=Math.max(n*(START_MASS+35),Math.round(anchor.mass*.012));
-    for(let j=0;j<n;j++){
-      const m=Math.max(START_MASS+10,Math.round(schoolBudget/n*(.90+.25*rng()))),r=radius(m);
-      let pos;
-      for(let attempt=0;attempt<140;attempt++){
-        const a=rng()*Math.PI*2;
-        const d=radius(anchor.mass)+r+(tier<5?38:tier<13?120:550)+rng()*(tier<5?160:tier<13?330:410);
-        const x=anchor.x+Math.cos(a)*d,y=anchor.y+Math.sin(a)*d;
-        if(clear(x,y,r,20)&&main.slice(Math.max(tier+1,13)).every(e=>Math.hypot(x-e.x,y-e.y)>radius(e.mass)+radius(Math.min(150000,anchor.mass*2))+r+70)){pos={x,y};break;}
+  // Give each open stretch one target. Big bodies already fill their cells.
+  // Stratification prevents both crowded swarms and broad empty bands.
+  const columns=7,rows=11;
+  for(let row=0;row<rows;row++){
+    for(let col=0;col<columns;col++){
+      const cell=point((col+.5)/columns,(row+.5)/rows);
+      if(main.some(e=>Math.hypot(cell.x-e.x,cell.y-e.y)<radius(e.mass)+540))continue;
+      const fromStart=Math.hypot(cell.x-start.x,cell.y-start.y);
+      if(fromStart<1100)continue;
+      const tier=Math.min(7,3+Math.floor(fromStart/1750));
+      const mass=masses[tier],r=radius(mass);
+      for(let attempt=0;attempt<28;attempt++){
+        const pos=point((col+.18+rng()*.64)/columns,(row+.18+rng()*.64)/rows);
+        if(Math.hypot(pos.x-start.x,pos.y-start.y)<1100||!clear(pos.x,pos.y,r,260))continue;
+        add('trial-bay-'+row+'-'+col,(row+col)%2?'hole':'spike',mass,pos,{homeRadius:12});
+        break;
       }
-      if(!pos)pos=place(anchor,r,20);
-      add('trial-school-'+tier+'-'+j,j%3===0?'hole':'spike',m,pos,{homeRadius:8});
     }
   }
   // Small visible ink flecks along the first few route segments, not another

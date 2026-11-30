@@ -38,13 +38,13 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
 #active-form {position:absolute;right:108px;bottom:30px;pointer-events:none;padding:3px 8px;font-size:11px;}
 /* The words sit directly on the paper; only Skip catches pointer input. */
 #lesson {
-  position:absolute;top:max(69px,calc(env(safe-area-inset-top) + 58px));left:50%;
+  position:absolute;top:max(88px,calc(env(safe-area-inset-top) + 78px));left:50%;
   width:min(680px,calc(100% - 250px));transform:translateX(-50%);text-align:center;
   color:#293831;pointer-events:none;text-shadow:0 0 4px #fff9e9,0 1px 8px #faf6e5,0 1px 14px #f7f3df;
 }
-#lesson-title {display:block;font-size:clamp(16px,1.35vw,22px);line-height:1.35;letter-spacing:.05em;font-weight:650;}
+#lesson-title {display:block;font-size:clamp(19px,1.6vw,25px);line-height:1.35;letter-spacing:.05em;font-weight:650;}
 .lesson-copy {position:relative;margin-top:5px;}
-.lesson-copy p {margin:0;font-size:clamp(16px,1.26vw,20px);line-height:1.45;text-wrap:balance;}
+.lesson-copy p {margin:0;font-size:clamp(18px,1.48vw,23px);line-height:1.45;text-wrap:balance;}
 .lesson-echo {position:absolute;inset:0;}
 #skip-step {
   position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);
@@ -63,10 +63,10 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
   body[data-version=v6] #revealMeter header {font-size:10px;}
   #hud .hud-top {top:8px;left:8px;}.pond-tools {right:7px;top:7px;gap:5px;}
   body[data-version=v6] #mapWrap {width:76px;}#pond-name{display:none;}body[data-version=v6] #timer{display:none;}.slot{width:50px;height:50px;}#pause{min-height:34px;height:34px;width:34px;}
-  #lesson {top:max(53px,calc(env(safe-area-inset-top) + 46px));width:calc(100% - 32px);}
-  #lesson-title {max-width:calc(100% - 120px);margin:auto;font-size:17px;}
+  #lesson {top:calc(env(safe-area-inset-top) + 72px);width:calc(100% - 32px);}
+  #lesson-title {max-width:calc(100% - 120px);margin:auto;font-size:19px;}
   .lesson-copy {margin-top:10px;}
-  .lesson-copy p {font-size:15px;}
+  .lesson-copy p {font-size:17px;}
   #skip-step {bottom:max(8px,env(safe-area-inset-bottom));}
   #action {width:64px;height:64px;min-height:64px;}.action-stack{right:13px;bottom:max(16px,env(safe-area-inset-bottom));}#active-form{bottom:20px;right:88px;}
 }

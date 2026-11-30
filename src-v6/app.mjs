@@ -52,6 +52,8 @@ function showCatalogue(group,selection){
 sound.setEnabled(ui.soundEnabled!==false);
 opening=connectOpening({
   getLanguage:()=>ui.lang,
+  allPaintingsOpen:()=>ui.allPaintingsOpen,
+  unlockPaintings:()=>ui.unlockAllPaintings(),
   onLanguage:lang=>{if(ui.lang!==lang)ui.setLanguage(lang);},
   onSoundUnlock:()=>sound.unlock(),
   onPreferences:prefs=>{
@@ -102,17 +104,13 @@ function start(nextKind,nextIndex,{keepSeed=false,continuation=false,replaySeed}
 }
 function advanceTutorial(completed){
   if(switching||ending||kind!=='tutorial'||!world)return;
-  if(completed){
-    ui.complete('tutorial',index);
-    if(index<TUTORIALS.length-1){
-      start('tutorial',index+1,{continuation:true});
-      return;
-    }
-    ending=true;resultOpen=true;fullscreen.leave();feedback.clear();input.reset();
-    showLessonBeat(null);ui.result(true,world.time);
+  if(completed)ui.complete('tutorial',index);
+  if(index<TUTORIALS.length-1){
+    start('tutorial',index+1,{continuation:true});
     return;
   }
-  start('trial',0,{continuation:true});
+  ending=true;resultOpen=true;fullscreen.leave();feedback.clear();input.reset();
+  showLessonBeat(null);ui.result(completed,world.time);
 }
 function refresh(force=false){
   if(!world)return;

@@ -205,6 +205,22 @@ for(const [width,height,barBottom] of [[1440,900,53],[390,844,43],[844,390,53]])
   assert.equal(surface.dispatchEvent(new Event('selectstart',{cancelable:true})),false);
   send(surface,'pointerdown',finger(73,150,100));send(surface,'pointercancel',finger(73,150,100));
   assert.deepEqual(tap.read(),rest,'A cancelled gesture leaves no target');
+  p.form='fish';p.x=0;scrollY=0;
+  send(surface,'pointerdown',finger(74,100,0));send(surface,'pointerup',finger(74,100,0));
+  assert.equal(tap.read().fishSprint,undefined,'One tap selects cruising speed');
+  send(surface,'pointerdown',finger(75,102,0));send(surface,'pointerup',finger(75,102,0));
+  assert.equal(tap.read().fishSprint,1,'A double tap dashes to the chosen point');
+  p.x=102;assert.deepEqual(tap.read(),rest);
+  tap.setMode('stick');send(surface,'pointerdown',finger(76,0,0));
+  send(surface,'pointermove',finger(76,64,0));assert.equal(tap.read().fishSprint,undefined);
+  send(surface,'pointermove',finger(76,80,0));assert.equal(tap.read().fishSprint,.5);
+  send(surface,'pointermove',finger(76,96,0));assert.equal(tap.read().fishSprint,1);
+  send(surface,'pointerup',finger(76,96,0));assert.deepEqual(tap.read(),rest);
+  send(window,'keydown',{code:'KeyD'});send(window,'keydown',{code:'KeyD',repeat:true});
+  assert.equal(tap.read().fishSprint,undefined,'OS key repeat cannot trigger a dash');
+  send(window,'keyup',{code:'KeyD'});send(window,'keydown',{code:'KeyD'});
+  assert.equal(tap.read().fishSprint,1);
+  send(window,'keyup',{code:'KeyD'});assert.equal(tap.read().fishSprint,undefined);
 }
 
 {

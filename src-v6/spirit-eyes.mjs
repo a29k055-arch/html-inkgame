@@ -33,13 +33,22 @@ export function drawSpiritEyes(c,hero,time){
     if(u>=0&&u<1)open=1-.94*Math.sin(Math.PI*u)**2;
   }
   const radius=hero.r;
-  const cx=hero.x+radius*hero.lookX*.29;
-  const cy=hero.y+radius*(hero.lookY*.24-.08);
+  // Project each eye from the curved surface. At full side view the far
+  // eye crosses the silhouette, while looking up or down keeps both visible.
+  const yaw=hero.lookX*1.36;
+  const pitch=hero.lookY*.70-.09;
+  const sinPitch=Math.sin(pitch),cosPitch=Math.cos(pitch);
+  const alpha=c.globalAlpha;
   c.save();
   for(const side of [-1,1]){
-    const x=cx+side*radius*(.205-.025*Math.abs(hero.lookX));
-    const y=cy+side*radius*.025*hero.lookX;
-    const width=radius*.099*(1+side*hero.lookX*.1),height=radius*.182*open;
+    const longitude=yaw+side*.285;
+    const facing=Math.cos(longitude);
+    if(facing<=0)continue;
+    const x=hero.x+radius*.76*Math.sin(longitude);
+    const y=hero.y+radius*.76*sinPitch*facing;
+    const width=radius*.105*facing;
+    const height=radius*.182*cosPitch*open;
+    c.globalAlpha=alpha*between(facing/.23,0,1);
     c.drawImage(glow(),x-width*2.8,y-height*2.25,width*5.6,height*4.5);
     c.beginPath();c.ellipse(x,y,width,height,hero.lookX*.07,0,Math.PI*2);
     c.fillStyle='#fbf9e8';c.fill();
