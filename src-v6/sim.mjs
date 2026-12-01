@@ -582,6 +582,24 @@ function separateCores(w,a,b,normal,share){
   const residual=minDistance-((a.x-b.x)*nx+(a.y-b.y)*ny);
   if(residual>EPSILON){a.x+=nx*residual;a.y+=ny*residual;bounded(w,a);}
 }
+// Swimming into a solid rival opens a little space in the water. Larger
+// rivals yield less, and absorbed prey keep their existing feeding behaviour.
+function nudgeRival(w,p,e,normal){
+  const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy);
+  const nx=normal.x??(d>EPSILON?dx/d:1),ny=normal.y??(d>EPSILON?dy/d:0);
+  const approach=-(p.vx*nx+p.vy*ny);
+  const yieldShare=approach>1?Math.min(.42,.42*Math.sqrt(p.mass/e.mass)):0;
+  const oldX=e.x,oldY=e.y;
+  separateCores(w,p,e,normal,1-yieldShare);
+  if(!yieldShare)return;
+  obstacle(w,e);
+  // Transfer only the actual displacement into a small, damped current.
+  const pushed=Math.max(0,-((e.x-oldX)*nx+(e.y-oldY)*ny));
+  const outward=-(e.kickX*nx+e.kickY*ny);
+  const kick=Math.min(pushed*4,Math.max(0,Math.min(55,approach*yieldShare*.6)-outward));
+  e.kickX-=nx*kick;e.kickY-=ny*kick;
+  separateCores(w,p,e,normal,1);
+}
 function enemyContacts(w,dt,next) {
   // Scan only pairs whose horizontal extents overlap. Keep the canonical
   // gameplay list in its authored order for pickups, rendering and replays.
@@ -684,7 +702,7 @@ function playerContacts(w,dt,next) {
       e.absorption=c.absorption;e.damageLastAt=p.lastDamageAt=w.time;
       cue(w,'damage',{id:e.id,target:e.type,mass:amount,x:e.x,y:e.y,r:e.r},'damage:'+e.id,.5);
     }
-    separateCores(w,p,e,normal,1);
+    nudgeRival(w,p,e,normal);
   }
   bounded(w,p);
   w.enemies=w.enemies.filter(e=>e.mass>EPSILON);

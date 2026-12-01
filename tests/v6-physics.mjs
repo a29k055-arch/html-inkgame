@@ -594,4 +594,24 @@ test('inking rivals keep a solid core in deep overlap, at speed and at a shore',
  const pair=[...w.contacts.values()].find(c=>c.wildA===a && c.wildB===b);
  assert.ok(pair.transferred>0);
 });
+test('swimming through a narrow gap gently pushes both rivals apart without cancelling damage',()=>{
+ const cross=mass=>{
+  const r=radius(mass),gap=22;
+  const w=base({player:{x:480,y:400,mass:100},enemies:[
+   {type:'hole',x:560,y:400-r-gap/2,mass},
+   {type:'hole',x:560,y:400+r+gap/2,mass}
+  ]});
+  const [a,b]=w.enemies,initialGap=b.y-a.y;
+  tick(w,{x:1},2);
+  assert.ok(w.player.x>620,'Player can swim through the narrow passage');
+  assert.ok(a.y<400-r-gap/2&&b.y>400+r+gap/2,'Both rivals yield outwards');
+  assert.ok(w.player.mass<100,'Contact still drains the player');
+  near(w.player.mass+a.mass+b.mass,100+2*mass);
+  const separation=b.y-a.y-initialGap;
+  tick(w,{},2);
+  assert.ok(Math.hypot(a.kickX,a.kickY)<1&&Math.hypot(b.kickX,b.kickY)<1);
+  return separation;
+ };
+ assert.ok(cross(225)>cross(1600),'Heavier rivals are harder to move');
+});
 console.log(JSON.stringify(counts,null,2));
