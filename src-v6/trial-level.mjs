@@ -113,31 +113,27 @@ export function makeTrial(seed,rng,variant=0){
     ['trial-sw-adult','spike',shore(15,'sw'),{cornerBoss:true,cornerSlot:'sw'}],
     ['trial-ne-adult','hole',shore(16,'ne'),{cornerBoss:true,cornerSlot:'ne'}]
   ];
-  const main=[];
   for(let tier=ladder.length-1;tier>=0;tier--){
     const [id,type,ideal,flags]=ladder[tier];
     const pos=place(ideal,radius(masses[tier]),45);
-    main[tier]=add(id,type,masses[tier],pos,tier===0?{vx:0,vy:0}:flags||{});
+    add(id,type,masses[tier],pos,tier===0?{vx:0,vy:0}:flags||{});
   }
   // More than one shore opens after the first meal. Spread these near-peers
   // around the inlet; the broad ring outside it carries much larger silhouettes.
-  for(const [i,[tier,angle,depth]] of [[1,-2.45,190],[2,1.10,220],[3,-.82,285],
-    [4,2.83,360],[5,-1.72,480],[6,.1,630],[8,2.15,870]].entries()){
-    const mass=masses[tier],pos=place(polar(angle,depth),radius(mass),26);
-    add('trial-bay-inlet-'+i,i%2?'hole':'spike',mass,pos);
-  }
+  const second=masses[1];
+  add('trial-bay-inlet','spike',second,place(polar(-2.45,220),radius(second)));
 
-  // Fill unused water at three scales. A cell containing the rim of a giant
-  // still has room for residents on its other side. Minimum surface gaps
-  // leave navigable channels even when several sizes share the same view.
+  // Give open regions a dominant silhouette before placing smaller neighbours.
+  // Vary mass between growth rungs; leave the narrowest channels open.
   const layers=[
-    {cols:8,rows:13,tiers:[8,9,10,11],gap:75,trials:10},
-    {cols:16,rows:25,tiers:[4,5,6,7,8],gap:48,trials:9},
-    {cols:22,rows:34,tiers:[3,4,5,6],gap:42,trials:6}
+    {cols:5,rows:8,tiers:[12,13,14],gap:105,trials:22},
+    {cols:7,rows:11,tiers:[10,11,12],gap:95,trials:18},
+    {cols:9,rows:14,tiers:[7,8,9,10],gap:110,trials:8}
   ];
   for(const [layer,{cols,rows,tiers,gap,trials}] of layers.entries()){
     for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
-      const mass=masses[tiers[Math.floor(rng()*tiers.length)]],r=radius(mass);
+      const tier=tiers[Math.floor(rng()*tiers.length)];
+      const mass=Math.round(masses[tier]*(.82+.36*rng())),r=radius(mass);
       for(let attempt=0;attempt<trials;attempt++){
         const pos=point((x+.08+rng()*.84)/cols,(y+.08+rng()*.84)/rows);
         if(Math.hypot(pos.x-start.x,pos.y-start.y)<r+360||!clear(pos.x,pos.y,r,gap))continue;

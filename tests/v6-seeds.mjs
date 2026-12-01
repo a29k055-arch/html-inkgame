@@ -87,22 +87,30 @@ for(let seed=0;seed<count;seed++){
   }
   if(seed===0)matchesArtwork(pond,TRIAL.artworkIndex);
   assert.equal(TRIAL.artworkIndex,0);
-  assert.ok(es.length>=530&&es.length<=700,'pond-wide population');
+  assert.ok(es.length>=50&&es.length<=125,'bounded pond population');
+  assert.ok(es.filter(e=>e.mass<p.mass*10).length<=8,'small rivals limited to the growth ladder');
+  const totalMass=es.reduce((sum,e)=>sum+e.mass,0);
+  const giantMass=es.reduce((sum,e)=>sum+(e.mass>100*p.mass?e.mass:0),0);
+  assert.ok(4*Math.PI*totalMass/(pond.width*pond.height)>.45,'silhouettes fill the pond');
+  assert.ok(giantMass/totalMass>.84,'large bodies account for most occupied area');
   assert.ok(es.filter(e=>e.mass>=p.mass*40).length>=40,'large silhouettes across the pond');
   assert.ok(es.some(e=>e.major && !e.cornerBoss && e.x>pond.width*.4 && e.x<pond.width*.65));
   assert.ok(es.filter(e=>Math.hypot(e.vx,e.vy)>.2).length>=es.length*.85);
   // Measure silhouettes entering the frame, including the rim of an offscreen giant.
   const inView=e=>Math.max(0,Math.abs(e.x-p.x)-400)**2+Math.max(0,Math.abs(e.y-p.y)-255)**2<=radius(e.mass)**2;
-  assert.ok(es.filter(inView).length>=6,'populated starting view');
+  assert.ok(es.filter(inView).length>=3&&es.filter(inView).length<=8,'readable starting view');
   checkFirstMeals(pond);
   const main=es.filter(e=>!e.id.startsWith('trial-bay-')).sort((a,b)=>a.mass-b.mass);
   const branches=es.filter(e=>e.mass>=p.mass&&e.mass<p.mass+main[0].mass&&dist(e,p)<450);
   assert.ok(branches.some((a,i)=>branches.slice(i+1).some(b=>
     (a.x-p.x)*(b.x-p.x)+(a.y-p.y)*(b.y-p.y)<.5*dist(a,p)*dist(b,p))),'distinct directions after first capture');
+  for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+    assert.ok(es.some(e=>Math.floor(3*e.x/pond.width)===col&&Math.floor(3*e.y/pond.height)===row&&e.mass>80*p.mass),'large silhouette in each region');
+  }
   for(let row=0;row<26;row++)for(let col=0;col<17;col++){
     const centre={x:(col+.5)*pond.width/17,y:(row+.5)*pond.height/26};
     if(pond.leaves.some(leaf=>dist(leaf,centre)<=leaf.r))continue;
-    assert.ok(es.some(e=>dist(e,centre)-radius(e.mass)<360),'empty stretch of water');
+    assert.ok(es.some(e=>dist(e,centre)-radius(e.mass)<800),'empty stretch of water');
   }
   const tiers=main.map(e=>e.mass);
   assert.ok(tiers[0]<p.mass&&tiers[1]>p.mass);
