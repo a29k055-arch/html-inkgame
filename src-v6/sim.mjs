@@ -339,7 +339,11 @@ function playerStep(w,input,dt) {
   const lateGrowth=clamp(Math.log2(Math.max(1,p.mass/70000))/2.5,0,1);
   const fishSprint=p.form==='fish'&&strength>0?clamp(input.fishSprint||0,0,1):0;
   const formSpeed=p.form==='fish'?1.15+1.05*fishSprint:p.form==='dragon'?1.36:p.form==='turtle'?.91:1;
-  const cruise=w.speed*1.10*(.88+.78*growth+.94*lateGrowth)*formSpeed;
+  // Preserve the first meals, then spread the extra cruising speed over
+  // logarithmic mass so neither swallowing a rival nor spending ink snaps it.
+  const sizeProgress=clamp(Math.log(Math.max(1,p.mass/2000))/Math.log(100),0,1);
+  const sizeBoost=1+sizeProgress*sizeProgress*(3-2*sizeProgress);
+  const cruise=w.speed*1.10*(.88+.78*growth+.94*lateGrowth)*sizeBoost*formSpeed;
   const boost=.22+.46*growth+.24*lateGrowth;
   const throttle=p.form==='fish'?strength*(.68+.32*strength):strength;
   let speed=cruise*throttle;

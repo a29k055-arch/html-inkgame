@@ -685,6 +685,32 @@ try{
         await tab.rpc('Emulation.setCPUThrottlingRate',{rate});
         await tab.rpc('Page.navigate',{url:base+'__qa__/device.html'});
         await until(()=>tab.js("location.pathname.endsWith('device.html') && !!document.querySelector('canvas')"),'device scene loaded');
+        if(device==='Desktop'){
+          const centres=await tab.js(`(async()=>{
+            const {drawSpiritEyes}=await import(new URL('src-v6/spirit-eyes.mjs',document.baseURI));
+            const tile=document.createElement('canvas');tile.width=tile.height=96;
+            const ctx=tile.getContext('2d',{willReadFrequently:true});
+            const hero={x:48,y:48,r:40,vx:0,vy:0};
+            const samples=[];let frame=0;
+            for(const [vx,vy] of [[0,0],[100,0],[0,-100],[-100,0],[0,100],[0,0]]){
+              hero.vx=vx;hero.vy=vy;
+              for(let i=0;i<120;i++){
+                ctx.clearRect(0,0,96,96);
+                drawSpiritEyes(ctx,hero,++frame/60);
+              }
+              const pixels=ctx.getImageData(0,0,96,96).data;
+              let x=0,y=0,count=0;
+              for(let i=0;i<96*96;i++)if(pixels[i*4+3]>220){
+                x+=i%96+.5;y+=Math.floor(i/96)+.5;count++;
+              }
+              samples.push([x/count-48,y/count-48]);
+            }
+            return samples;
+          })()`);
+          const expected=[[0,0],[29,0],[0,-29],[-29,0],[0,29],[0,0]];
+          centres.forEach(([x,y],i)=>assert.ok(Math.hypot(x-expected[i][0],y-expected[i][1])<2,
+            'Painted eyes follow travel and return to the viewer: '+JSON.stringify(centres)));
+        }
         await tab.js('('+prepareDeviceScene.toString()+')('+quality+')',90000);
         for(const scene of ['opening','dragon','giants']){
           const row=await tab.js('window.measureDeviceScene('+JSON.stringify(scene)+')',240000);
