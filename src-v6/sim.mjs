@@ -415,9 +415,9 @@ function playerStep(w,input,dt) {
 }
 function obstacle(w,e) {
   for(const l of w.leaves){
-    const dx=e.x-l.x,dy=e.y-l.y,d=Math.hypot(dx,dy);
-    const gap=l.r+e.r-d;
-    if(gap<=0)continue;
+    const dx=e.x-l.x,dy=e.y-l.y,reach=l.r+e.r;
+    if(dx*dx+dy*dy>=reach*reach)continue;
+    const d=Math.hypot(dx,dy),gap=reach-d;
     const nx=d?dx/d:1,ny=d?dy/d:0;
     e.x+=nx*gap;e.y+=ny*gap;
     const inward=e.vx*nx+e.vy*ny;
@@ -593,6 +593,11 @@ function enemyContacts(w,dt,next) {
       const b=es[j];
       if(a.mass<=EPSILON || b.sweepLeft>Math.max(a.beforeX,a.x)+a.r+EPSILON)break;
       if(b.mass<=EPSILON)continue;
+      // Compare swept vertical intervals too. A giant and a distant school
+      // often share columns, even though their paths cannot touch this tick.
+      const extent=a.r+b.r+EPSILON;
+      if(Math.max(a.beforeY,a.y)+extent<Math.min(b.beforeY,b.y)||
+         Math.max(b.beforeY,b.y)+extent<Math.min(a.beforeY,a.y))continue;
       const normal=rimContact(a,b);
       if(!normal)continue;
       const c=contact(w,a,b,next);

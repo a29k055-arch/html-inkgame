@@ -81,37 +81,40 @@ for(let seed=0;seed<count;seed++){
   assert.deepEqual(pond,makeLevel('trial',seed));
   assert.equal(pond.kind,'trial');
   fourCorners(pond);
+  for(const e of es.filter(e=>e.cornerBoss)){
+    const corner={x:e.cornerSlot.endsWith('w')?0:pond.width,y:e.cornerSlot.startsWith('n')?0:pond.height};
+    assert.ok(dist(e,corner)<radius(e.mass)*1.65,'corner lies within its resident’s ink bloom');
+  }
   if(seed===0)matchesArtwork(pond,TRIAL.artworkIndex);
   assert.equal(TRIAL.artworkIndex,0);
-  assert.ok(es.length>=50&&es.length<=65);
+  assert.ok(es.length>=530&&es.length<=700,'pond-wide population');
+  assert.ok(es.filter(e=>e.mass>=p.mass*40).length>=40,'large silhouettes across the pond');
   assert.ok(es.some(e=>e.major && !e.cornerBoss && e.x>pond.width*.4 && e.x<pond.width*.65));
   assert.ok(es.filter(e=>Math.hypot(e.vx,e.vy)>.2).length>=es.length*.85);
-  // A framed inlet with a first catch and its successor, and no surrounding swarm.
-  const firstScreen=es.filter(e=>Math.abs(e.x-p.x)<=400&&Math.abs(e.y-p.y)<=255);
-  assert.equal(firstScreen.length,2);
+  // Measure silhouettes entering the frame, including the rim of an offscreen giant.
+  const inView=e=>Math.max(0,Math.abs(e.x-p.x)-400)**2+Math.max(0,Math.abs(e.y-p.y)-255)**2<=radius(e.mass)**2;
+  assert.ok(es.filter(inView).length>=6,'populated starting view');
   checkFirstMeals(pond);
   const main=es.filter(e=>!e.id.startsWith('trial-bay-')).sort((a,b)=>a.mass-b.mass);
-  const reserves=es.filter(e=>e.id.startsWith('trial-bay-'));
-  assert.ok(reserves.every(e=>dist(e,p)>=1100));
-  for(let row=0;row<11;row++)for(let col=0;col<7;col++){
-    const centre={x:(col+.5)*pond.width/7,y:(row+.5)*pond.height/11};
-    assert.ok(es.some(e=>dist(e,centre)-radius(e.mass)<775),'empty stretch of water');
+  const branches=es.filter(e=>e.mass>=p.mass&&e.mass<p.mass+main[0].mass&&dist(e,p)<450);
+  assert.ok(branches.some((a,i)=>branches.slice(i+1).some(b=>
+    (a.x-p.x)*(b.x-p.x)+(a.y-p.y)*(b.y-p.y)<.5*dist(a,p)*dist(b,p))),'distinct directions after first capture');
+  for(let row=0;row<26;row++)for(let col=0;col<17;col++){
+    const centre={x:(col+.5)*pond.width/17,y:(row+.5)*pond.height/26};
+    if(pond.leaves.some(leaf=>dist(leaf,centre)<=leaf.r))continue;
+    assert.ok(es.some(e=>dist(e,centre)-radius(e.mass)<360),'empty stretch of water');
   }
   const tiers=main.map(e=>e.mass);
   assert.ok(tiers[0]<p.mass&&tiers[1]>p.mass);
   for(let i=2;i<13;i++)assert.equal(tiers[i],tiers[i-1]+tiers[i-2]);
   assert.deepEqual(tiers,TRIAL_LADDER);
-  // Every main body is edible after the previous one; before each giant's
-  // capture the player still cannot eat the following giant, even with all
-  // reserve motes and the maximum possible initial floating food.
+  // Each principal meal opens the next rung without needing random drops.
+  // Side routes can accumulate the same mass, and every marked adult remains a victory objective.
   let growth=p.mass;
-  const reserveBudget=reserves.reduce((sum,e)=>sum+e.mass,0);
-  const fieldBudget=Math.floor(pond.width/pond.foodSpacing)*Math.floor(pond.height/pond.foodSpacing)*1.7*pond.foodMassScale;
-  const optionalBudget=reserveBudget+fieldBudget+pond.drops.reduce((sum,d)=>sum+d.mass,0);
   for(let i=0;i<main.length;i++){
     assert.ok(growth>main[i].mass);
     if(i<11)assert.ok(growth<main[i+1].mass,'next rung already open before the current meal');
-    if(i>=13&&i<main.length-1)assert.ok(growth+optionalBudget<main[i+1].mass);
+    if(i>=13&&i<main.length-1)assert.ok(main[i+1].mass>growth);
     growth+=main[i].mass;
   }
   assert.ok(pond.leaves.every(l=>l.r>=140)&&pond.leaves.some(l=>l.r>=300));

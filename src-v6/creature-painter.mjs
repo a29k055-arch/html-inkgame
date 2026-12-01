@@ -1,3 +1,4 @@
+import {batchDragonLayers} from './dragon-draw.mjs';
 import {LivingPainter,denseDragonMesh,livingSpecies,LIVING_RIGS} from '../src-v5/ink/living-painter.js';
 import {makeCurve,sampleCurve,sampleSmoothFrame} from '../previews/creature-rig/runtime/ink-creature.mjs';
 import {dragonYawRate} from './dragon-turn.mjs';
@@ -258,6 +259,7 @@ export function steerCreature(c,actor) {
     }
     return points;
   };
+  if(c.species==='dragon')batchDragonLayers(c);
   if(c.species==='turtle')articulateTurtle(c);
   if(c.species==='fish')skinFish(c);
   cachePoseMeshes(c);

@@ -1,8 +1,8 @@
 // Runs inside a Chrome tab against the actual packaged modules. Frame intervals
 // include browser scheduling and rasterisation; CPU time only covers JS submission.
-export async function prepareDeviceScene(quality) {
+export async function prepareDeviceScene(quality,rendererPrefix='') {
   const [{createRenderer},{makeLevel},{createWorld,stepWorld,useItem}]=await Promise.all([
-    import(new URL('src-v6/render.mjs',document.baseURI)),
+    import(new URL(rendererPrefix+'src-v6/render.mjs',document.baseURI)),
     import(new URL('src-v6/levels.mjs',document.baseURI)),
     import(new URL('src-v6/sim.mjs',document.baseURI))
   ]);
@@ -25,15 +25,20 @@ export async function prepareDeviceScene(quality) {
     const scale=overview?Math.min(innerWidth/world.width,innerHeight/world.height)*1.12:1.45;
     const camera={x:world.player.x,y:world.player.y,scale};
     const art={artwork:new URL('src-v6/art/paintings/1.webp',document.baseURI).href};
-    const intervals=[],submission=[];
+    const intervals=[],submission=[],simulation=[];
+    let heading=world.player.angle,turnRadians=0;
     let previous;
     for(let i=0;i<96;i++){
       const now=await new Promise(requestAnimationFrame);
       const tick=performance.now();
       stepWorld(world,{x:Math.cos(i*.035),y:Math.sin(i*.035)},1/60);
+      const afterSimulation=performance.now();
+      const delta=world.player.angle-heading;
+      turnRadians+=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)));
+      heading=world.player.angle;
       camera.x=world.player.x;camera.y=world.player.y;
       renderer.render(world,camera,art);
-      if(i>=24){intervals.push(now-previous);submission.push(performance.now()-tick);}
+      if(i>=24){intervals.push(now-previous);submission.push(performance.now()-tick);simulation.push(afterSimulation-tick);}
       previous=now;
     }
     const quantiles=values=>{
@@ -41,6 +46,8 @@ export async function prepareDeviceScene(quality) {
       return [.5,.95].map(q=>Number(values[Math.ceil(q*values.length)-1].toFixed(1)));
     };
     return {scene,form:world.player.form,enemies:world.enemies.length,frameMs:quantiles(intervals),
-      submissionMs:quantiles(submission),samples:intervals.length,backend:window.bokuMetrics.backend};
+      submissionMs:quantiles(submission),simulationMs:quantiles(simulation),samples:intervals.length,
+      over50ms:intervals.filter(ms=>ms>50).length,turnRadians:Number(turnRadians.toFixed(3)),
+      endPosition:[world.player.x,world.player.y].map(v=>Number(v.toFixed(2))),backend:window.bokuMetrics.backend};
   };
 }

@@ -1,3 +1,5 @@
+import {installDragonWake} from './dragon-wake.mjs';
+
 // V6-only presentation of the original V5 density/velocity field. The solver,
 // material and living silhouette emission remain unchanged. A finite fluid
 // window must fade to transparent before it can be deposited on world paper.
@@ -61,6 +63,7 @@ export function installPondDisplay(fluid,shortWake){
   const show=compile(display);
   let move;
   try{move=compile(reproject);}catch(error){g.deleteProgram(show);throw error;}
+  try{installDragonWake(fluid,compile);}catch(error){console.warn('Dragon uses the native shape shader',error);}
   const sampler=g.createSampler();
   g.samplerParameteri(sampler,g.TEXTURE_MIN_FILTER,g.LINEAR);
   g.samplerParameteri(sampler,g.TEXTURE_MAG_FILTER,g.LINEAR);

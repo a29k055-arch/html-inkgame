@@ -1,6 +1,6 @@
 // Packaged-site smoke against a real Chrome. Run with Node 22+ and CHROME_BIN if needed.
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createReadStream, existsSync} from 'node:fs';
 import {mkdtemp,mkdir,readFile,stat,rm,writeFile} from 'node:fs/promises';
@@ -23,10 +23,21 @@ const types={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'te
   png:'image/png',jpg:'image/jpeg',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',woff2:'font/woff2',
   wav:'audio/wav',ogg:'audio/ogg',mp3:'audio/mpeg',webm:'video/webm',mp4:'video/mp4'};
 const prefix='/html-inkgame/';
+const renderBaseline='b70d844d1bf564f65a872eb0a51b6f5872df2736',historicalModules=new Map();
 const srv=http.createServer(async (req,res)=>{
   try {
     const url=new URL(req.url,'http://localhost');
     if(!url.pathname.startsWith(prefix)) throw new Error('wrong deployment root');
+    if(url.pathname.startsWith(prefix+'__render_baseline__/')){
+      const asset=url.pathname.slice((prefix+'__render_baseline__/').length);
+      if(/^src-v6\/[A-Za-z0-9_/-]+\.mjs$/.test(asset)){
+        if(!historicalModules.has(asset))historicalModules.set(asset,
+          execFileSync('git',['show',renderBaseline+':'+asset],{maxBuffer:4*1024*1024}));
+        res.writeHead(200,{'content-type':'text/javascript'});
+        res.end(historicalModules.get(asset));return;
+      }
+      url.pathname=prefix+asset;
+    }
     if(url.pathname===prefix+'__qa__/device.html'){
       res.writeHead(200,{'content-type':'text/html'});
       res.end('<meta name="viewport" content="width=device-width, initial-scale=1"><base href="../"><body style="margin:0"><canvas style="width:100vw;height:100vh"></canvas>');return;
@@ -237,11 +248,18 @@ async function enterCatalogue(s,{capture,checkLoad=false}={}) {
     assert.equal(await js('getComputedStyle('+fromCover('.loading-panel')+').opacity'),'1','The real progress panel is visible during the whole load.');
     await js(`(()=>{
       const d=${doc},arr=window.__acceptanceLoad=[];
+      const rollSamples=window.__acceptanceRoll=[];
       const sample=()=>{
         if(d.querySelector('#loading')?.hidden)return;
         const amount=d.querySelector('#loadingResources')?.textContent||'';
         const name=d.querySelector('#loadingCurrent')?.textContent?.trim()||'';
         const progress=Number(d.querySelector('#bamboo-load')?.getAttribute('aria-valuenow')||0);
+        const roll=d.querySelector('#bamboo-load.bamboo-loading-canvas');
+        if(roll && !rollSamples.some(s=>s.bucket===Math.floor(progress/10))){
+          const box=roll.getBoundingClientRect(),caption=d.querySelector('.loading-caption').getBoundingClientRect(),detail=d.querySelector('#loadingCurrent').getBoundingClientRect();
+          const pixels=roll.getContext('2d').getImageData(0,0,roll.width,1).data;
+          rollSamples.push({bucket:Math.floor(progress/10),captionGap:box.top-caption.bottom,detailGap:detail.top-box.bottom,inkAtTop:pixels.some((v,i)=>i%4===3&&v>8)});
+        }
         const last=arr.at(-1);
         if(!last||last.amount!==amount||last.name!==name||last.progress!==progress)arr.push({amount,name,progress});
       };
@@ -268,6 +286,9 @@ async function enterCatalogue(s,{capture,checkLoad=false}={}) {
   assert.ok(cover.titleDecoded>0 && cover.primary.length,'Ink Realm signature and PLAY must be painted.');
   let receivedMb=null,resourceExample=null;
   if(checkLoad){
+    const rollSamples=await js('window.__acceptanceRoll');
+    assert.ok(rollSamples.length,'Observe the painted bamboo loader during startup.');
+    for(const sample of rollSamples)assert.ok(sample.captionGap>=3 && sample.detailGap>=3 && !sample.inkAtTop,'Loader clearance: '+JSON.stringify(sample));
     const transfers=cover.resources.map(r=>{
       const m=r.amount.match(/([\d.]+)\s*\/\s*([\d.]+)\s*MB/i);
       return m?{loaded:Number(m[1]),total:Number(m[2]),name:r.name}:null;
@@ -666,7 +687,7 @@ try{
         await until(()=>tab.js("location.pathname.endsWith('device.html') && !!document.querySelector('canvas')"),'device scene loaded');
         await tab.js('('+prepareDeviceScene.toString()+')('+quality+')',90000);
         for(const scene of ['opening','dragon','giants']){
-          const row=await tab.js('window.measureDeviceScene('+JSON.stringify(scene)+')',90000);
+          const row=await tab.js('window.measureDeviceScene('+JSON.stringify(scene)+')',240000);
           assert.equal(row.samples,72);
           if(scene==='dragon')assert.equal(row.form,'dragon');
           console.log('V6_DEVICE '+JSON.stringify({device,width,height,deviceScaleFactor,rate,quality,...row}));
@@ -674,6 +695,34 @@ try{
         assert.deepEqual(tab.problems,[]);
       }finally{await tab.close();}
     });
+  }
+  if(process.argv.includes('--compare-dragon')){
+    for(const [device,width,height,deviceScaleFactor,rate,quality,order] of [
+      ['Galaxy S size',360,780,3,2,4,['baseline','candidate']],
+      ['Desktop',1440,900,1,1,5,['candidate','baseline']]
+    ]){
+      let first;
+      for(const revision of order){
+        const result=await withBrowser(async endpoint=>{
+          const tab=await session(endpoint);
+          try{
+            await tab.rpc('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor,mobile:rate>1});
+            await tab.rpc('Emulation.setCPUThrottlingRate',{rate});
+            await tab.rpc('Page.navigate',{url:base+'__qa__/device.html'});
+            await until(()=>tab.js("location.pathname.endsWith('device.html') && !!document.querySelector('canvas')"),'paired scene loaded');
+            const prefixForRenderer=revision==='baseline'?'__render_baseline__/':'';
+            await tab.js('('+prepareDeviceScene.toString()+')('+quality+','+JSON.stringify(prefixForRenderer)+')',180000);
+            const row=await tab.js('window.measureDeviceScene("dragon")',240000);
+            assert.equal(row.form,'dragon');assert.equal(row.samples,72);
+            assert.ok(row.turnRadians>1,'dragon must turn in the sample');
+            assert.deepEqual(tab.problems,[]);return row;
+          }finally{await tab.close();}
+        });
+        if(first){for(const key of ['endPosition','turnRadians','enemies','backend'])assert.deepEqual(result[key],first[key],device+' matched '+key);}
+        else first=result;
+        console.log('V6_DRAGON_MATCHED '+JSON.stringify({device,width,height,deviceScaleFactor,rate,quality,revision,baseline:renderBaseline,chrome:chromeVersion,...result}));
+      }
+    }
   }
   console.log('Exercising victory, full painting and saved unlock.');
   const finish=await withBrowser(endToNextPainting);

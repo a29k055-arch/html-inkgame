@@ -4,7 +4,7 @@ import {setupGallery} from '../src-v5/ui/gallery-records.js';
 import {applyTranslations,setLanguage,getLanguage,t,artTitle} from '../src-v5/ui/i18n.js';
 import {defaultPreferences,normalizePreferences,homeQuality} from './preferences.mjs';
 import {POND_ARTWORKS} from './artworks.mjs';
-import {createBambooLoader} from '../assets/ui/bamboo-scroll/bamboo-scroll.js?v=4296ecc';
+import {createBambooLoader} from '../assets/ui/bamboo-scroll/bamboo-scroll.js?v=roll-clearance-2';
 import {coverSettings,updateSettings,galleryIDs,unlockedArtworks,resetPondSave} from './opening-save.mjs';
 import {enhanceSettingsSelects} from './settings-select.mjs';
 
@@ -61,7 +61,7 @@ function fail(error){
 }
 const visualAssets=Promise.all([
  loader.track('title',Promise.all([...$('home').querySelectorAll('.title-mark img')].map(img=>img.decode())),{required:true}),
- loader.track('bamboo',createBambooLoader(progressCanvas).then(obj=>{bamboo=obj;progressCanvas.setAttribute('role','progressbar');}),{required:true})
+ loader.track('bamboo',createBambooLoader(progressCanvas,{fitCanvas:true}).then(obj=>{bamboo=obj;progressCanvas.setAttribute('role','progressbar');}),{required:true})
 ]);
 visualAssets.catch(fail);
 function updateBoot(){

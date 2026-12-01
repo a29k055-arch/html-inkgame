@@ -10,6 +10,7 @@ export function createFoodField(width,height,spacing,seed,massScale=1){
   if(!spacing)return null;
   const columns=Math.max(1,Math.floor(width/spacing)),rows=Math.max(1,Math.floor(height/spacing));
   const field={columns,rows,massScale,cw:width/columns,ch:height/rows,slots:new Array(columns*rows),
+    rowWords:Math.ceil(columns/32),occupied:new Uint32Array(rows*Math.ceil(columns/32)),
     vacant:[],regrowAt:0,rng:(seed^0x63a77521)>>>0,count:columns*rows,
     time:0,phase:(seed>>>0)%301,tileColumns:Math.ceil(columns/12),flows:[],
     version:0,tileVersions:new Uint32Array(Math.ceil(columns/12)*Math.ceil(rows/12))};
@@ -30,6 +31,8 @@ function plant(f,i){
   const flake={id:'flake-'+i,slot:i,x,y,homeX:x,homeY:y,r:4.4+(MAX_FIELD_RADIUS-4.4)*size,mass:(.50+1.20*size)*f.massScale,
     shape,rot,rot0:rot,alpha:.42+.30*random(f),ready:true,
     tileX:Math.floor((i%f.columns)/12),tileY:Math.floor(i/f.columns/12),lane:i%3};
+  const col=i%f.columns;
+  f.occupied[Math.floor(i/f.columns)*f.rowWords+(col>>>5)]|=1<<(col&31);
   f.slots[i]=sampleFood(f,flake);
   changedTile(f,flake);
 }
@@ -60,6 +63,24 @@ export function* visibleFood(f,left,top,right,bottom){
   const col0=clamp(Math.floor(left/f.cw),0,f.columns-1),col1=clamp(Math.floor(right/f.cw),0,f.columns-1);
   const row0=clamp(Math.floor(top/f.ch),0,f.rows-1),row1=clamp(Math.floor(bottom/f.ch),0,f.rows-1);
   for(let row=row0;row<=row1;row++){
+    // Giant bodies visit many harvested cells every tick. Jump directly to
+    // the next occupied slot, preserving the original row-major meal order.
+    if(col1-col0>=12){
+      for(let word=col0>>>5;word<=(col1>>>5);word++){
+        let bits=f.occupied[row*f.rowWords+word];
+        if(word===(col0>>>5))bits&=~0<<(col0&31);
+        if(word===(col1>>>5))bits&=0xffffffff>>>(31-(col1&31));
+        while(bits){
+          const bit=31-Math.clz32(bits&-bits);
+          bits&=bits-1;
+          const d=f.slots[row*f.columns+word*32+bit];
+          if(!d)continue;
+          sampleFood(f,d);
+          if(d.x>=left && d.x<=right && d.y>=top && d.y<=bottom)yield d;
+        }
+      }
+      continue;
+    }
     for(let col=col0;col<=col1;col++){
       const d=f.slots[row*f.columns+col];
       if(d){
@@ -77,6 +98,8 @@ function changedTile(f,d){
 
 export function removeFood(f,d){
   if(f.slots[d.slot]!==d)return;
+  const col=d.slot%f.columns;
+  f.occupied[Math.floor(d.slot/f.columns)*f.rowWords+(col>>>5)]&=~(1<<(col&31));
   f.slots[d.slot]=null;f.vacant.push(d.slot);f.count--;changedTile(f,d);
 }
 

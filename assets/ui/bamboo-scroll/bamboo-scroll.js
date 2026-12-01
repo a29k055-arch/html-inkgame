@@ -258,7 +258,7 @@ export function createLevelScroll(viewport, levels, onSelect = () => {}, options
  * Every vertex is attached to the same material-coordinate index throughout
  * unrolling. A slat that crosses the tangent is still one slat.
  */
-export function buildBambooGeometry(width, height, value) {
+export function buildBambooGeometry(width, height, value, fitCanvas = false) {
   const progress = clamp(value);
   const w = Math.max(1,width), h = Math.max(1,height);
   // One radial turn is one bamboo thickness. Keep the entire roll in view.
@@ -269,7 +269,8 @@ export function buildBambooGeometry(width, height, value) {
   const left = Math.min(radiusLimit+8,w*.42);
   const right = Math.max(left,w-10);
   const length = right-left;
-  const baseline = h-19-thickness/2;
+  const inset = fitCanvas ? clamp((h-32)/4,2,19) : 19;
+  const baseline = h-inset-thickness/2;
   const count = Math.max(2,Math.round(length/(thickness*1.75)));
   const slatLength = length/count;
   const laid = progress*length;
@@ -318,7 +319,7 @@ export function buildBambooGeometry(width, height, value) {
 /** Draw one continuous bamboo manuscript unrolling from left to right.
  * External loader calls setProgress(0..1). No simulated completion is inherent.
  */
-export async function createBambooLoader(canvas) {
+export async function createBambooLoader(canvas, {fitCanvas = false} = {}) {
   const load = src => new Promise((resolve,reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -343,7 +344,7 @@ export async function createBambooLoader(canvas) {
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,w,h);
-    const {joints,thickness:thick,count,left,right,baseline} = buildBambooGeometry(w,h,progress);
+    const {joints,thickness:thick,count,left,right,baseline} = buildBambooGeometry(w,h,progress,fitCanvas);
     const ground=baseline+thick/2;
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#b8a88c80';

@@ -6,7 +6,7 @@ import {canEat,magnetReach} from './sim.mjs';
 import {createEnemyArt} from './enemy-art.mjs';
 import {createGround,createPondInk} from './pond-ink.mjs';
 import {defaultQuality,qualityLevel,profile} from './preferences.mjs';
-import {lightInk,simpleAnimals} from './light-ink.mjs';
+import {lightInk,simpleAnimals,prepareLightDragon} from './light-ink.mjs';
 import {drawSpiritEyes} from './spirit-eyes.mjs';
 
 const TAU=Math.PI*2;
@@ -241,7 +241,7 @@ export function createRenderer(canvas) {
   const renderProfile=()=>({...profile(quality),resolution,paint:resolution===720?1280:2560,wetContact:quality===5,showRim,rimOpacity});
   const prepare=()=>{
     basic??=Promise.all([preloadPlants(),enemyArt.ready]);
-    if(quality<4)return basic;
+    if(quality<4)return Promise.all([basic,prepareLightDragon(LIVING_RIGS.dragon)]);
     if(!preparation)preparation=Promise.all([preloadLivingCreatures(),basic,enemyArt.prepareFull()])
       .then(async ([loaded])=>{await prepareDragonGlide(loaded);assets=loaded;})
       .catch(e=>{preparation=null;throw e;});
@@ -321,7 +321,10 @@ export function createRenderer(canvas) {
       pixelScale:view.scale*Math.min(devicePixelRatio||1,resolution/Math.min(canvas.clientWidth,canvas.clientHeight))};
     ground.bounds=bounds;
     const foods=[];
-    for(const d of w.drops)foods.push({x:d.x,y:d.y,r:d.r,rot:d.angle||0,alpha:d.ready?.74:.28,shape:d.shape||'circle'});
+    for(const d of w.drops){
+      if(d.x+d.r<bounds.left||d.x-d.r>bounds.right||d.y+d.r<bounds.top||d.y-d.r>bounds.bottom)continue;
+      foods.push({x:d.x,y:d.y,r:d.r,rot:d.angle||0,alpha:d.ready?.74:.28,shape:d.shape||'circle'});
+    }
     return {player:hero,entities:[hero,...animals,...w.enemies],items:plants,foods,
       waves:[],speed:()=>w.speed,magnetField:{active:hero.effects.magnet,reach:w.player.r+magnetReach(w.player)}};
   }

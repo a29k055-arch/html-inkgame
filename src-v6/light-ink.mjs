@@ -1,6 +1,15 @@
 import {getRigIcon} from './rig-icons.mjs';
 import {dragonYawRate} from './dragon-turn.mjs';
 const sprites=new Map(),spriteCircles=new WeakMap();
+function rigImage(id){
+  if(!sprites.has(id)){const im=new Image();im.decoding='async';im.src=getRigIcon(id);sprites.set(id,im);}
+  return sprites.get(id);
+}
+export async function prepareLightDragon(id){
+  const im=rigImage(id);
+  try{await im.decode();}catch{return;}
+  if(im.naturalWidth)spriteCircle(im,true);
+}
 function spriteCircle(image,dragon=false){
   if(spriteCircles.has(image))return spriteCircles.get(image);
   const w=image.naturalWidth,h=image.naturalHeight,c=document.createElement('canvas');
@@ -8,26 +17,46 @@ function spriteCircle(image,dragon=false){
   const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);
   const pixels=ctx.getImageData(0,0,w,h).data;
   let minX=w,minY=h,maxX=0,maxY=0;
+  const tops=new Int32Array(w).fill(h),bottoms=new Int32Array(w).fill(-1);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(pixels[(y*w+x)*4+3]){
+    if(y<tops[x])tops[x]=y;bottoms[x]=y;
     minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
   }
   const cx=(maxX+minX+1)/2,cy=(maxY+minY+1)/2;
   const fx=(cx+maxX+1)/2;
   let r=1,frontRadius=1;
-  for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
-    if(!pixels[(y*w+x)*4+3])continue;
-    r=Math.max(r,Math.hypot(x+.5-cx,y+.5-cy)+.71);
-    if(dragon&&x+.5>=cx)frontRadius=Math.max(frontRadius,Math.hypot(x+.5-fx,y+.5-cy)+.71);
+  // In a column the farthest opaque pixel is always its top or bottom.
+  for(let x=minX;x<=maxX;x++){
+    if(bottoms[x]<0)continue;
+    const dy=Math.max(Math.abs(tops[x]+.5-cy),Math.abs(bottoms[x]+.5-cy));
+    r=Math.max(r,Math.hypot(x+.5-cx,dy)+.71);
+    if(dragon&&x+.5>=cx)frontRadius=Math.max(frontRadius,Math.hypot(x+.5-fx,dy)+.71);
   }
   c.width=c.height=1;
-  const circle={x:cx,y:cy,r,front:{x:fx,y:cy,r:frontRadius}};spriteCircles.set(image,circle);return circle;
+  const circle={x:cx,y:cy,r,front:{x:fx,y:cy,r:frontRadius}};
+  if(dragon){
+    circle.strips=new Map();
+    for(const count of [8,12,16,24]){
+      const bands=[];
+      for(let i=0;i<count;i++){
+        const left=Math.round(w*i/count),right=Math.round(w*(i+1)/count);
+        let first=h,last=-1;
+        for(let x=Math.max(0,left-1);x<Math.min(w,right+2);x++){
+          first=Math.min(first,tops[x]);last=Math.max(last,bottoms[x]);
+        }
+        if(last>=first){const top=Math.max(0,first-2);bands.push({left,right,top,height:Math.min(h,last+3)-top});}
+      }
+      circle.strips.set(count,bands);
+    }
+  }
+  spriteCircles.set(image,circle);return circle;
 }
 const TAU=Math.PI*2;
 // The inexpensive dragon uses the same ink silhouette, distorted continuously
 // in source pixels. Adjacent strips share their endpoint so the neck never
 // hinges away from the skull, and the turn reaches the tail after the head.
-function swimDragon(c,im,fit,scale,time,state,zoom){
-  const w=im.naturalWidth,h=im.naturalHeight;
+function swimDragon(c,im,fit,scale,time,state,zoom,bands){
+  const w=im.naturalWidth;
   c.scale(scale,scale);c.translate(-fit.x,-fit.y);
   const offset=x=>{
     const s=1-x/w;
@@ -35,27 +64,20 @@ function swimDragon(c,im,fit,scale,time,state,zoom){
     const curve=state.neck*(1-s)*(1-s)+2*state.body*s*(1-s)+state.tail*s*s;
     return w*s*s*(.16*curve+.018*Math.sin(s*TAU-time*2.2));
   };
-  let left=0,y=offset(0);
-  const strips=Math.min(24,Math.max(8,Math.ceil(w*scale*zoom/24)));
-  for(let i=1;i<=strips;i++){
-    const right=Math.round(w*i/strips),width=right-left,next=offset(right);
-    if(width>0){
-      c.save();c.translate(left,y);c.transform(1,(next-y)/width,0,1,0,0);
-      // Sample a one-source-pixel overlap to cover subpixel raster seams.
-      const extent=Math.min(w-left,width+.65);
-      c.drawImage(im,left,0,extent,h,0,0,extent,h);c.restore();
-    }
-    left=right;y=next;
+  const span=w*scale*zoom,count=span<192?8:span<288?12:span<384?16:24;
+  for(const {left,right,top,height} of bands.get(count)){
+    const width=right-left;
+    if(width<=0)continue;
+    const y=offset(left),next=offset(right);
+    c.save();c.translate(left,y);c.transform(1,(next-y)/width,0,1,0,0);
+    const extent=Math.min(w-left,width+.65);
+    c.drawImage(im,left,top,extent,height,0,top,extent,height);c.restore();
   }
 }
 export function simpleAnimals(art,quality){
-  function image(id){
-    if(!sprites.has(id)){const im=new Image();im.decoding='async';im.src=getRigIcon(id);sprites.set(id,im);}
-    return sprites.get(id);
-  }
   const orientations=new WeakMap();
   function animal(c,e,species,id){
-    const im=image(id);if(!im.complete||!im.naturalWidth)return;
+    const im=rigImage(id);if(!im.complete||!im.naturalWidth)return;
     const dragon=species==='dragon',whole=spriteCircle(im,dragon);
     const fit=dragon&&e.form?whole.front:whole,scale=e.r*(dragon?.94:.97)/fit.r;
     const length=im.naturalWidth*scale,h=im.naturalHeight*scale;
@@ -78,7 +100,7 @@ export function simpleAnimals(art,quality){
     state.time=time;
     const angle=state.angle;
     if(dragon){
-      c.rotate(angle);swimDragon(c,im,fit,scale,time,state,this.camera.scale);c.restore();return;
+      c.rotate(angle);swimDragon(c,im,fit,scale,time,state,this.camera.scale,whole.strips);c.restore();return;
     }
     c.rotate(angle+Math.sin(time*4)*.035);
     if(species==='shrimp'&&Math.cos(angle)<0)c.scale(1,-1);
