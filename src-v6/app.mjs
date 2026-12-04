@@ -1,4 +1,4 @@
-import {createWorld,stepWorld,useItem} from './sim.mjs';
+import {canEat,createWorld,isMajorEnemy,stepWorld,useItem} from './sim.mjs';
 import {makeLevel,LEVELS,TUTORIALS,TRIAL} from './levels.mjs';
 import {advanceTutorialBeat,createTutorial,updateTutorial,tutorialHint,tutorialFocus} from './tutorial.mjs';
 import {showLessonBeat} from './lesson-scenes.mjs';
@@ -116,7 +116,8 @@ function refresh(force=false){
   if(!world)return;
   const p=world.player;
   if(Math.max(p.mass,world.largest)>scaleMax*.97)scaleMax=Math.ceil(Math.max(p.mass,world.largest)*1.22);
-  ui.update({painted:world.painting?.fraction,paintedEnough:world.painting?.nearlyComplete,majors:world.majorRemaining,mass:p.mass,maxMass:world.largest,scaleMax,elapsed:world.time,items:p.inventory,form:p.form,formRemaining:p.formTime,actionHeld:p.emitting});
+  const edibleMajor=!tutorial&&world.majorRemaining>0&&world.enemies.some(e=>isMajorEnemy(e)&&canEat(p,e));
+  ui.update({painted:world.painting?.fraction,paintedEnough:world.painting?.nearlyComplete,majors:world.majorRemaining,edibleMajor,won:world.status==='won',mass:p.mass,maxMass:world.largest,scaleMax,elapsed:world.time,items:p.inventory,form:p.form,formRemaining:p.formTime,actionHeld:p.emitting});
   showLessonBeat(tutorial);
   const hint=tutorial?tutorialHint(tutorial,ui.lang,matchMedia('(pointer:coarse)').matches,movement):'';
   if(hint!==lastHint||force){lastHint=hint;ui.hint(hint);}

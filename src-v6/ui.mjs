@@ -11,6 +11,11 @@ const artwork = n => new URL('./art/paintings/' + n + '.webp',import.meta.url).h
 export const paintings = POND_ARTWORKS.map(a=>artwork(a.id));
 const icons = Object.fromEntries(['fish','shrimp','turtle','dragon'].map(n=>[n,new URL('./art/'+n+'-icon.webp',import.meta.url).href]));
 const translations = {
+  growGoal:['吸收蓝圈敌人，壮大墨滴','水色の敵を吸収して大きくなろう','Grow by absorbing blue rivals'],
+  huntGoal:['已有大敌变蓝，可以吸收','水色になった大きな敵を吸収しよう','A large rival is ready to absorb'],
+  huntLast:['收尾 · 吸尽最后一个大敌','あと大きな敵を1体吸収','Finish · absorb the last large rival'],
+  huntRemaining:['收尾 · 吸尽大敌，还剩 {n} 个','あと大きな敵を{n}体吸収','Finish · absorb {n} more large rivals'],
+  paintGoal:['收尾 · 游过画中留白','仕上げに余白を泳ごう','Finish · swim across blank paper'],
   backCover:['返回主页','タイトルに戻る','Back to title'],
   paintingHint:['滚轮或双指缩放 · 拖动平移','ホイールかピンチで拡大・縮小、ドラッグで移動','Scroll or pinch to zoom · drag to pan'],
   paintingDone:['继续','進む','Continue'],paintingReset:['适合屏幕','全体を表示','Fit to screen'],
@@ -33,7 +38,9 @@ const translations = {
   mouse:['按住水面拖动来游动；滚轮缩放。按住 Shift 或空格使用交互键，数字键 1–3 使用已收集的道具。','水面をドラッグして移動、ホイールで拡大・縮小します。Shiftキーかスペースキーを押し続けると墨や泡が出ます。アイテムは数字キーの1～3で使えます。','Hold and drag on the water to swim. Scroll to zoom. Hold Shift or Space to jet ink or blow bubbles. Use items with 1–3.'],
   touch:['在水面拖动来游动，双指捏合缩放。按住右下按钮喷墨或吐泡，轻点右侧圆格使用道具。','水面をドラッグして移動、2本の指で拡大・縮小します。右下のボタンを長押しすると墨や泡が出ます。アイテムは右のアイコンをタップして使います。','Drag on the water to swim and pinch to zoom. Hold the lower-right button to jet ink or blow bubbles. Tap a circle on the right to use an item.'],
   won:['画卷已揭','絵が完成しました','Painting revealed'],lost:['墨量已尽','墨が尽きました','Ink depleted'],studied:['习墨完成','チュートリアル完了','Lesson complete'],
-  nextPond:['进入下一幅','次のステージへ','Next painting'],firstPond:['进入第一幅画','最初の絵に入る','Enter the first painting'],
+  nextPond:['进入画卷 {n}','ステージ {n} へ','Enter painting {n}'],firstPond:['进入第一幅画','最初の絵に入る','Enter the first painting'],
+  nextAvailable:['画卷 {n} 已开放','ステージ {n} がプレイできます','Painting {n} is open'],
+  viewResult:['查看通关结果','クリア結果を見る','View results'],
   enterTrial:['进入体验关卡','体験ステージへ','Enter trial pond'],
   restart:['重新开始','最初からやり直す','Restart'],
   retry:['重玩本关','このステージをもう一度','Replay level'],
@@ -94,7 +101,13 @@ export function createUI(actions={}) {
   const slots=[];
   let artGeneration=0;
   const viewing=new PondPaintingView($('paintingView'),{
-    translate:text,frameDuration:reduced?0:1100,flashDuration:reduced?0:450,
+    translate:key=>{
+      if(key==='paintingDone')return text('viewResult');
+      if(key==='paintingHint'&&ended?.won&&activeKind==='level'&&activeIndex+1<LEVELS.length){
+        return text('nextAvailable',{n:String(activeIndex+2).padStart(2,'0')})+' · '+text(key);
+      }
+      return text(key);
+    },frameDuration:reduced?0:1100,flashDuration:reduced?0:450,
     onDone(){if(ended&&!ending.open)ending.showModal();}
   });
   const unlocked=meta=>progress.allPaintingsOpen||meta.kind==='tutorial'||meta.index===0||progress.levels.includes(meta.index-1);
@@ -152,28 +165,42 @@ export function createUI(actions={}) {
     lastData=data;
     const {mass=0,maxMass=0,scaleMax=1,items=[],form,formRemaining=0,actionHeld=false}=data;
     const pct=n=>Math.max(0,Math.min(100,100*n/Math.max(1,scaleMax)))+'%';
-    $('mass-value').textContent=String(Math.round(mass));$('rival-value').textContent=String(Math.round(maxMass));
-    $('revealProgress').value=Math.min(1,mass/Math.max(1,scaleMax));$('mass-marker').style.left=pct(maxMass);$('mass-marker').hidden=!maxMass;
+    setHudText('mass-value',String(Math.round(mass)));setHudText('rival-value',String(Math.round(maxMass)));
+    const bar=$('revealProgress'),marker=$('mass-marker'),ratio=Math.min(1,mass/Math.max(1,scaleMax));
+    if(bar.value!==ratio)bar.value=ratio;
+    const markerPosition=pct(maxMass);
+    if(marker.style.left!==markerPosition)marker.style.left=markerPosition;
+    if(marker.hidden!==!maxMass)marker.hidden=!maxMass;
     const bubbles=form==='fish'||form==='dragon';
     const actionName=text(bubbles?'bubble':'release');
-    $('action').setAttribute('aria-label',actionName);$('action').title=actionName;
-    $('action-name').textContent=actionName;
+    if($('action').title!==actionName){
+      $('action').setAttribute('aria-label',actionName);$('action').title=actionName;
+    }
+    setHudText('action-name',actionName);
     const actionIcon=$('action-icon'),mode=bubbles?'bubble':'surge';
     if(actionIcon.dataset.mode!==mode){
       actionIcon.dataset.mode=mode;
       actionIcon.innerHTML=bubbles?'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="20" r="8"/><circle cx="23" cy="9" r="4.5"/><circle cx="24" cy="24" r="2.2"/></svg>':inkIcon('surge');
     }
-    $('timer').textContent=formatTime(data.elapsed);
+    setHudText('timer',formatTime(data.elapsed));
     const leading=activeKind!=='tutorial' && mass>maxMass;
-    $('own-label').textContent=text(leading?'inLead':'own');
+    const goal=$('pond-objective');
+    if(!goal.hidden){
+      let stage=data.edibleMajor?'huntGoal':'growGoal';
+      if(leading)stage=data.majors>0?(data.majors===1?'huntLast':'huntRemaining'):'paintGoal';
+      if(data.won)stage='won';
+      const objective=text(stage,{n:data.majors});
+      if(goal.textContent!==objective)goal.textContent=objective;
+    }
+    setHudText('own-label',text(leading?'inLead':'own'));
     $('paint-goal').dataset.done=String(Boolean(data.paintedEnough));
     $('paint-goal').hidden=activeKind==='tutorial';
     $('major-count').hidden=activeKind==='tutorial';
-    $('major-count').textContent=text('majorCount',{n:data.majors??0});
-    $('paint-value').textContent=Math.floor((data.painted||0)*100)+'%';
+    setHudText('major-count',text('majorCount',{n:data.majors??0}));
+    setHudText('paint-value',Math.floor((data.painted||0)*100)+'%');
     $('action').dataset.held=String(Boolean(actionHeld));
     $('active-form').hidden=!icons[form]||formRemaining<=0;
-    if(!$('active-form').hidden){$('form-name').textContent=text(form);$('form-time').textContent=Math.ceil(formRemaining)+' s';}
+    if(!$('active-form').hidden){setHudText('form-name',text(form));setHudText('form-time',Math.ceil(formRemaining)+' s');}
     slots.forEach((el,i)=>{
       const item=items[i],type=typeof item==='string'?item:item?.type;
       el.hidden=!icons[type];
@@ -186,18 +213,24 @@ export function createUI(actions={}) {
       }
     });
   }
+  function setHudText(id,value){
+    const element=$(id);
+    if(element.textContent!==value)element.textContent=value;
+  }
   function begin(kind,index){
     artGeneration++;viewing.hide();activeKind=kind;activeIndex=index;playing=true;paused=false;ended=null;lastData=null;lastHint='';
     closeDialog(settings);closeDialog(ending);library.hidden=true;field.hidden=false;
+    $('pond-objective').hidden=kind==='tutorial';
+    $('revealMeter').classList.toggle('with-objective',kind!=='tutorial');
     $('lesson').hidden=kind!=='tutorial';$('skip-step').hidden=kind!=='tutorial';$('lesson-line').textContent='';
     $('lesson').querySelector('.lesson-echo')?.remove();
     $('active-form').hidden=true;document.body.style.overflow='hidden';localize();
     $('world').focus({preventScroll:true});
   }
-  function home(){
+  function home(group,index=0){
     artGeneration++;viewing.hide();closeDialog(ending);closeDialog(settings);ended=null;paused=false;playing=false;
     lastData=null;lastHint='';field.hidden=true;library.hidden=false;document.body.style.overflow='';
-    catalogue.close();localize();
+    localize();catalogue.open(group,index);
   }
   function complete(kind,index){
     const meta=stageList(kind)[index];if(!meta)return;
@@ -217,7 +250,11 @@ export function createUI(actions={}) {
     if(lesson){btn.textContent=text('enterTrial');btn.onclick=()=>go('trial',0);}
     else if(!won){btn.textContent=text('retry');btn.onclick=()=>actions.onRetry?.();}
     else if(activeKind==='trial'){btn.textContent=text('firstPond');btn.onclick=()=>go('level',0);}
-    else if(activeIndex<LEVELS.length-1){btn.textContent=text('nextPond');btn.onclick=()=>go('level',activeIndex+1);}
+    else if(activeIndex<LEVELS.length-1){
+      const n=String(activeIndex+2).padStart(2,'0');
+      $('end-note').textContent+=' · '+text('nextAvailable',{n});
+      btn.textContent=text('nextPond',{n});btn.onclick=()=>go('level',activeIndex+1);
+    }
     else{btn.textContent=text('return');btn.onclick=()=>actions.onLeave?.();}
     $('end-replay').hidden=!won;
     $('end-home').hidden=!lesson&&won&&activeKind==='level'&&activeIndex===LEVELS.length-1;
@@ -270,7 +307,7 @@ export function createUI(actions={}) {
   $('skip-step').onclick=()=>actions.onNextTutorial?.();
   localize();
   return {home,begin,transition,complete,result,update:hud,setPaused:pausedState,openSettings,setLanguage:chooseLang,
-    openCatalogue(group,index=0){home();catalogue.open(group,index);},
+    openCatalogue:home,
     get allPaintingsOpen(){return LEVELS.every(unlocked);},
     unlockAllPaintings(){progress.allPaintingsOpen=true;write();catalogue.update();},
     hint(value){

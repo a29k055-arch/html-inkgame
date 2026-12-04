@@ -48,6 +48,7 @@ export async function prepareDeviceScene(quality,rendererPrefix='') {
     return {scene,form:world.player.form,enemies:world.enemies.length,frameMs:quantiles(intervals),
       submissionMs:quantiles(submission),simulationMs:quantiles(simulation),samples:intervals.length,
       over50ms:intervals.filter(ms=>ms>50).length,turnRadians:Number(turnRadians.toFixed(3)),
+      pigmentMarks:window.bokuMetrics.pigmentMarks,inkBudget:window.bokuMetrics.inkBudget,
       endPosition:[world.player.x,world.player.y].map(v=>Number(v.toFixed(2))),backend:window.bokuMetrics.backend};
   };
 }

@@ -7,9 +7,7 @@ export const QUALITY_LEVELS={
 };
 export const isTouchDevice=()=>Boolean(globalThis.matchMedia?.('(pointer:coarse)')?.matches);
 export function defaultQuality(){
-  if(!isTouchDevice())return 4;
-  // iOS omits deviceMemory; default conservatively without guessing a model.
-  return globalThis.navigator?.deviceMemory>=6&&globalThis.navigator?.hardwareConcurrency>=8?3:2;
+  return isTouchDevice()?3:4;
 }
 export const qualityLevel=value=>QUALITY_LEVELS[Number(value)]?Number(value):defaultQuality();
 export const profile=value=>QUALITY_LEVELS[qualityLevel(value)];

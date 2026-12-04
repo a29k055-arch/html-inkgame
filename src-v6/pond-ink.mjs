@@ -6,6 +6,15 @@ import {createInkDrift} from './ink-drift.mjs';
 import {createFoodPainter} from './food-painter.mjs';
 import {installPondDisplay} from './fluid-window.mjs';
 
+// Budgets apply only to the ink texture. Paper, sprites and input retain their
+// own resolution and frame cadence.
+import {QUALITY as cadenceProfiles} from '../prototypes/ink/src/config.js';
+import {QUALITY as solverProfiles} from '../visual-effects/reference-2d00e16/src/config.js';
+cadenceProfiles.pondMobile=solverProfiles.pondMobile={...solverProfiles.performance,grid:176,iterations:5,simulationHz:24,renderScale:.84};
+for(const key of ['pondMobile','performance','high']){
+  const base=solverProfiles[key];
+  cadenceProfiles[key+'PondBusy']=solverProfiles[key+'PondBusy']={...base,iterations:Math.max(3,Math.floor(base.iterations*.6)),simulationHz:base.simulationHz*.8};
+}
 const images=new Map();
 
 function painting(url) {
@@ -147,11 +156,11 @@ class WetPaintingRenderer extends RevealPainter {
 export function createGround(world,url,profile={paint:2560,trail:2}) {
   const mask=world.painting,config=mask.config,run={world,config,mask};
   const image=painting(url);
-  const drift=createInkDrift();
+  const drift=profile.trail?createInkDrift(profile.trail===1):null;
   const drawFood=createFoodPainter(world.foodField);
   const contact=profile.wetContact===true?createWetContact(world,drift):{layer:{width:0,height:0},stamp(){}};
   let painter,clock=0;
-  return {image,get layer(){return painter?.layer;},draw(ctx) {
+  return {image,get pigmentCount(){return drift?.count??0;},get layer(){return painter?.layer;},draw(ctx) {
     if(image.complete && image.naturalWidth) {
       if(!painter){painter=new WetPaintingRenderer(image,run,contact.layer);const ratio=Math.min(1,profile.paint/Math.max(painter.layer.width,painter.layer.height));painter.layer.width=Math.max(1,Math.round(painter.layer.width*ratio));painter.layer.height=Math.max(1,Math.round(painter.layer.height*ratio));}
       painter.update();
@@ -172,10 +181,10 @@ export function createGround(world,url,profile={paint:2560,trail:2}) {
     }else{
       ctx.fillStyle='#eee5d1';ctx.fillRect(0,0,world.width,world.height);
     }
-    if(profile.trail===2)drift.draw(ctx,world.time,true,this.bounds);
+    drift?.draw(ctx,world.time,true,this.bounds);
     drawFood(ctx,this.bounds);
   },update(dt,renderer,player) {
-    if(profile.trail===2)drift.update(world,dt);
+    drift?.update(world,dt,renderer.inkUnderLoad);
     clock+=dt;
     if(clock>=1/config.renderHz){
       contact.stamp(world,renderer,player,image,painter);
@@ -185,7 +194,8 @@ export function createGround(world,url,profile={paint:2560,trail:2}) {
 }
 
 export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=false,shortWake=false) {
-  const renderer=createRevealRenderer(canvas,quality,{world,ground,npcPainter:npcs,TrailClass:CometTrail,
+  const normalBudget=shortWake?'pondMobile':quality;
+  const renderer=createRevealRenderer(canvas,normalBudget,{world,ground,npcPainter:npcs,TrailClass:CometTrail,
     collisionOutline:{enabled:false}},forceFallback);
   // The pool camera only projects the finished wet field. Its independent
   // solver window follows the swimmer in world units, even while looking
@@ -266,6 +276,7 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
   // The original V5 shader controls opacity, vorticity, relative motion and
   // size adaptation. Paid ink uses the same solver with longer dye retention.
   const fluid=renderer.fluid;
+  let previousRender=0,slowTime=0,healthyTime=0;
   let lastJet=-Infinity,previousShrimp=[],jetMix=0,frameProfile;
   if(!renderer.fallback){
     // V5's restored material paints the ink ball from the evolving density
@@ -292,7 +303,20 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
       try{return draw(c,mode,view);}finally{renderer.trail.preset=material;}
     };
   }
+  function adaptBudget(){
+    const now=performance.now(),elapsed=now-previousRender;
+    previousRender=now;
+    if(elapsed<=0||elapsed>1000||document.hidden){slowTime=healthyTime=0;return;}
+    // A deliberate 30 fps cap is healthy. Hysteresis avoids switching on a
+    // single expensive frame. Both budgets share textures and shader programs.
+    slowTime=Math.max(0,slowTime+(elapsed>43?elapsed:-elapsed*.6));
+    healthyTime=elapsed<38?healthyTime+elapsed:0;
+    if(slowTime>=900){renderer.inkUnderLoad=true;slowTime=0;}
+    if(healthyTime>=3200){renderer.inkUnderLoad=false;healthyTime=0;}
+    fluid.quality=renderer.inkUnderLoad?normalBudget+'PondBusy':normalBudget;
+  }
   function advanceInk(dt,p){
+    if(!renderer.fallback)adaptBudget();
     const released=world.player.emitting && p.form?.species!=='fish' && p.form?.species!=='dragon';
     jetMix+=(Number(released)-jetMix)*(1-Math.exp(-dt*(released?10:2)));
     frameProfile=null;
@@ -329,6 +353,7 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
   }
   return {renderer,reset(next,nextGround) {
     world=next;renderer.world=next;renderer.ground=nextGround;
+    previousRender=slowTime=healthyTime=0;renderer.inkUnderLoad=false;
     renderer.cameraReady=false;renderer.clock=0;renderer.relativeSpeed=0;
     renderer.clearTrails();fluid.clear();renderer.body.reset();lastJet=-Infinity;previousShrimp=[];jetMix=0;frameProfile=null;solver=null;
   },updateView(view) {

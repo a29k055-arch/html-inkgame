@@ -9,6 +9,11 @@ const copy = {
   en:{index:'Choose a painting',tutorial:'Tutorial',tutorialInfo:'Find your ink drop, then try swimming, absorbing, meeting rivals, using items and jetting ink.',enter:'Enter painting',back:'Back to the scroll',locked:'Complete the previous painting to unlock.',upcoming:'Coming soon',painting:'Painting',done:'Completed',preview:'Painting preview'}
 };
 const numbered=(entry)=>String(entry.index+1).padStart(2,'0');
+const availability={
+  zh:{ready:'可进入',requires:n=>'通关画卷 '+n+' 后开启'},
+  ja:{ready:'プレイ可',requires:n=>'ステージ '+n+' をクリアすると解放されます'},
+  en:{ready:'Play',requires:n=>'Complete painting '+n+' to unlock.'}
+};
 const tutorial={kind:'tutorial',index:0,artworkIndex:0};
 const futureNames=[['柒','VII'],['捌','VIII'],['玖','IX'],['拾','X']];
 const future=futureNames.map(([han,en],i)=>({kind:'future',index:6+i,title:{zh:han,ja:han,en}}))
@@ -45,6 +50,8 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
     else button.dataset.kind=entry.kind;
     button.dataset.index=entry.index;
     const badge=document.createElement('span');badge.className='slip-completion';badge.hidden=true;button.append(badge);
+    const lock=document.createElement('span');lock.className='slip-lock';lock.hidden=true;
+    lock.setAttribute('aria-hidden','true');button.append(lock);
   });
   // Touch browsers occasionally swallow a compatibility click just after a
   // scrolling gesture. Recover only a motionless single-finger tap on the
@@ -69,6 +76,7 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
   slips.addEventListener('click',()=>clearTimeout(tapTimer),true);
   function update(){
     const lang=progress.lang,c=copy[lang];
+    const next=LEVELS.find(e=>unlocked(e)&&!finished(e));
     library.setAttribute('aria-label',c.index);slips.setAttribute('aria-label',c.index);
     bamboo.buttons.forEach((button,i)=>{
       const entry=entries[i],title=button.querySelector('.bamboo-level-name'),no=button.querySelector('.bamboo-level-no');
@@ -80,13 +88,14 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
       letterSlat(title,entry,lang);
       no.textContent=numberedEntry?numbered(entry):'';
       const badge=button.querySelector('.slip-completion');
-      badge.hidden=!complete;badge.textContent=c.done;
+      badge.hidden=!complete&&entry!==next;badge.textContent=complete?c.done:availability[lang].ready;
+      button.querySelector('.slip-lock').hidden=!locked||upcoming;
       if(upcoming){
         let pending=button.querySelector('.bamboo-future');
         if(!pending){pending=document.createElement('span');pending.className='bamboo-future';button.append(pending);}
         pending.textContent=c.upcoming;
       }
-      button.setAttribute('aria-label',[numberedEntry?c.painting+' '+numbered(entry):'',label,upcoming?c.upcoming:locked?c.locked:complete?c.done:''].filter(Boolean).join(' · '));
+      button.setAttribute('aria-label',[numberedEntry?c.painting+' '+numbered(entry):'',label,upcoming?c.upcoming:locked?availability[lang].requires(numbered(LEVELS[entry.index-1])):complete?c.done:availability[lang].ready].filter(Boolean).join(' · '));
     });
     if(current==null)return;
     const entry=entries[current],locked=!unlocked(entry);
@@ -106,7 +115,7 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
     image.alt=c.preview+' · '+name(entry,lang);
     preview.setAttribute('aria-label',c.preview);
     start.disabled=locked;start.textContent=c.enter;back.textContent=c.back;
-    $('hero-lock').textContent=locked?c.locked:'';
+    $('hero-lock').textContent=locked?availability[lang].requires(numbered(LEVELS[entry.index-1])):'';
     $('hero-lock').hidden=!locked;
   }
   function show(_,index){
@@ -136,7 +145,13 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
   function open(group,index=0){
     close();
     const i=entries.findIndex(e=>e.kind===group&&e.index===index);
-    if(i<0){slips.scrollLeft=0;return;}
+    if(i<0){
+      const next=LEVELS.find(e=>unlocked(e)&&!finished(e));
+      if(next&&next.index>0){
+        bamboo.buttons[entries.indexOf(next)].scrollIntoView({block:'nearest',inline:'center',behavior:'instant'});
+      }else slips.scrollLeft=0;
+      return;
+    }
     bamboo.select(i,true);
     show(null,i);
   }

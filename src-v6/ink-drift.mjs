@@ -20,18 +20,18 @@ function makeStamps(){
   });
 }
 
-export function createInkDrift(){
+export function createInkDrift(shortWake=false){
   stamps??=makeStamps();
   const marks=[],random=noise(0xd912b);
   let timer=0;
-  function update(w,dt){
+  function update(w,dt,underLoad=false){
     const p=w.player,speed=Math.hypot(p.vx,p.vy);
     const paid=p.emitting&&p.form!=='fish'&&p.form!=='dragon';
-    while(marks.length&&w.time-marks[0].born>5)marks.shift();
+    while(marks.length&&w.time-marks[0].born>(shortWake?2.2:3.5))marks.shift();
     timer-=dt;
     if(speed<5&&!paid){timer=0;return;}
     if(timer>0)return;
-    timer=(paid?.044:.057)*(.74+.6*random());
+    timer=(shortWake?(paid?.10:.15):(paid?.044:.057))*(underLoad?1.6:1)*(.74+.6*random());
     const heading=paid?p.angle:Math.atan2(p.vy,p.vx);
     const a=heading+Math.PI+(random()-.5)*(paid?.77:.45);
     const offset=p.r*(.48+.29*random()),drift=(paid?17:4)*(1+random());
@@ -39,7 +39,7 @@ export function createInkDrift(){
     const l=(random()-.5)*spread;
     marks.push({x:p.x+Math.cos(a)*offset-Math.sin(a)*l,y:p.y+Math.sin(a)*offset+Math.cos(a)*l,
       dx:Math.cos(a)*drift,dy:Math.sin(a)*drift,angle:a,twist:(random()-.5)*.8,
-      size:p.r*(paid?.87:.75)*(.58+.84*random()),born:w.time,life:(paid?2.65:1.95)*(.8+.50*random()),
+      size:p.r*(shortWake?.72:1)*(paid?.87:.75)*(.58+.84*random()),born:w.time,life:(shortWake?.6:1)*(paid?2.65:1.95)*(.8+.50*random()),
       opacity:(paid?.64:.53)*(.76+.40*random()),stamp:stamps[Math.floor(random()*stamps.length)]});
   }
   function draw(c,time,visible=false,bounds=null){
@@ -54,5 +54,5 @@ export function createInkDrift(){
       c.drawImage(m.stamp,-size,-size*.69,size*2,size*1.38);c.restore();
     }
   }
-  return {update,draw};
+  return {update,draw,get count(){return marks.length;}};
 }

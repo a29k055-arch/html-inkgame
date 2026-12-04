@@ -111,21 +111,28 @@ async function withBrowser(task) {
     {stdio:['ignore','ignore','pipe'],windowsHide:true});
   let startupLog='';
   proc.stderr.setEncoding('utf8').on('data',chunk=>{startupLog=(startupLog+chunk).slice(-2400);});
-  let chromeError=null;
+  let chromeError=null,browserSocketUrl;
   proc.on('error',error=>{chromeError=error;});
   try {
     const port=await until(async()=>{
-      if(chromeError || proc.exitCode!==null || proc.signalCode) throw Object.assign(new Error('Chrome exited: '+(chromeError?.message??proc.exitCode??proc.signalCode)+' '+startupLog),{fatal:true});
+      if(chromeError || (proc.exitCode!==null && proc.exitCode!==0) || proc.signalCode) throw Object.assign(new Error('Chrome exited: '+(chromeError?.message??proc.exitCode??proc.signalCode)+' '+startupLog),{fatal:true});
       const active=await readFile(path.join(profile,'DevToolsActivePort'),'utf8');
       return Number(active.split('\n')[0]);
     },'Chrome startup',60000).catch(error=>{throw new Error(error.message+' '+startupLog);});
     const endpoint='http://127.0.0.1:'+port;
-    if(!chromeVersion) {
-      const result=await fetch(endpoint+'/json/version',{signal:AbortSignal.timeout(15000)});
-      chromeVersion=(await result.json()).Browser;
-    }
+    const version=await (await fetch(endpoint+'/json/version',{signal:AbortSignal.timeout(15000)})).json();
+    chromeVersion??=version.Browser;
+    browserSocketUrl=version.webSocketDebuggerUrl;
     return await task(endpoint);
   } finally {
+    // Windows can start a separate browser and return 0 from its launcher.
+    // Close the browser for this unique test profile before removing its files.
+    if(browserSocketUrl)await new Promise(resolve=>{
+      const ws=new WebSocket(browserSocketUrl);
+      const timer=setTimeout(()=>{ws.close();resolve();},2000);
+      ws.onopen=()=>ws.send(JSON.stringify({id:1,method:'Browser.close'}));
+      ws.onclose=ws.onerror=()=>{clearTimeout(timer);resolve();};
+    });
     proc.kill();
     await until(()=>proc.exitCode!==null || proc.signalCode!==null || chromeError,'Chrome exit',3500).catch(()=>{});
     await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
@@ -423,7 +430,7 @@ async function exercise(endpoint,mobile) {
     }
     if(mobile){
       assert.equal(await js(coverDoc+'.querySelector("#movement").value'),'tap');
-      assert.ok([2,3].includes(Number(await js(coverDoc+'.querySelector("#quality").value'))));
+      assert.equal(Number(await js(coverDoc+'.querySelector("#quality").value')),3);
       await js(`(()=>{const e=${coverDoc}.querySelector('#movement');e.value='stick';e.dispatchEvent(new Event('change',{bubbles:true}));const q=${coverDoc}.querySelector('#quality');q.value='2';q.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     }
     await click('#closeSettings',true);
@@ -500,6 +507,8 @@ async function exercise(endpoint,mobile) {
     assert.equal(await visible('#lesson'),false);
     await until(async()=>Number(await text('#rival-value'))>Number(await text('#mass-value')),'competing masses');
     await waitVisible('#major-count');
+    await waitVisible('#pond-objective');
+    assert.ok((await text('#pond-objective')).trim().length>0,'The trial shows the current objective');
     assert.match(await text('#major-count'),new RegExp(String(makeLevel('trial',1).enemies.filter(e=>e.major||e.cornerBoss).length)));
     await until(()=>js('window.__pondPainted?.spike && window.__pondPainted?.hole'),'both enemy illustrations really drawn');
     await until(()=>js('Number(document.querySelector("#timer").textContent.split(":")[1])>=4'),'trial camera has pulled back',30000);
@@ -550,6 +559,13 @@ async function exercise(endpoint,mobile) {
     })()`);
     const beforeZoom=await until(()=>js('window.__cameraBox?.w'),'minimap viewport before zoom');
     if(mobile){
+      await js("window.addEventListener('touchstart',e=>window.__heldTouchCancelled=e.defaultPrevented,{once:true})");
+      await touch('touchStart',[{x:100,y:360,id:1}]);
+      await delay(900);
+      await touch('touchMove',[{x:100,y:418,id:1}]);
+      assert.equal(await js("window.__heldTouchCancelled && !document.querySelector('#joystick').hidden && getSelection().isCollapsed"),true,
+        'A long hold can still steer downward without selecting the page');
+      await touch('touchEnd',[]);
       await touch('touchStart',[{x:100,y:480,id:1},{x:210,y:480,id:2}]);
       await touch('touchMove',[{x:75,y:480,id:1},{x:235,y:480,id:2}]);
       await touch('touchEnd',[]);
@@ -618,6 +634,11 @@ async function endToNextPainting(endpoint) {
     await rpc('Page.navigate',{url:base+'__qa__/finish.html'});
     await enterCatalogue(s);
     await until(()=>js(q(card(1))+'?.dataset.locked==="true"'),'second painting initially locked');
+    assert.ok(await showing(card(1)+' .slip-lock'));
+    await click(card(1));
+    assert.ok(await js(q('#hero-lock')+'.textContent.includes("01")'));
+    assert.ok(await js(q('#start')+'.disabled'));
+    await click('#preview-back');
     await click('#slips [data-kind=trial]');await click('#start');
     await until(()=>js(q('#paintingView')+'?.dataset.phase==="interactive"'),'experience completed-painting view',25000);
     await click('#paintingContinue');
@@ -630,10 +651,12 @@ async function endToNextPainting(endpoint) {
     assert.equal(await js(q(card(1))+'.dataset.locked'),'true','Completing experience must not unlock the second painting.');
     await click(card(0));await click('#start');
     await until(()=>js(q('#paintingView')+'?.dataset.phase==="interactive"'),'full painting inspection',25000);
+    assert.ok(await js(q('#paintingHint')+'.textContent.includes("02")'));
     assert.ok(await js(q('#paintingCanvas')+'.width>100 && '+q('#paintingCanvas')+'.height>100'));
     await click('#paintingContinue');
     await until(()=>showing('#ending'),'finished pond and revealed painting');
     assert.ok(await js(q('#end-note')+'.textContent.includes("0:0")'));
+    assert.ok(await js(q('#end-main')+'.textContent.includes("02")'));
     const name=await js(q('#end-title')+'.textContent');
     await click('#end-main');
     await until(()=>js(q('#pond-name')+'.textContent!=='+JSON.stringify(name)),'next painting entered');
@@ -642,6 +665,8 @@ async function endToNextPainting(endpoint) {
     await rpc('Page.reload',{ignoreCache:true});
     await enterCatalogue(s);
     await until(()=>js(q(card(1))+'?.dataset.locked==="false"'),'next painting unlocked after reload');
+    assert.equal(await showing(card(1)+' .slip-lock'),false);
+    assert.ok(await showing(card(1)+' .slip-completion'));
     assert.equal(await js(q(card(2))+'.dataset.locked'),'true');
     await click(card(1));await click('#start');await until(()=>showing('#field'),'re-enter unlocked painting');
     const next=await js(q('#pond-name')+'.textContent');
@@ -672,9 +697,9 @@ try{
   // Profile geometry, pixel density and explicit CPU slowdown. The runner
   // supplies the same Chrome and GPU for every case, including iOS sizes.
   for(const [device,width,height,deviceScaleFactor,rate,quality] of [
-    ['iPhone 12 size',390,844,3,4,2],
-    ['Galaxy A size',412,915,2.625,6,2],
-    ['Galaxy S size',360,780,3,2,4],
+    ['iPhone 12 size',390,844,3,4,3],
+    ['Galaxy A size',412,915,2.625,6,3],
+    ['Galaxy S size',360,780,3,2,3],
     ['Pixel size',412,915,2.625,3,3],
     ['Desktop',1440,900,1,1,5]
   ]){
@@ -715,6 +740,10 @@ try{
         for(const scene of ['opening','dragon','giants']){
           const row=await tab.js('window.measureDeviceScene('+JSON.stringify(scene)+')',240000);
           assert.equal(row.samples,72);
+          if(quality===3){
+            assert.ok(row.pigmentMarks>0,'phone default keeps moving pigment visible');
+            if(row.backend==='V5 LivingInkFluid')assert.match(row.inkBudget,/^pondMobile(?:PondBusy)?$/);
+          }
           if(scene==='dragon')assert.equal(row.form,'dragon');
           console.log('V6_DEVICE '+JSON.stringify({device,width,height,deviceScaleFactor,rate,quality,...row}));
         }

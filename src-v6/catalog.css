@@ -56,7 +56,12 @@ html:not([lang=en]) .slip-glyphs {display:flex;flex-direction:row;align-items:ce
 #slips .slip-completion {position:absolute;bottom:10%;left:50%;transform:translateX(-50%);width:94%;text-align:center;writing-mode:horizontal-tb;white-space:nowrap;letter-spacing:0;line-height:1.12;color:#783d2d;font-size:clamp(9px,min(1.65dvh,2.5vw),15px);}
 html[lang=ja] #slips .slip-completion {width:3em;white-space:normal;word-break:normal;line-break:strict;}
 html[lang=en] #slips .slip-completion {font-size:clamp(7px,1.35dvh,13px);}
-#slips [data-locked=true] .bamboo-level-name,#slips [data-locked=true] .bamboo-level-no {color:#54432e;opacity:.72;}
+#slips .bamboo-level[data-locked=true]::before {filter:saturate(.18) brightness(.86);}
+#slips [data-locked=true] .bamboo-level-name,#slips [data-locked=true] .bamboo-level-no {color:#635c52;}
+#slips .bamboo-level[data-locked=false] .bamboo-level-name {font-weight:650;}
+#slips .slip-lock {position:absolute;left:50%;bottom:25%;transform:translateX(-50%);width:clamp(13px,2.5dvh,21px);height:clamp(10px,1.9dvh,17px);background:#564d43;border-radius:2px;pointer-events:none;}
+#slips .slip-lock::before {content:'';position:absolute;box-sizing:border-box;left:17%;bottom:75%;width:66%;height:85%;border:2px solid #564d43;border-bottom:0;border-radius:8px 8px 0 0;}
+#slips .slip-lock::after {content:'';position:absolute;inset:26% 43%;border-radius:3px;background:#ede5d7;}
 #slips .bamboo-level[data-locked=true] .bamboo-level-no::after {display:none;}
 #slips [data-upcoming] {opacity:1;pointer-events:none;}
 #slips [data-upcoming]:disabled .bamboo-level-name {text-decoration:none;}
@@ -65,8 +70,8 @@ html[lang=en] #slips .slip-completion {font-size:clamp(7px,1.35dvh,13px);}
 @media(hover:hover) and (pointer:fine){
   #slips .bamboo-level::before {transition:filter .18s ease-out;}
   #slips .bamboo-level:not(:disabled):hover {--slip-grow:1.025;z-index:2;}
-  #slips .bamboo-level:not(:disabled):hover::before {filter:brightness(1.09);}
-  #slips .bamboo-level:not(:disabled):hover .bamboo-level-name {color:#772f1d;}
+  #slips .bamboo-level[data-locked=false]:hover::before {filter:brightness(1.09);}
+  #slips .bamboo-level[data-locked=false]:hover .bamboo-level-name {color:#772f1d;}
 }
 #library .catalog-turn {
   position:absolute;z-index:4;bottom:max(12px,env(safe-area-inset-bottom));

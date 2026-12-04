@@ -1,7 +1,10 @@
 /* The V5 stylesheet supplies game typography, buttons, panels, oil-paper glass
    and the completed-painting viewer. This sheet positions the V6 controls. */
 #pond-app,#field,#library {position:fixed;inset:0;overflow:hidden;}
-#field {touch-action:none;background:var(--paper);}
+html:has(#field:not([hidden])) {overscroll-behavior:none;}
+#field {touch-action:none;overscroll-behavior:none;background:var(--paper);}
+#field,#field * {-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
+#field img {-webkit-user-drag:none;pointer-events:none;}
 #world {position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
 #field:not([hidden]) #world {display:block;pointer-events:auto;}
 #hud .hud-top {left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));right:auto;gap:15px;width:auto;pointer-events:none;}
@@ -125,3 +128,7 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
 }
 @media(pointer:coarse){#inventory .slot::after {display:none;}}
 @media(prefers-reduced-motion:reduce){#pond-toast{animation:none;}#damage-edge{transition:none;}}
+body[data-version=v6] #revealMeter.with-objective {height:auto;min-height:46px;}
+#pond-objective {display:block;text-align:center;line-height:1.25;margin-top:3px;font-size:clamp(10px,1.45vh,13px);color:#354e47;}
+#pond-objective[hidden]{display:none;}
+#revealMeter.with-objective ~ #pond-toast {top:max(82px,calc(env(safe-area-inset-top) + 76px));}

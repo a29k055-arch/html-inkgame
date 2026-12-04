@@ -109,7 +109,7 @@ export function simpleAnimals(art,quality){
   return {metrics:{mode:'sprite'},pond:null,camera:null,
     visualPadding(e){return e.type?e.r*1.39:e.r*1.08+4;},
     update(dt,arena,camera){this.camera=camera;},
-    draw(c,e){if(e.type)return art.draw(c,e,this.pond.time,this.camera.scale,e.mass<this.pond.player.mass,quality.aura);
+    draw(c,e){if(e.type)return art.draw(c,e,this.pond.time,this.camera.scale,e.mass<this.pond.player.mass,quality.aura,quality.trail===1);
       if(e.morphGhost)return;animal.call(this,c,e,e.species,e.rigId);},
     drawPlayer(c,e){if(e.form)animal.call(this,c,e,e.form.species,e.form.rigId);}
   };

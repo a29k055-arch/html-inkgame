@@ -36,7 +36,14 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
   }
   const field=canvas.closest?.('#field')||canvas;
   for(const type of ['contextmenu','selectstart','dragstart']){
-    field.addEventListener(type,event=>event.preventDefault());
+    field.addEventListener(type,event=>event.preventDefault(),{capture:true});
+  }
+  // Pointer events drive these three controls. Cancel their parallel native
+  // touch gesture before a browser can interpret a held finger as a callout.
+  // Tap-only HUD buttons retain their native click and keyboard activation.
+  const cancelNativeTouch=e=>{if(active()&&e.cancelable)e.preventDefault();};
+  for(const surface of [canvas,actionButton,field.querySelector?.('#mapWrap')]){
+    surface?.addEventListener('touchstart',cancelNativeTouch,{passive:false,capture:true});
   }
   function destinationAt(point){
     return targetAt?.(point.x,point.y)||null;

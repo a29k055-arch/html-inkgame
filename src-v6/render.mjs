@@ -249,13 +249,16 @@ export function createRenderer(canvas) {
   };
   function sizeOutput(renderer,settings){
     const resize=renderer.resize.bind(renderer);
-    renderer.resize=()=>{
-      resize();
+    function fitOutput(){
       const d=Math.min(devicePixelRatio||1,settings.resolution/Math.min(renderer.viewW,renderer.viewH));
-      canvas.width=Math.round(renderer.viewW*d);canvas.height=Math.round(renderer.viewH*d);
+      const width=Math.round(renderer.viewW*d),height=Math.round(renderer.viewH*d);
+      if(canvas.width!==width)canvas.width=width;
+      if(canvas.height!==height)canvas.height=height;
       renderer.ctx.setTransform(d,0,0,d,0,0);
-    };
-    renderer.resize();
+    }
+    renderer.resize=()=>{resize();fitOutput();};
+    // The V5 constructor has already allocated its simulation targets.
+    fitOutput();
   }
   function enter(w,url) {
     if(ink){ink.renderer.dispose();ink=null;}
@@ -369,6 +372,7 @@ export function createRenderer(canvas) {
     }
     Object.assign(window.bokuMetrics??={},{
       quality,resolution,backend:renderer.light?'Light Canvas':renderer.fallback?'V5 Canvas':'V5 LivingInkFluid',heroPreset:renderer.trail.presetKey,
+      pigmentMarks:ground.pigmentCount,inkBudget:renderer.fluid.quality,inkUnderLoad:!!renderer.inkUnderLoad,
       heroTrailMode:renderer.fallback?'none':quality===3?'short-gpu':'gpu-cloud',livingInk:renderer.fluid.livingInkMetrics,
       artwork:im.currentSrc||im.src,living:npcs.metrics,renderedFrames:(window.bokuMetrics?.renderedFrames||0)+1
     });

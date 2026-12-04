@@ -16,6 +16,8 @@ globalThis.window = new EventTarget();
 globalThis.document = new EventTarget();
 globalThis.HTMLButtonElement = Surface;
 const canvas = new Surface(), actionButton = new Surface(), joystick = new Surface(), stick = new Surface();
+const mapWrap=new Surface();
+canvas.querySelector=selector=>selector==='#mapWrap'?mapWrap:null;
 const zooms = [];
 let playing = true;
 const input = createInput({canvas,actionButton,joystick,stick,active:()=>playing,
@@ -27,6 +29,10 @@ const send = (surface,type,fields={}) => {
 const finger = (id,x,y) => ({pointerType:'touch',pointerId:id,button:0,clientX:x,clientY:y});
 const rest = {x:0,y:0,action:false};
 
+for(const surface of [canvas,actionButton,mapWrap]){
+  assert.equal(surface.dispatchEvent(new Event('touchstart',{cancelable:true})),false,
+    'Owned press cancels native touch defaults before the long-press timer');
+}
 send(canvas,'pointerdown',finger(1,100,200));
 send(canvas,'pointermove',finger(1,101,200));
 assert.deepEqual(input.read(),rest,'A resting thumb tolerates a pixel of drift');
@@ -104,6 +110,7 @@ for(const keys of [['KeyD','KeyS','KeyA','KeyW'],['ArrowRight','ArrowUp','ArrowL
   send(window,'blur');
 }
 playing=false;
+assert.equal(canvas.dispatchEvent(new Event('touchstart',{cancelable:true})),true);
 send(canvas,'pointerdown',finger(5,0,0));
 send(canvas,'pointermove',finger(5,100,0));
 send(actionButton,'pointerdown',finger(6,20,20));

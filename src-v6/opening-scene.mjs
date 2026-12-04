@@ -134,7 +134,7 @@ const extraWords={
  zh:{
   tabs:['常规','音效与音乐','画面质量','操作设置','视角设置'],tabList:'设置分类',
   effect:'特效质量',quality:['1 · 极简','2 · 流畅','3 · 标准','4 · 精细','5 · 极致'],
-  detail:['无拖尾和粒子，保留清晰画面。','柔和边缘光效，无拖尾。','短而轻的原生流体墨尾、柔光。','推荐电脑：流体墨尾、适量粒子。','完整流体墨尾及粒子。'],
+  detail:['无拖尾和粒子，保留清晰画面。','柔和边缘光效，无拖尾。','手机推荐：短墨尾、少量墨粒与柔光。','推荐电脑：流体墨尾、适量粒子。','完整流体墨尾及粒子。'],
   fullscreen:'全屏游玩',fullscreenDetail:'浏览器支持时，进入或继续游戏自动尝试全屏；暂停或返回目录可恢复浏览器界面。iPhone 若无法全屏，请通过 Safari「添加到主屏幕」并以网页 App 打开。',
   resetSettingsQuestion:'确定恢复默认设置？',resetSettingsWarning:'将所有设置恢复为当前设备的默认值，游戏记录会保留。',resetSettingsConfirm:'确认恢复',
   resolution:'分辨率',fps:'帧率上限',unlimited:'无上限',rim:'显示自身体型圈',opacity:'体型圈透明度',
@@ -147,7 +147,7 @@ const extraWords={
  ja:{
   tabs:['一般','音と音楽','画面品質','操作','カメラ'],tabList:'設定の分類',
   effect:'エフェクト品質',quality:['1 · 最軽量','2 · 軽量','3 · 標準','4 · 高品質','5 · 最高品質'],
-  detail:['軌跡・粒子エフェクトなし。画面の鮮明さは維持。','柔らかな輪郭、軌跡なし。','短く軽い流体の墨の軌跡と淡い光。','PC推奨：流体の墨と適度な粒子。','すべての墨・粒子エフェクト。'],
+  detail:['軌跡・粒子エフェクトなし。画面の鮮明さは維持。','柔らかな輪郭、軌跡なし。','スマートフォン向け。短い墨の軌跡に、淡い光と細かな墨の粒が残ります。','PC推奨：流体の墨と適度な粒子。','すべての墨・粒子エフェクト。'],
   fullscreen:'全画面プレイ',fullscreenDetail:'ブラウザが対応している場合、開始・再開時に全画面に切り替わります。一時停止や一覧に戻ると解除されます。iPhoneで非対応の場合、Safariで「ホーム画面に追加」し、Webアプリとして開いてください。',
   resetSettingsQuestion:'設定を初期化しますか？',resetSettingsWarning:'端末に合った初期設定に戻ります。プレイ記録は維持されます。',resetSettingsConfirm:'初期化する',
   resolution:'解像度',fps:'最大フレームレート',unlimited:'無制限',rim:'自分の大きさの輪を表示',opacity:'輪の不透明度',
@@ -160,7 +160,7 @@ const extraWords={
  en:{
   tabs:['General','Audio','Display','Controls','Camera'],tabList:'Settings categories',
   effect:'Effects quality',quality:['1 · Minimal','2 · Smooth','3 · Standard','4 · Detail','5 · Ultra'],
-  detail:['No trails or particles. Retains crisp artwork.','Soft glow, no trail.','Short lightweight native fluid trail and soft glow.','Recommended for PCs: fluid trail and moderate particles.','Full fluid trail and particle effects.'],
+  detail:['No trails or particles. Retains crisp artwork.','Soft glow, no trail.','Recommended for phones: short fluid trails, sparse ink particles and a soft glow.','Recommended for PCs: fluid trail and moderate particles.','Full fluid trail and particle effects.'],
   fullscreen:'Fullscreen play',fullscreenDetail:'When supported by your browser, the game attempts fullscreen on entry or resume. Pause or return to the level list to restore browser controls. If fullscreen is unavailable on iPhone, use Safari’s Add to Home Screen and open as a web app.',
   resetSettingsQuestion:'Restore default settings?',resetSettingsWarning:'Restore all settings to the defaults for this device. Your game records will be kept.',resetSettingsConfirm:'Restore defaults',
   resolution:'Resolution',fps:'Frame rate limit',unlimited:'Unlimited',rim:'Show player size ring',opacity:'Ring opacity',

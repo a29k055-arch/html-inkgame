@@ -203,14 +203,26 @@ export function createEnemyArt() {
   }
 
   const halos=new Map();
-  function softHalo(color){
-    if(halos.has(color))return halos.get(color);
+  function softHalo(color,phase=-1){
+    const key=color+phase;
+    if(halos.has(key))return halos.get(key);
     const im=document.createElement('canvas');im.width=im.height=64;const c=im.getContext('2d');
     const g=c.createRadialGradient(32,32,19,32,32,32);
     g.addColorStop(0,'rgba('+color+',0)');g.addColorStop(.36,'rgba('+color+',.45)');g.addColorStop(1,'rgba('+color+',0)');
-    c.fillStyle=g;c.fillRect(0,0,64,64);halos.set(color,im);return im;
+    c.fillStyle=g;c.fillRect(0,0,64,64);
+    if(phase>=0){
+      // Eight shared poses contain both glow and drifting pigment, so another
+      // visible enemy adds no per-grain draw calls.
+      for(let i=0;i<12;i++){
+        const life=(i*.618+phase/8)%1,angle=i*2.4+life*.12;
+        const orbit=23+life*7,x=32+Math.cos(angle)*orbit,y=32+Math.sin(angle)*orbit;
+        c.fillStyle='rgba('+color+','+(.46*Math.sin(life*Math.PI))+')';
+        c.beginPath();c.arc(x,y,.5+.7*Math.sin(life*Math.PI),0,TAU);c.fill();
+      }
+    }
+    halos.set(key,im);return im;
   }
-  function draw(context, enemy, worldTime, scale = 1, edible=false, detail=3) {
+  function draw(context, enemy, worldTime, scale = 1, edible=false, detail=3, mobileGrains=false) {
     const hole = enemy.type === 'hole';
     if (hole ? !smallVortex : !smallUrchin) return false;
     if(!vortex||!urchin||!spines)detail=Math.min(1,detail);
@@ -223,7 +235,10 @@ export function createEnemyArt() {
       const r=enemy.r,extent=r/coreFraction[enemy.type];
       context.save();context.translate(enemy.x,enemy.y);
       const color=edible?'61,157,184':'183,76,75';
-      if(detail){square(context,softHalo(color),r*1.32);}
+      if(detail){
+        const pose=mobileGrains?Math.floor((phase/TAU+worldTime*.38)%1*8):-1;
+        square(context,softHalo(color,pose),r*1.32);
+      }
       else {context.strokeStyle='rgba('+color+',.85)';context.lineWidth=Math.max(1/scale,r*.07);context.beginPath();context.arc(0,0,r,0,TAU);context.stroke();}
       if(hole){context.rotate(phase+worldTime*.04);square(context,smallVortex,extent);}
       else square(context,smallUrchin,extent);

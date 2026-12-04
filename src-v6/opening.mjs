@@ -12,7 +12,9 @@ function bootImages(full){
  const files=['src-v6/art/brand/moyu-flat.webp','src-v6/art/brand/moyu-glow.webp','src-v6/art/brand/bokuiki.svg',
   'assets/home/brush.svg','assets/ui/cloud-lines.svg',
   'assets/ui/bamboo-scroll/bamboo-slip.png',
-  ...POND_ARTWORKS.map(a=>'src-v6/art/paintings/'+a.id+'.webp'),
+  // The tutorial and first painting share this sheet. Other originals load
+  // when selected in the catalogue or displayed as the player's cover.
+  'src-v6/art/paintings/'+POND_ARTWORKS[0].id+'.webp',
   ...['01','02'].map(n=>'assets/effects/start/start-'+n+'.webp'),
   ...Object.values(LIVING_VARIANTS).flat().map(id=>'src-v6/art/forms/'+id+'.webp'),
   ...['fish-icon','shrimp-icon','turtle-icon','dragon-icon'].map(n=>'src-v6/art/'+n+'.webp'),
