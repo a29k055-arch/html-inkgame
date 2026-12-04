@@ -304,7 +304,7 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
     };
   }
   function adaptBudget(){
-    const now=performance.now(),elapsed=now-previousRender;
+    const now=performance.now(),elapsed=previousRender?now-previousRender:0;
     previousRender=now;
     if(elapsed<=0||elapsed>1000||document.hidden){slowTime=healthyTime=0;return;}
     // A deliberate 30 fps cap is healthy. Hysteresis avoids switching on a
