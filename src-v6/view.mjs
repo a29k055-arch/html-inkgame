@@ -1,4 +1,6 @@
+import {constrainPlayerPoint} from './sim.mjs';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+const cameraMass=p=>p.mass>0?p.mass:(p.r/2)**2;
 // Cubic Bézier with control points (⅓,0) and (⅔,1). Its x-coordinate is time.
 const ease=t=>t*t*(3-2*t);
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -9,7 +11,7 @@ export function createCamera(canvas,meter=null) {
   let zoomRatio=1,offsetX=0,offsetY=0,inspected=null,dragon=false;
   let motion=null,cachedWidth=0,cachedHeight=0,top=0;
   let growthScale=1,manualZoom=false,mode='auto',allowZoom=true;
-  let stageScale=1,homeRadius=1;
+  let stageScale=1,homeRadius=1,manualMass=0;
   function ranges(w) {
     const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
     if(width!==cachedWidth||height!==cachedHeight){
@@ -28,16 +30,18 @@ export function createCamera(canvas,meter=null) {
     if(transformed!==dragon){
       dragon=transformed;travel(dragon ? .85 : .7);
     }
+    const mass=cameraMass(p);
+    if(mode==='auto'&&manualZoom&&!motion?.interactive&&Math.abs(mass-manualMass)>1e-8){
+      manualZoom=false;zoomRatio=1;inspected=null;offsetX=offsetY=0;
+      travel(.65);
+    }
     if(!manualZoom&&!inspected){
-      const mass=p.mass>0?p.mass:(p.r/2)**2;
-      const homeMass=(homeRadius/2)**2,floor=Math.min(1,overview*1.12/initial);
-      // Keep the pond close through the first meals; approach the widest
-      // automatic view only after a truly large body has been assembled.
-      const progress=clamp(Math.log(Math.max(homeMass,mass)/homeMass)/
-        Math.log(Math.max(homeMass+1,AUTO_OVERVIEW_MASS)/homeMass),0,1)**1.65;
+      const floor=Math.min(1,overview*1.12/initial);
       if(mode==='auto'){
-        const wanted=Math.exp(Math.log(floor)*progress);
-        growthScale=lerp(growthScale,wanted,1-Math.exp(-Math.max(0,dt)*1.2));
+        // Ink mass represents area. Inverse radius keeps its projected size
+        // constant until the camera reaches the limits of this painting.
+        const wanted=clamp(homeRadius/(2*Math.sqrt(Math.max(mass,1e-8))),floor,3.5);
+        growthScale=lerp(growthScale,wanted,1-Math.exp(-Math.max(0,dt)*4));
       }else{
         const next=mass<1000?0:mass<10000?.16:mass<50000?.34:mass<150000?.60:mass<AUTO_OVERVIEW_MASS?.83:1;
         if(stageScale!==next){
@@ -73,7 +77,7 @@ export function createCamera(canvas,meter=null) {
   function zoom(w,factor,x,y) {
     const {width,height,initial,overview}=ranges(w),box=canvas.getBoundingClientRect();
     if(!allowZoom||!Number.isFinite(factor)||factor<=0||factor===1)return;
-    manualZoom=true;
+    manualZoom=true;manualMass=cameraMass(w.player);
     const formScale=growthScale*(dragon ? .74 : 1);
     // Accumulate wheel/pinch events even if they arrive before the next paint.
     const old=motion?.interactive?initial*zoomRatio*formScale:camera.scale;
@@ -117,8 +121,8 @@ export function createCamera(canvas,meter=null) {
         offsetX=offsetY=0;inspected=null;travel(.35);
       }
     },
-    screenToWorld(w,x,y){const box=canvas.getBoundingClientRect(),{width,height}=ranges(w),p=w.player;
-      return {x:clamp(camera.x+(x-box.left-width/2)/camera.scale,p.r,w.width-p.r),y:clamp(camera.y+(y-box.top-height/2)/camera.scale,p.r,w.height-p.r)};
+    screenToWorld(w,x,y){const box=canvas.getBoundingClientRect(),{width,height}=ranges(w);
+      return constrainPlayerPoint(w,camera.x+(x-box.left-width/2)/camera.scale,camera.y+(y-box.top-height/2)/camera.scale);
     }};
 }
 

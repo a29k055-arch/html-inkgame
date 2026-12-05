@@ -46,7 +46,22 @@ function cue(w, type, details, key, interval = .42) {
 function body(w, def, prefix) {
   return { x: 0, y: 0, vx: 0, vy: 0, angle: 0, ...def, id: def.id ?? prefix + (++w.idCounter) };
 }
+// The ink spreads into the junction of two banks. A 0.68-radius inset lets
+// the player's circle cover the very tip of the corner (0.68 * sqrt(2) < 1).
+// Along a single straight bank the usual tangent collision is retained.
+function bankInset(r,adjacentDistance){
+  return r*(.68+.32*clamp(adjacentDistance/r-1,0,1));
+}
+export function constrainPlayerPoint(w,x,y,out={}) {
+  const r=Math.max(EPSILON,w.player.r);
+  const marginX=Math.min(w.width/2,bankInset(r,Math.min(y,w.height-y)));
+  const marginY=Math.min(w.height/2,bankInset(r,Math.min(x,w.width-x)));
+  out.x=clamp(x,marginX,w.width-marginX);
+  out.y=clamp(y,marginY,w.height-marginY);
+  return out;
+}
 function bounded(w, entity, bounce = false) {
+  if(entity===w.player){constrainPlayerPoint(w,entity.x,entity.y,entity);return;}
   const {r} = entity;
   const x = clamp(entity.x, r, w.width-r), y = clamp(entity.y, r, w.height-r);
   if (bounce) {
@@ -106,7 +121,7 @@ export function spawnDrop(w, def) {
   return d;
 }
 function flowerSites(w,leaf,layoutRadius) {
-  const r=Math.min(23,leaf.baseRadius*.25)*(layoutRadius/leaf.baseRadius);
+  const r=Math.min(32,leaf.baseRadius*.34)*(layoutRadius/leaf.baseRadius);
   const petalRadius=r*1.225;
   const centre=leaf.angle+(w.rigSeed%113)*.037+leaf.x*.013+leaf.y*.017;
   const arc=2*Math.asin(petalRadius/(layoutRadius+petalRadius));
@@ -667,7 +682,13 @@ function playerContacts(w,dt,next) {
       // rival takes longer. Each transfer is paid exactly once by the donor.
       if(!c.sipRate){
         const seconds=.72+.36*Math.min(1,e.mass/p.mass)+.85*Math.log10(1+e.mass/40)+.61*Math.sqrt(e.mass/1600);
-        c.sipRate=e.mass/(seconds*Math.max(.01,w.sipDurationScale));
+        // Measure the advantage at contact, so a nearly matched duel still
+        // gets its full feeding animation as the prey shrinks. A giant can
+        // brush through small enemies without waiting behind each one.
+        const ratio=p.mass/e.mass;
+        const advantage=1+Math.max(0,ratio-1.5)**1.32*.48;
+        const duration=Math.max(dt,seconds*Math.max(.01,w.sipDurationScale)/advantage);
+        c.sipRate=e.mass/duration;
       }
       const amount=Math.min(e.mass,c.sipRate*dt),previousR=e.r;
       p.mass+=amount;e.mass-=amount;e.r=radius(e.mass);syncPlayer(p);

@@ -10,9 +10,9 @@ const copy = {
 };
 const numbered=(entry)=>String(entry.index+1).padStart(2,'0');
 const availability={
-  zh:{ready:'可进入',requires:n=>'通关画卷 '+n+' 后开启'},
-  ja:{ready:'プレイ可',requires:n=>'ステージ '+n+' をクリアすると解放されます'},
-  en:{ready:'Play',requires:n=>'Complete painting '+n+' to unlock.'}
+  zh:{back:'返回',home:'返回主页',ready:'可进入',requires:n=>'通关画卷 '+n+' 后开启'},
+  ja:{back:'戻る',home:'タイトルに戻る',ready:'プレイ可',requires:n=>'ステージ '+n+' をクリアすると解放されます'},
+  en:{back:'Back',home:'Back to title',ready:'Play',requires:n=>'Complete painting '+n+' to unlock.'}
 };
 const tutorial={kind:'tutorial',index:0,artworkIndex:0};
 const futureNames=[['柒','VII'],['捌','VIII'],['玖','IX'],['拾','X']];
@@ -76,7 +76,8 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
   slips.addEventListener('click',()=>clearTimeout(tapTimer),true);
   function update(){
     const lang=progress.lang,c=copy[lang];
-    const next=LEVELS.find(e=>unlocked(e)&&!finished(e));
+    const next=progress.paintingAccess==='sequential'&&LEVELS.find(e=>unlocked(e)&&!finished(e));
+    $('back-cover').textContent=current===null?availability[lang].home:availability[lang].back;
     library.setAttribute('aria-label',c.index);slips.setAttribute('aria-label',c.index);
     bamboo.buttons.forEach((button,i)=>{
       const entry=entries[i],title=button.querySelector('.bamboo-level-name'),no=button.querySelector('.bamboo-level-no');
@@ -139,6 +140,7 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
     const old=current;
     flight?.cancel();flight=null;current=null;
     preview.hidden=true;slips.inert=false;library.dataset.view='scroll';
+    $('back-cover').textContent=availability[progress.lang].home;
     for(const button of bamboo.buttons)button.setAttribute('aria-pressed','false');
     if(focus&&old!==null)bamboo.buttons[old].focus({preventScroll:true});
   }
@@ -159,7 +161,12 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
     const entry=entries[current];
     if(entry&&unlocked(entry))onEnter(entry.kind,entry.index);
   });
-  back.addEventListener('click',()=>close({focus:true}));
+  function leavePreview(){
+    if(current===null)return false;
+    close({focus:true});return true;
+  }
+  back.addEventListener('click',leavePreview);
+  preview.addEventListener('click',event=>{if(event.target===preview)leavePreview();});
   $('prev').onclick=()=>bamboo.scrollBy(-1);
   $('next').onclick=()=>bamboo.scrollBy(1);
   function arrows(){
@@ -182,5 +189,5 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
     if(event.key==='Escape'&&!preview.hidden){event.preventDefault();close({focus:true});}
   });
   close();update();
-  return {open,close,update};
+  return {open,close,update,leavePreview};
 }

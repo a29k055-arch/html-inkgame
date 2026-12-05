@@ -614,4 +614,31 @@ test('swimming through a narrow gap gently pushes both rivals apart without canc
  };
  assert.ok(cross(225)>cross(1600),'Heavier rivals are harder to move');
 });
+test('size advantage rapidly clears small rivals without changing their ink or restoring it twice',()=>{
+ const duration=ratio=>{
+   const mass=400*ratio,r=radius(mass);
+   const w=base({width:9000,height:9000,player:{x:4500,y:4500,mass},
+     enemies:[{type:'hole',x:4500+r+39,y:4500,mass:400}]});
+   for(let i=0;i<600&&w.enemies.length;i++)stepWorld(w);
+   assert.equal(w.enemies.length,0);
+   near(w.player.mass,mass+400);
+   assert.equal(w.events.filter(e=>e.type==='eat'&&e.target==='hole').length,1);
+   return w.time;
+ };
+ const matched=duration(1.1),medium=duration(4),large=duration(16),giant=duration(128);
+ assert.ok(matched>1&&medium<matched*.6&&large<medium*.25&&giant<=2/60);
+});
+test('a large swimmer can collect a rival at each corner while straight banks still stop its rim',()=>{
+ const size=5000,mass=90000,r=radius(mass),prey=100,pr=radius(prey);
+ for(const dx of [-1,1])for(const dy of [-1,1]){
+   const at=(inset,sign)=>sign<0?inset:size-inset;
+   const w=base({width:size,height:size,player:{x:at(r*1.2,dx),y:at(r*1.2,dy),mass},
+     enemies:[{type:'spike',mass:prey,x:at(pr,dx),y:at(pr,dy)}]});
+   tick(w,{x:dx,y:dy},3);
+   assert.equal(w.enemies.length,0);near(w.player.mass,mass+prey);
+   assert.ok(Math.hypot(w.player.x-at(0,dx),w.player.y-at(0,dy))<w.player.r);
+ }
+ const w=base({width:size,height:size,player:{x:r,y:size/2,mass}});
+ tick(w,{x:-1},1);near(w.player.x,r);
+});
 console.log(JSON.stringify(counts,null,2));

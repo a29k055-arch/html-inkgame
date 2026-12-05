@@ -76,6 +76,16 @@
  <button id="closeSettings" type="button" class="ink-button" data-i18n="back"></button>
 </footer></div></dialog>
 <dialog id="resetSettingsConfirm" aria-labelledby="reset-settings-title" aria-describedby="reset-settings-warning"><div class="panel"><h2 id="reset-settings-title"></h2><p id="reset-settings-warning"></p><div class="confirm-actions"><button id="cancelResetSettings" type="button" class="ink-button secondary" data-i18n="back"></button><button id="confirmResetSettings" type="button" class="ink-button"></button></div></div></dialog>
+<dialog id="gallery" class="scroll-gallery" aria-labelledby="gallery-title">
+ <section class="gallery-shell"><header><h2 id="gallery-title" data-i18n="gallery">画廊</h2><span id="gallery-total"></span></header>
+ <div class="gallery-content"><div class="gallery-grid" id="gallery-works"></div></div>
+ <footer><button type="button" class="ink-button secondary" id="gallery-home" data-i18n="home"></button></footer></section>
+</dialog>
+<dialog id="paintingDetail" class="painting-detail" aria-labelledby="gallery-art-title">
+ <section class="detail-shell"><header><h2 id="gallery-art-title"></h2></header>
+ <div class="gallery-content"><img id="gallery-full-art" decoding="async" alt=""><p id="gallery-note"></p></div>
+ <footer><button type="button" class="ink-button secondary" id="gallery-back" data-i18n="backGallery"></button><button type="button" class="ink-button secondary" id="gallery-background" data-i18n="setBackground"></button><button type="button" class="ink-button" id="gallery-enter"></button></footer></section>
+</dialog>
 <dialog id="resetConfirm"><div class="panel"><h2 data-i18n="resetQuestion"></h2><p data-i18n="resetWarning"></p><button id="cancelReset" class="ink-button" data-i18n="back"></button><button id="confirmReset" class="ink-button secondary" data-i18n="resetConfirm"></button></div></dialog>
 <dialog id="materialNotice"><div class="panel material-notice"><h2 data-i18n="materialNotice"></h2><p data-i18n="materialNoticeText"></p><button id="closeMaterialNotice" class="ink-button secondary" data-i18n="back"></button></div></dialog>
 <script type="module">

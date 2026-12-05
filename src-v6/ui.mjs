@@ -1,3 +1,4 @@
+import {stageOpen} from './opening-save.mjs';
 import {POND_ARTWORKS} from './artworks.mjs';
 import {getRigIcon} from './rig-icons.mjs';
 import {createCatalogue} from './catalog.mjs';
@@ -63,7 +64,7 @@ export function loadProgress(storage) {
   let data={};
   try { data=JSON.parse(storage?.getItem(saveKey) || '{}') || {}; } catch {}
   const indices=(value,n)=>Array.isArray(value)?[...new Set(value.filter(i=>Number.isInteger(i)&&i>=0&&i<n))]:[];
-  return {allPaintingsOpen:data.allPaintingsOpen===true,lang:languages.includes(data.lang)?data.lang:chooseLanguage(globalThis.navigator?.languages||[]),
+  return {paintingAccess:data.paintingAccess==='sequential'?'sequential':'open',lang:languages.includes(data.lang)?data.lang:chooseLanguage(globalThis.navigator?.languages||[]),
     sound:data.sound!==false, lessons:indices(data.lessons,TUTORIALS.length), trial:data.trial===true, trialPaintings:Array.isArray(data.trialPaintings)?data.trialPaintings.filter(id=>POND_ARTWORKS.some(art=>art.id===id)):(data.trial===true?[5]:[]), levels:indices(data.levels,LEVELS.length)};
 }
 function stageList(kind) { return kind==='tutorial'?TUTORIALS:kind==='trial'?[TRIAL]:LEVELS; }
@@ -103,14 +104,14 @@ export function createUI(actions={}) {
   const viewing=new PondPaintingView($('paintingView'),{
     translate:key=>{
       if(key==='paintingDone')return text('viewResult');
-      if(key==='paintingHint'&&ended?.won&&activeKind==='level'&&activeIndex+1<LEVELS.length){
+      if(key==='paintingHint'&&progress.paintingAccess==='sequential'&&ended?.won&&activeKind==='level'&&activeIndex+1<LEVELS.length){
         return text('nextAvailable',{n:String(activeIndex+2).padStart(2,'0')})+' · '+text(key);
       }
       return text(key);
     },frameDuration:reduced?0:1100,flashDuration:reduced?0:450,
     onDone(){if(ended&&!ending.open)ending.showModal();}
   });
-  const unlocked=meta=>progress.allPaintingsOpen||meta.kind==='tutorial'||meta.index===0||progress.levels.includes(meta.index-1);
+  const unlocked=meta=>meta.kind!=='level'||stageOpen(progress,meta.index);
   const finished=meta=>meta.kind==='trial'?progress.trial:(meta.kind==='tutorial'?progress.lessons:progress.levels).includes(meta.index);
 
   function closeDialog(dialog){if(dialog.open)dialog.close();}
@@ -252,7 +253,7 @@ export function createUI(actions={}) {
     else if(activeKind==='trial'){btn.textContent=text('firstPond');btn.onclick=()=>go('level',0);}
     else if(activeIndex<LEVELS.length-1){
       const n=String(activeIndex+2).padStart(2,'0');
-      $('end-note').textContent+=' · '+text('nextAvailable',{n});
+      if(progress.paintingAccess==='sequential')$('end-note').textContent+=' · '+text('nextAvailable',{n});
       btn.textContent=text('nextPond',{n});btn.onclick=()=>go('level',activeIndex+1);
     }
     else{btn.textContent=text('return');btn.onclick=()=>actions.onLeave?.();}
@@ -298,7 +299,7 @@ export function createUI(actions={}) {
       else if(!playing)$('back-cover').focus({preventScroll:true});
     });
   }
-  $('back-cover').onclick=()=>actions.onCover?.();
+  $('back-cover').onclick=()=>{if(!catalogue.leavePreview())actions.onCover?.();};
   $('end-first').onclick=()=>go('level',0);
   $('end-replay').onclick=()=>actions.onRestart?.();
   $('restart').onclick=()=>actions.onRestart?.();
@@ -309,7 +310,7 @@ export function createUI(actions={}) {
   return {home,begin,transition,complete,result,update:hud,setPaused:pausedState,openSettings,setLanguage:chooseLang,
     openCatalogue:home,
     get allPaintingsOpen(){return LEVELS.every(unlocked);},
-    unlockAllPaintings(){progress.allPaintingsOpen=true;write();catalogue.update();},
+    unlockAllPaintings(){progress.paintingAccess='open';write();catalogue.update();},
     hint(value){
       if(value===lastHint)return;
       lastHint=value;

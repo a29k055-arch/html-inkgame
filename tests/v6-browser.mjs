@@ -633,7 +633,20 @@ async function endToNextPainting(endpoint) {
   try {
     await rpc('Page.navigate',{url:base+'__qa__/finish.html'});
     await enterCatalogue(s);
-    await until(()=>js(q(card(1))+'?.dataset.locked==="true"'),'second painting initially locked');
+    const openCount='document.querySelectorAll("#slips [data-kind=level][data-locked=false]").length';
+    assert.equal(await js(openCount),LEVELS.length,'Every formal painting is initially playable.');
+    await click(card(1));await click('#back-cover');
+    assert.ok(await js(q('#catalog-preview')+'.hidden'),'Preview back returns to the catalogue');
+    await click(card(1));await js(q('#catalog-preview')+'.click()');
+    assert.ok(await js(q('#catalog-preview')+'.hidden'),'Paper margin returns to the catalogue');
+    await click('#back-cover');await click('#albumBtn',true);
+    const cd='document.querySelector("#v6-opening").contentDocument';
+    assert.equal(await js(cd+'.querySelectorAll("#gallery-works button").length'),LEVELS.length);
+    assert.equal(await js(cd+'.querySelector("#gallery [data-auto-level]")'),null);
+    await click('#gallery-works button',true);await click('#gallery-back',true);await click('#gallery-home',true);
+    await click('#settingsBtn',true);await click('#resetData',true);await click('#confirmReset',true);
+    await enterCatalogue(s);
+    await until(()=>js(q(card(1))+'?.dataset.locked==="true"'),'reset restores stage-by-stage access');
     assert.ok(await showing(card(1)+' .slip-lock'));
     await click(card(1));
     assert.ok(await js(q('#hero-lock')+'.textContent.includes("01")'));
@@ -678,7 +691,6 @@ async function endToNextPainting(endpoint) {
     assert.ok(await js(cover+'.querySelector("#unlockPaintings").disabled'));
     await click('#closeSettings',true);
     await enterCatalogue(s);
-    const openCount='document.querySelectorAll("#slips [data-kind=level][data-locked=false]").length';
     assert.equal(await js(openCount),LEVELS.length);
     assert.equal(await js(q(card(2))+'.dataset.complete'),'false');
     await rpc('Page.reload',{ignoreCache:true});await enterCatalogue(s);

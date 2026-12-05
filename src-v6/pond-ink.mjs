@@ -268,7 +268,7 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
       safeContext.globalCompositeOperation='source-over';source=safeInk;
     }
     c.save();c.translate(solver.x,solver.y);
-    if(!renderer.fallback&&!feathered)c.globalAlpha*=.78;
+    if(!renderer.fallback&&!feathered&&!shortWake)c.globalAlpha*=.78;
     cropLayer(c,source,width,height,left-solver.x,top-solver.y,right-solver.x,bottom-solver.y);
     c.restore();
   };

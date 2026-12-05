@@ -1,11 +1,11 @@
 import {LoadingScroll} from '../src-v5/ui/loading-scroll.js';
 import {HomeArtwork} from '../src-v5/ink/home-artwork.js';
-import {setupGallery} from '../src-v5/ui/gallery-records.js';
+import {createGallery} from './gallery.mjs';
 import {applyTranslations,setLanguage,getLanguage,t,artTitle} from '../src-v5/ui/i18n.js';
 import {defaultPreferences,normalizePreferences,homeQuality} from './preferences.mjs';
 import {POND_ARTWORKS} from './artworks.mjs';
 import {createBambooLoader} from '../assets/ui/bamboo-scroll/bamboo-scroll.js?v=roll-clearance-2';
-import {coverSettings,updateSettings,galleryIDs,unlockedArtworks,resetPondSave} from './opening-save.mjs';
+import {coverSettings,updateSettings,unlockedArtworks,resetPondSave} from './opening-save.mjs';
 import {enhanceSettingsSelects} from './settings-select.mjs';
 
 const $=id=>document.getElementById(id);
@@ -142,7 +142,7 @@ const extraWords={
   cameraGuide:["点击或拖动小地图，查看池中其他位置。","双击或连续轻点两下小地图，让镜头重新跟随自己。","允许手动缩放时，滚轮或在水面双指捏合可调节视野。放大时镜头会回到自己。"],
   method:'移动方式',moves:['点击目的地','摇杆'],layout:'界面布局',
   mode:'镜头模式',modes:['连续自动','分档自动'],manual:'允许手动缩放',hint:'连续自动使墨球在屏幕上的大小保持稳定；分档自动按成长阶段调整视野。',
-  resetSettings:'重置设置',resetData:'重置记录',resetQuestion:'确定重置游戏记录？',resetWarning:'删除已完成的教学和关卡记录。保留所有设置。',resetConfirm:'确认重置',noMusic:'不播放',musicCredits:'音乐来源及许可：Charlie Huang / PeriTune'
+  resetSettings:'重置设置',resetData:'重置记录',resetQuestion:'确定重置游戏记录？',resetWarning:'清除通关记录，并恢复为从第一幅逐关开启。游戏设置会保留。',resetConfirm:'确认重置',noMusic:'不播放',musicCredits:'音乐来源及许可：Charlie Huang / PeriTune'
  },
  ja:{
   tabs:['一般','音と音楽','画面品質','操作','カメラ'],tabList:'設定の分類',
@@ -155,7 +155,7 @@ const extraWords={
   cameraGuide:["ミニマップをタップしたり、押したまま動かしたりすると、その場所を見渡せます。","ミニマップをダブルクリック、またはすばやく2回タップすると、カメラが自分を追いかけます。","手動ズームをオンにすると、ホイールや水面でのピンチ操作で拡大・縮小できます。拡大すると自分の位置に戻ります。"],
   method:'移動方法',moves:['タップした場所へ移動','スティック'],layout:'画面レイアウト',
   mode:'カメラの動き',modes:['連続自動ズーム','段階的な自動ズーム'],manual:'手動ズームを許可',hint:'連続ズームは墨の画面上の大きさを保ちます。段階ズームは成長に合わせて視野を変えます。',
-  resetSettings:'設定を初期化',resetData:'記録を消去',resetQuestion:'プレイ記録を消去しますか？',resetWarning:'チュートリアルとステージのクリア記録を消去します。設定は維持されます。',resetConfirm:'消去する',noMusic:'再生しない',musicCredits:'音楽クレジット：Charlie Huang / PeriTune'
+  resetSettings:'設定を初期化',resetData:'記録を消去',resetQuestion:'プレイ記録を消去しますか？',resetWarning:'クリア記録を消去し、ステージを最初から順に解放する設定に戻します。ゲーム設定は引き継がれます。',resetConfirm:'消去する',noMusic:'再生しない',musicCredits:'音楽クレジット：Charlie Huang / PeriTune'
  },
  en:{
   tabs:['General','Audio','Display','Controls','Camera'],tabList:'Settings categories',
@@ -168,7 +168,7 @@ const extraWords={
   cameraGuide:["Click, tap or drag on the minimap to inspect the pond.","Double-click or double-tap the minimap to follow your swimmer again.","With manual zoom enabled, scroll or pinch on the water to change the view. Zoom in to return to your swimmer."],
   method:'Movement method',moves:['Tap to move','Joystick'],layout:'Interface layout',
   mode:'Camera mode',modes:['Continuous auto','Stepped auto'],manual:'Allow manual zoom',hint:'Continuous auto keeps your ink a steady size on screen. Stepped auto adjusts the view at growth milestones.',
-  resetSettings:'Reset settings',resetData:'Reset records',resetQuestion:'Reset your game records?',resetWarning:'Deletes tutorial and stage completion records. All settings are kept.',resetConfirm:'Reset records',noMusic:'No music',musicCredits:'Music credits: Charlie Huang / PeriTune'
+  resetSettings:'Reset settings',resetData:'Reset records',resetQuestion:'Reset your game records?',resetWarning:'Clears completion records and restores stage-by-stage unlocking from painting 01. Your settings are kept.',resetConfirm:'Reset records',noMusic:'No music',musicCredits:'Music credits: Charlie Huang / PeriTune'
  }
 };
 function extraPrefs(){
@@ -309,10 +309,11 @@ function setVisible(value){
  visible=!!value;if(!visible){cancelAnimationFrame(frame);frame=0;for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();}
  else{album?.refresh();if(done)$('grindBtn').focus({preventScroll:true});startBackgroundLoop();}
 }
-const menuAssets=loader.track('menu',Promise.all([setupGallery(id=>{cfg.homeVisual='painting';cfg.backgroundPolicy='fixed';background(id).then(()=>{persist();startBackgroundLoop();});},()=>{},()=>{$('grindBtn').focus();},{
- mode:'reveal',artworks:art,onSelectLevel:id=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();action('gallery',Math.max(0,galleryIDs.indexOf(id)));},
- selectedLevel:()=>null
-}).then(value=>{album=value;refreshLanguage();}),chooseBackground().then(startBackgroundLoop)]),{required:true});
+album=createGallery(art,{
+  onBackground(id){cfg.homeVisual='painting';cfg.backgroundPolicy='fixed';background(id).then(()=>{persist();startBackgroundLoop();});},
+  onSelect(index){action('gallery',index);}
+});
+const menuAssets=loader.track('menu',chooseBackground().then(startBackgroundLoop),{required:true});
 menuAssets.catch(fail);
 localize(getLanguage());
 window.addEventListener('message',e=>{

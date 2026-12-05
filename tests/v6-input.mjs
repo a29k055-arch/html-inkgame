@@ -166,24 +166,22 @@ for(const [width,height,barBottom] of [[1440,900,53],[390,844,43],[844,390,53]])
   assert.ok(Math.abs(camera.update(world).scale/base-1.2)<1e-6,'Manual zoom is preserved on leaving dragon form');
 }
 
-{
-  const canvas={clientWidth:1100,clientHeight:800,getBoundingClientRect:()=>({left:0,top:0})};
-  const w={kind:'trial',width:3500,height:8900,player:{x:1600,y:4100,r:25,mass:156,form:'ink'}};
+for(const [width,height,hz] of [[1100,800,60],[390,844,30],[412,915,45],[844,390,60]]){
+  const canvas={clientWidth:width,clientHeight:height,getBoundingClientRect:()=>({left:0,top:0})};
+  const w={width:9000,height:12000,player:{x:4500,y:6000,r:25,mass:156,form:'ink'}};
   const lens=createCamera(canvas),base=lens.reset(w).scale;
-  w.player.mass=10000;
-  for(let i=0;i<180;i++)lens.update(w,1/60);
-  const grown=lens.update(w).scale;
-  assert.ok(grown>base*.30&&grown<base*.65,'Early growth keeps the camera significantly closer than before');
-  w.player.mass=80000;
-  for(let i=0;i<480;i++)lens.update(w,1/60);
-  const middle=lens.update(w).scale;
-  assert.ok(middle<grown&&middle>base*.10);
-  lens.zoom(w,1.3,550,400);
-  for(let i=0;i<30;i++)lens.update(w,1/60);
-  const manual=lens.update(w).scale;
-  w.player.mass*=2;
-  for(let i=0;i<90;i++)lens.update(w,1/60);
-  assert.ok(Math.abs(lens.update(w).scale-manual)<1e-8);
+  const settle=()=>{for(let i=0;i<hz*4;i++)lens.update(w,1/hz);return lens.update(w).scale;};
+  for(const mass of [624,2496]){
+    w.player.mass=mass;
+    assert.ok(Math.abs(settle()*Math.sqrt(mass/156)-base)<.0001,'Growth keeps the on-screen diameter');
+  }
+  lens.zoom(w,1.6,width/2,height/2);
+  const manual=settle();
+  assert.ok(Math.abs(manual-base*.4)<.0001,'Manual inspection holds while mass is stable');
+  for(const mass of [1000,250,1500]){
+    w.player.mass=mass;
+    assert.ok(Math.abs(settle()*Math.sqrt(mass/156)-base)<.0001,'Reacquire scale on both loss and gain');
+  }
 }
 
 {
@@ -263,7 +261,7 @@ for(const [width,height,barBottom] of [[1440,900,53],[390,844,43],[844,390,53]])
   assert.ok(staged>base*.30&&staged<base*.65);
   camera.configure('auto',true);
   for(let i=0;i<180;i++)camera.update(w,1/60);
-  assert.ok(camera.update(w).scale>base*.30);
+  assert.ok(Math.abs(camera.update(w).scale/base-Math.sqrt(156/10000))<.001);
   w.player.mass=250000;
   for(let i=0;i<600;i++)camera.update(w,1/60);
   const fullMap=(800-12-9)/w.height;

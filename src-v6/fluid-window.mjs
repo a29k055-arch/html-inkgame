@@ -10,7 +10,7 @@ const display=`#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
 uniform sampler2D field,velocity;
 uniform vec2 texel,feather,nearPoint;
-uniform float dt,aspect,nearRadius,nearEnabled;
+uniform float dt,aspect,nearRadius,nearEnabled,bodyInk;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float sampleInk(vec2 p){return texture(field,clamp(p,texel*.5,1.-texel*.5)).z;}
 void main(){
@@ -32,7 +32,11 @@ void main(){
   float t=length(q)/max(.00001,nearRadius);
   float m=t<.38?1.:t<.69?mix(1.,.32,(t-.38)/.31):.32*(1.-clamp((t-.69)/.31,0.,1.));
   float wash=a*.55;
-  o=vec4(vec3(tone),wash+m*nearEnabled*a*(1.-wash));
+  float alpha=wash+m*nearEnabled*a*(1.-wash);
+  // The short wake diffuses quickly on the mobile grid. Give the interior
+  // of the living drop its own pigment, feathering it into the simulated rim.
+  float core=bodyInk*.96*(1.-smoothstep(.26,.4,t))*fade.x*fade.y;
+  o=vec4(vec3(mix(tone,min(tone,.072),core)),alpha+core*(1.-alpha));
 }`;
 const reproject=`#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
@@ -82,7 +86,8 @@ export function installPondDisplay(fluid,shortWake){
       const aspect=fluid.aspect,base=name==='display'?.14:.055;
       const feather=[base*Math.min(1,1/aspect),base*Math.min(1,aspect)];
       return pass(name,target,{...uniforms,feather,
-        ...(name==='display'?{nearPoint:fluid.solidCore?.point||[.5,.5],nearRadius:(fluid.solidCore?.radius||.001)*2.5,nearEnabled:shortWake?0:1}:{})});
+        ...(name==='display'?{nearPoint:fluid.solidCore?.point||[.5,.5],nearRadius:(fluid.solidCore?.radius||.001)*2.5,
+          nearEnabled:shortWake?0:1,bodyInk:shortWake&&!fluid.livingForm&&fluid.solidCore?.radius>0?1:0}:{})});
     }finally{g.bindSampler(0,null);}
   };
   fluid.dispose=()=>{g.deleteSampler(sampler);dispose();};

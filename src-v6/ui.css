@@ -129,6 +129,6 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
 @media(pointer:coarse){#inventory .slot::after {display:none;}}
 @media(prefers-reduced-motion:reduce){#pond-toast{animation:none;}#damage-edge{transition:none;}}
 body[data-version=v6] #revealMeter.with-objective {height:auto;min-height:46px;}
-#pond-objective {display:block;text-align:center;line-height:1.25;margin-top:3px;font-size:clamp(10px,1.45vh,13px);color:#354e47;}
-#pond-objective[hidden]{display:none;}
+#revealMeter #pond-objective {display:block;text-align:center;line-height:1.25;margin-top:3px;font-size:clamp(10px,1.45vh,13px);color:#354e47;}
+#revealMeter #pond-objective[hidden]{display:none;}
 #revealMeter.with-objective ~ #pond-toast {top:max(82px,calc(env(safe-area-inset-top) + 76px));}

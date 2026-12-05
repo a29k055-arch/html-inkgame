@@ -11,23 +11,24 @@ export function coverSettings(){
  return prefs;
 }
 export function updateSettings(settings){try{localStorage.setItem(settingsKey,JSON.stringify(settings));}catch{}}
+export function stageOpen(progress,index){return progress.paintingAccess!=='sequential'||index===0||(Array.isArray(progress.levels)&&progress.levels.includes(index-1));}
 export function getSave(){
  const progress=read(progressKey),completed=Array.isArray(progress.levels)?progress.levels:[];
  const trialPaintings=Array.isArray(progress.trialPaintings)?progress.trialPaintings:(progress.trial===true?[5]:[]);
  const revealArtworks=Object.fromEntries(galleryIDs.map((id,i)=>{
    const earned=completed.includes(i)||trialPaintings.includes(POND_ARTWORKS[i].id);
-   return [id,{completed:earned,bestProgress:earned?1:0}];
+   return [id,{completed:earned,playable:stageOpen(progress,i),bestProgress:earned?1:0}];
  }));
  return {settings:{...coverSettings(),language:progress.lang||coverSettings().language||'zh'},progress:{revealArtworks}};
 }
-export function unlockedArtworks(){return new Set(galleryIDs.filter(id=>getSave().progress.revealArtworks[id].completed));}
+export function unlockedArtworks(){return new Set(Object.entries(getSave().progress.revealArtworks).filter(([,art])=>art.completed).map(([id])=>id));}
 export function fragmentIds(){return [];}
 export function restoreArtwork(){return false;}
 
 export function resetPondSave(){
  // Preserve every user preference including language and sound-mute migration.
  try{
-   const progress=read(progressKey), retained={};
+   const progress=read(progressKey), retained={paintingAccess:'sequential'};
    for(const key of ['lang','sound'])if(Object.prototype.hasOwnProperty.call(progress,key))retained[key]=progress[key];
    localStorage.setItem(progressKey,JSON.stringify(retained));
  }catch{}
