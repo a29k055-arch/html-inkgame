@@ -237,7 +237,7 @@ export function createRenderer(canvas) {
   const enemyArt=createEnemyArt(),effects=new PondEffects();
   let quality=defaultQuality(),resolution=1080,showRim=true,rimOpacity=1,fieldQuality=0,ink=null,npcs=null,assets=null,world=null,ground=null;
   let previousTime=-1,hero=null,proxies=new WeakMap(),preparation=null,forceFallback=false;
-  let basic,transfers=[],transferCursor=0,fieldResolution=0;
+  let basic,transfers=[],transferCursor=0,fieldResolution=0,frameInterval=1000/60;
   const renderProfile=()=>({...profile(quality),resolution,paint:resolution===720?1280:2560,wetContact:quality===5,showRim,rimOpacity});
   const prepare=()=>{
     basic??=Promise.all([preloadPlants(),enemyArt.ready]);
@@ -248,6 +248,7 @@ export function createRenderer(canvas) {
     return preparation;
   };
   function sizeOutput(renderer,settings){
+    renderer.frameInterval=frameInterval;
     const resize=renderer.resize.bind(renderer);
     function fitOutput(){
       const d=Math.min(devicePixelRatio||1,settings.resolution/Math.min(renderer.viewW,renderer.viewH));
@@ -357,7 +358,7 @@ export function createRenderer(canvas) {
       if(event.type==='eat'&&['spike','hole'].includes(event.target)&&Number.isFinite(event.x)&&Number.isFinite(event.y))
         transfers.push({x:event.x,y:event.y,r:event.r||6,time:event.time});
     }
-    transfers=transfers.filter(e=>w.time-e.time<.32).slice(-32);
+    if(transfers.length)transfers=transfers.filter(e=>w.time-e.time<.32).slice(-32);
     drawPond(renderer,arena,w,npcs,effects,enemyArt,settings,transfers);
     hero.painted=true;
     const c=renderer.ctx;
@@ -378,6 +379,8 @@ export function createRenderer(canvas) {
     });
   }
   function setDisplay(prefs){
+    frameInterval=1000/([30,45,60].includes(Number(prefs.fps))?Number(prefs.fps):60);
+    if(ink)ink.renderer.frameInterval=frameInterval;
     resolution=Number(prefs.resolution)===720?720:1080;showRim=prefs.showRim!==false;rimOpacity=clamp(Number(prefs.rimOpacity??1),0,1);setQuality(prefs.quality);
   }
   function setQuality(value){

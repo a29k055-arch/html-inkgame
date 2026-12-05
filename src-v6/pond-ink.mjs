@@ -309,9 +309,12 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
     if(elapsed<=0||elapsed>1000||document.hidden){slowTime=healthyTime=0;return;}
     // A deliberate 30 fps cap is healthy. Hysteresis avoids switching on a
     // single expensive frame. Both budgets share textures and shader programs.
-    slowTime=Math.max(0,slowTime+(elapsed>43?elapsed:-elapsed*.6));
-    healthyTime=elapsed<38?healthyTime+elapsed:0;
-    if(slowTime>=900){renderer.inkUnderLoad=true;slowTime=0;}
+    const frameInterval=renderer.frameInterval??1000/60;
+    const late=shortWake?frameInterval*1.50:43;
+    const healthy=shortWake?frameInterval*1.24:38;
+    slowTime=Math.max(0,slowTime+(elapsed>late?elapsed:-elapsed*.6));
+    healthyTime=elapsed<healthy?healthyTime+elapsed:0;
+    if(slowTime>=(shortWake?600:900)){renderer.inkUnderLoad=true;slowTime=0;}
     if(healthyTime>=3200){renderer.inkUnderLoad=false;healthyTime=0;}
     fluid.quality=renderer.inkUnderLoad?normalBudget+'PondBusy':normalBudget;
   }
