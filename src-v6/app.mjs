@@ -97,7 +97,13 @@ function start(nextKind,nextIndex,{keepSeed=false,continuation=false,replaySeed}
     eventOffset=world.events.length;
     scaleMax=Math.max(1,Math.ceil(Math.max(world.largest,world.player.mass)*1.25));
     ending=false;resultOpen=false;endedTime=0;hudAt=0;lastHint='';
-    ui.begin(kind,index);feedback.begin({mobile:document.body.classList.contains("mobile")||matchMedia("(pointer:coarse)").matches,movement,lang:ui.lang,tutorial:Boolean(tutorial)});camera.reset(world);
+    ui.begin(kind,index);
+    feedback.begin({
+      mobile:document.body.classList.contains("mobile")||matchMedia("(pointer:coarse)").matches,
+      movement,lang:ui.lang,tutorial:Boolean(tutorial),
+      artworkIndex:continuation?null:kind==='level'?index:kind==='trial'?TRIAL.artworkIndex:0
+    });
+    camera.reset(world);
     if(!(tutorial&&continuation))camera.introduce(world,3);
     refresh(true);paint(0);scheduleFrame();
   },nextKind==='tutorial'||Boolean(tutorial),continuation);

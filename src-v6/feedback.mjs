@@ -1,3 +1,5 @@
+import {orientationTip} from './artworks.mjs';
+
 const words={
   zh:{
     desktop:'WASD 或方向键移动 · 按住 Shift 喷墨 · 1–3 使用道具',
@@ -30,6 +32,7 @@ const local=lang=>words[lang]||words.zh;
 // rate does not generate extra notifications, and a paused pond sends no pulses.
 export function createFeedback(){
   const toast=document.querySelector('#pond-toast'),edge=document.querySelector('#damage-edge');
+  const lessonTip=document.querySelector('#lesson-direction');
   let mobile=false,movement='stick',lang='zh',tutorial=false;
   let front=null,expires=0,damageUntil=-Infinity,lastPulse=-Infinity,lastFull=-Infinity;
   let edgeActive=false;
@@ -43,7 +46,14 @@ export function createFeedback(){
     edgeActive=active;edge.classList.toggle('active',active);
   }
   function display(){
+    lessonTip.hidden=true;
     if(!front){toast.hidden=true;toast.textContent='';return;}
+    if(front.kind==='orientation'){
+      const target=tutorial?lessonTip:toast;
+      target.textContent=orientationTip(front.artworkIndex,lang);
+      target.hidden=false;
+      return;
+    }
     const l=local(lang);
     const copy=front.kind==='intro'?l[mobile?(movement==='tap'?'tap':'stick'):'desktop']:
       front.kind==='pickup'?l.pickup(l[front.form]||front.form,front.slot,mobile):l.full;
@@ -64,13 +74,18 @@ export function createFeedback(){
   function begin(options={}){
     clear();
     ({mobile=false,movement='stick',lang='zh',tutorial=false}=options);
-    if(!tutorial)hint({kind:'intro'},0,6.5);
+    if(mobile&&options.artworkIndex!=null&&orientationTip(options.artworkIndex,lang)){
+      hint({kind:'orientation',artworkIndex:options.artworkIndex},0,3);
+    }else if(!tutorial)hint({kind:'intro'},0,6.5);
   }
   function update(world,events,nextLang=lang){
     if(!world?.player)return;
     const time=world.time;
     if(nextLang!==lang){lang=nextLang;if(front)display();}
-    if(front&&time>=expires){front=null;display();}
+    if(front&&time>=expires){
+      if(front.kind==='orientation'&&!tutorial)hint({kind:'intro'},time,6.5);
+      else {front=null;display();}
+    }
     let caught=false,damaged=false,pickup=null,full=false;
     for(const e of events){
       if(e.type==='eat'&&(e.target==='spike'||e.target==='hole'))caught=true;

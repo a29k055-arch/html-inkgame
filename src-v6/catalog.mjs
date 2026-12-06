@@ -1,6 +1,6 @@
 import {createLevelScroll} from '../assets/ui/bamboo-scroll/bamboo-scroll.js?v=4296ecc';
 import {bindCatalogueCords} from './catalog-cords.mjs';
-import {POND_ARTWORKS} from './artworks.mjs';
+import {POND_ARTWORKS,orientationTip} from './artworks.mjs';
 import {LEVELS,TUTORIALS,TRIAL} from './levels.mjs';
 
 const copy = {
@@ -106,6 +106,10 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
     $('hero-desc').textContent=entry.kind==='tutorial'?c.tutorialInfo:entry.subtitle[lang];
     const artIndex=entry.artworkIndex??entry.index;
     const {width,height,note}=POND_ARTWORKS[artIndex];
+    const tip=$('orientation-note');
+    tip.textContent=orientationTip(artIndex,lang);
+    tip.hidden=!tip.textContent;
+    tip.dataset.orientation=height>width?'portrait':'landscape';
     const artNote=$('art-note');
     artNote.textContent=note?.[lang]??'';
     artNote.hidden=!artNote.textContent;

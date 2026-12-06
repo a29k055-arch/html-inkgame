@@ -126,6 +126,15 @@ export const POND_ARTWORKS=[
   }
 ];
 
+export function orientationTip(index,lang){
+  const {width,height}=POND_ARTWORKS[index];
+  if(width===height)return '';
+  const portrait=height>width;
+  if(lang==='ja')return portrait?'スマホは縦向きがおすすめです':'スマホは横向きがおすすめです';
+  if(lang==='en')return portrait?'Best played in portrait on mobile':'Best played in landscape on mobile';
+  return portrait?'这幅画建议竖屏游玩':'这幅画建议横屏游玩';
+}
+
 export function paintingSize(index,area){
   const art=POND_ARTWORKS[index],scale=Math.sqrt(area/(art.width*art.height));
   return {width:art.width*scale,height:art.height*scale};

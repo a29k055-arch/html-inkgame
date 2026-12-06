@@ -270,7 +270,7 @@ for(const [width,height,hz] of [[1100,800,60],[390,844,30],[412,915,45],[844,390
 
 {
   let enters=0,exits=0;
-  const doc={fullscreenElement:null,documentElement:{requestFullscreen(){enters++;doc.fullscreenElement=this;return Promise.resolve();}},exitFullscreen(){exits++;doc.fullscreenElement=null;return Promise.resolve();}};
+  const doc={fullscreenElement:null,documentElement:{requestFullscreen(options){assert.equal(options.navigationUI,'hide');enters++;doc.fullscreenElement=this;return Promise.resolve();}},exitFullscreen(){exits++;doc.fullscreenElement=null;return Promise.resolve();}};
   const fullscreen=createFullscreen(doc);
   fullscreen.enter(false);assert.equal(enters,0);
   fullscreen.enter(true);await Promise.resolve();await Promise.resolve();

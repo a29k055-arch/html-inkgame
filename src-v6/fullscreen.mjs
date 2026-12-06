@@ -17,7 +17,8 @@ export function createFullscreen(doc=document){
     if(!request)return;
     requesting=true;
     try{
-      Promise.resolve(request.call(el)).catch(()=>{}).finally(()=>{
+      const result=el.requestFullscreen?el.requestFullscreen({navigationUI:'hide'}):el.webkitRequestFullscreen();
+      Promise.resolve(result).catch(()=>{}).finally(()=>{
         requesting=false;
         if(!wanted&&active())leave();
       });

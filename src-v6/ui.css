@@ -7,22 +7,39 @@ html:has(#field:not([hidden])) {overscroll-behavior:none;}
 #field img {-webkit-user-drag:none;pointer-events:none;}
 #world {position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
 #field:not([hidden]) #world {display:block;pointer-events:auto;}
-#hud .hud-top {left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));right:auto;gap:15px;width:auto;pointer-events:none;}
+/* Keep the clock's intrinsic width and both notch insets in the same layout.
+   The map spans both rows so it never pushes the status message down. */
+#field #hud {
+  --hud-gap:12px;
+  --hud-left:max(var(--hud-gap),env(safe-area-inset-left,0px));
+  --hud-right:max(var(--hud-gap),env(safe-area-inset-right,0px));
+  display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;
+  grid-template-rows:auto minmax(0,1fr);align-items:start;gap:var(--hud-gap);
+  padding:max(var(--hud-gap),env(safe-area-inset-top,0px)) var(--hud-right) 0 var(--hud-left);
+  -webkit-text-size-adjust:100%;text-size-adjust:100%;
+}
+#hud .hud-top {position:static;grid-area:1/1;gap:12px;align-items:center;width:auto;pointer-events:none;}
 .pause-mark {width:15px;height:16px;display:flex;justify-content:space-between;pointer-events:none;}
 .pause-mark::before,.pause-mark::after {content:"";width:5px;height:100%;border-radius:1.5px;background:currentColor;}
 #pause {border-radius:10px;position:static;pointer-events:auto;display:grid;place-items:center;font-size:18px;line-height:1;padding:0;min-height:38px;width:38px;height:38px;}
 #pond-name,#active-form {background:#f8f5e8d9;border:1px solid #fff8;border-radius:12px;box-shadow:0 4px 22px #342e1c0e;}
 #pond-name {position:absolute;top:44px;left:0;padding:3px 8px;font-size:11px;}
-body[data-version=v6] #timer {position:static;transform:none;display:grid;place-items:center;padding:4px 9px;min-height:36px;font-size:15px;line-height:1.15;}
-body[data-version=v6] #revealMeter {position:absolute;top:max(12px,env(safe-area-inset-top));left:140px;right:132px;width:auto;max-width:none;transform:none;padding:5px 12px 6px;border-radius:10px;height:41px;display:flex;flex-direction:column;justify-content:center;gap:2px;box-sizing:border-box;}
+body[data-version=v6] #timer {position:static;transform:none;display:grid;place-items:center;padding:4px 9px;min-height:36px;font-size:15px;line-height:1.15;white-space:nowrap;letter-spacing:0;font-variant-numeric:tabular-nums;}
+body[data-version=v6] #revealMeter {position:static;grid-area:1/2;min-width:0;width:auto;max-width:none;transform:none;padding:5px 12px 6px;border-radius:10px;min-height:41px;display:flex;flex-direction:column;justify-content:center;gap:2px;box-sizing:border-box;container-type:inline-size;}
 body[data-version=v6] #revealMeter header {display:flex;justify-content:space-between;column-gap:4px;line-height:1.3;margin:0;color:#454a3d;}
-#paint-goal {font-variant-numeric:tabular-nums;white-space:nowrap;}
+#revealMeter header>span {font-variant-numeric:tabular-nums;white-space:nowrap;}
+#revealMeter header>span:last-child {text-align:right;}
+#paint-goal {text-align:center;}
+@container (max-width:300px) {
+  #revealMeter header>span {display:flex;flex-direction:column;gap:1px;}
+  #revealMeter header>span>span {font-size:9px;}
+}
 #paint-goal[data-done=true] {color:#38675c;}
 #paint-goal[hidden] {display:none;}
 .meter-strip {position:relative;line-height:0;}
 body[data-version=v6] #revealProgress {width:100%;display:block;margin:5px 0 0;}
 #mass-marker {width:2px;height:10px;position:absolute;bottom:-3px;background:#8f4035;box-shadow:0 0 0 1px #eee5cf;transform:translateX(-1px);}
-.pond-tools {position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:8px;}
+.pond-tools {grid-area:1/3/3/4;display:flex;flex-direction:column;align-items:flex-end;gap:8px;}
 body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-events:auto;touch-action:none;}
 #mapWrap #major-count {display:block;text-align:center;color:#525444;padding-top:2px;font-size:clamp(9px,1.3vh,12px);font-variant-numeric:tabular-nums;}
 #mapWrap #major-count[hidden]{display:none;}
@@ -49,6 +66,7 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
 .lesson-copy {position:relative;margin-top:5px;}
 .lesson-copy p {margin:0;font-size:clamp(18px,1.48vw,23px);line-height:1.45;text-wrap:balance;}
 .lesson-echo {position:absolute;inset:0;}
+#lesson-direction {display:inline-block;margin-top:6px;padding:3px 10px;border-radius:9px;background:#f7f1e2ed;color:#435043;font-size:13px;line-height:1.45;}
 #skip-step {
   position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);
   pointer-events:auto;min-height:40px;padding:6px 16px;color:#454b40;text-shadow:0 1px 5px #fff9e9;
@@ -62,10 +80,12 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
 #ending p {font-size:13px;}
 #ink-wipe {position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;z-index:65;}
 @media(max-width:700px){
-  body[data-version=v6] #revealMeter {top:max(8px,env(safe-area-inset-top));left:52px;right:93px;width:auto;height:35px;transform:none;padding:4px 7px 5px;}
+  #field #hud {--hud-gap:7px;}
+  body[data-version=v6] #revealMeter {min-height:35px;padding:4px 4px 5px;}
   body[data-version=v6] #revealMeter header {font-size:10px;}
-  #hud .hud-top {top:8px;left:8px;}.pond-tools {right:7px;top:7px;gap:5px;}
-  body[data-version=v6] #mapWrap {width:76px;}#pond-name{display:none;}body[data-version=v6] #timer{display:none;}.slot{width:50px;height:50px;}#pause{min-height:34px;height:34px;width:34px;}
+  #hud .hud-top {gap:6px;}
+  body[data-version=v6] #timer {padding:2px 4px;min-height:29px;font-size:11px;}
+  body[data-version=v6] #mapWrap {width:68px;}#pond-name{display:none;}.slot{width:50px;height:50px;}#pause{min-height:34px;height:34px;width:34px;}
   #lesson {top:calc(env(safe-area-inset-top) + 72px);width:calc(100% - 32px);}
   #lesson-title {max-width:calc(100% - 120px);margin:auto;font-size:19px;}
   .lesson-copy {margin-top:10px;}
@@ -75,13 +95,19 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
 }
 @media(pointer:coarse){#action kbd{display:none;}}
 @media(max-height:500px) and (orientation:landscape){
+  #field #hud {--hud-gap:7px;}
+  #hud .hud-top {gap:7px;}
+  body[data-version=v6] #timer {font-size:13px;padding:3px 6px;min-height:32px;}
+  body[data-version=v6] #revealMeter {min-height:34px;padding:3px 8px 4px;gap:1px;}
+  body[data-version=v6] #revealMeter header {font-size:11px;}
+  body[data-version=v6] #revealProgress {margin-top:2px;height:4px;}
+  .action-stack {right:var(--hud-right);bottom:max(9px,env(safe-area-inset-bottom));}
   body[data-version=v6] #mapWrap{width:64px;}.slot{width:44px;height:44px;}#inventory{gap:3px;}#action{height:54px;width:54px;min-height:54px;}
 }
-
-@media(min-width:385px) and (max-width:700px) {
-  body[data-version=v6] #timer {display:grid;padding:2px 4px;min-height:29px;font-size:11px;}
-  #hud .hud-top {gap:9px;}
-  body[data-version=v6] #revealMeter {left:91px;right:87px;}
+@media(max-width:410px) {
+  #hud .hud-top {flex-direction:column;gap:3px;}
+  body[data-version=v6] #timer {padding:0 2px;min-height:18px;background:transparent;box-shadow:none;border:0;}
+  body[data-version=v6] #mapWrap {width:60px;}
 }
 @media(max-width:445px) {
   body[data-version=v6] #revealMeter header {font-size:9px;column-gap:2px;}
@@ -100,8 +126,7 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
 }
 #damage-edge.active {opacity:1;transition-duration:.12s;}
 #pond-toast {
-  position:absolute;left:50%;top:max(66px,calc(env(safe-area-inset-top) + 57px));
-  transform:translateX(-50%);width:max-content;max-width:calc(100% - 270px);
+  grid-area:2/2;justify-self:center;width:max-content;max-width:100%;
   box-sizing:border-box;padding:8px 14px;border-radius:11px;color:#394034;
   background:#f7f1e2ed;border:1px solid #b5a78a8a;box-shadow:0 3px 12px #423b2915;
   font-size:clamp(12px,1.15vw,15px);line-height:1.55;text-align:center;
@@ -122,8 +147,7 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
 .mobile #inventory .slot::after {display:none;}
 @media(max-width:700px){
   #pond-toast{
-    top:max(56px,calc(env(safe-area-inset-top) + 46px));left:12px;transform:none;
-    max-width:calc(100% - 110px);padding:6px 10px;font-size:12px;
+    grid-column:1/3;padding:6px 10px;font-size:12px;
   }
 }
 @media(pointer:coarse){#inventory .slot::after {display:none;}}
@@ -131,4 +155,8 @@ body[data-version=v6] #mapWrap {position:static;width:108px;padding:5px;pointer-
 body[data-version=v6] #revealMeter.with-objective {height:auto;min-height:46px;}
 #revealMeter #pond-objective {display:block;text-align:center;line-height:1.25;margin-top:3px;font-size:clamp(10px,1.45vh,13px);color:#354e47;}
 #revealMeter #pond-objective[hidden]{display:none;}
-#revealMeter.with-objective ~ #pond-toast {top:max(82px,calc(env(safe-area-inset-top) + 76px));}
+@media(max-height:500px) and (orientation:landscape) {
+  body[data-version=v6] #revealMeter.with-objective {min-height:40px;}
+  #revealMeter #pond-objective {font-size:10px;margin-top:2px;}
+  #pond-toast {font-size:12px;padding:4px 10px;}
+}

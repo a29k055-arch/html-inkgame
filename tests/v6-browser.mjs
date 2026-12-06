@@ -448,10 +448,14 @@ async function exercise(endpoint,mobile) {
     }
     await click('#slips [data-kind=level][data-index="1"]');
     await waitVisible('#catalog-preview');
-    assert.ok(await js('document.querySelector("#start").disabled || document.querySelector("#start").hidden'));
+    assert.ok(await visible('#start') && !await js('document.querySelector("#start").disabled'),'A fresh player can open the second painting');
+    assert.match(await text('#orientation-note'),/竖屏/);
     assert.equal(await js('getComputedStyle(document.querySelector("#slips [aria-pressed=true]"),"::after").content'),'none');
 
     assert.equal(await visible('#field'),false);
+    await click('#preview-back');
+    await click('#slips [data-kind=level][data-index="4"]');
+    assert.match(await text('#orientation-note'),/横屏/);
     await click('#preview-back');
     await click('#slips [data-kind=tutorial][data-index="0"]');
     await waitVisible('#catalog-preview');
@@ -509,6 +513,31 @@ async function exercise(endpoint,mobile) {
     await waitVisible('#major-count');
     await waitVisible('#pond-objective');
     assert.ok((await text('#pond-objective')).trim().length>0,'The trial shows the current objective');
+    if(mobile){
+      await until(()=>js('document.querySelector("#pond-toast").textContent.includes("竖屏")'),'Portrait hint for the trial');
+      for(const [w,h,inset] of [[844,325,47],[915,360,32],[568,280,0],[320,568,0],[412,915,0],[390,844,0]]){
+        await rpc('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:2,mobile:true});
+        const geometry=await js(`(async()=>{
+          const hud=document.querySelector('#hud');
+          for(const side of ['left','right']){
+            const property='--hud-'+side;
+            if(${inset})hud.style.setProperty(property,'${inset}px');
+            else hud.style.removeProperty(property);
+          }
+          await new Promise(requestAnimationFrame);
+          const rect=id=>document.getElementById(id).getBoundingClientRect();
+          const pause=rect('pause'),clock=rect('timer'),meter=rect('revealMeter'),map=rect('mapWrap');
+          return {left:pause.left,right:innerWidth-map.right,gap:meter.left-clock.right,
+            mapGap:map.left-meter.right,height:meter.height,clock:clock.width,
+            overflow:document.querySelector('#revealMeter header').scrollWidth>meter.width};
+        })()`);
+        console.log('HUD',w,h,geometry);
+        assert.ok(geometry.left>=inset && geometry.right>=inset && geometry.gap>=5 &&
+          geometry.mapGap>=5 && geometry.clock>0 && !geometry.overflow,JSON.stringify(geometry));
+        if(w>h)assert.ok(geometry.height<=54,'Keep the landscape meter compact');
+        if(w===844)await capture('landscape-hud');
+      }
+    }
     assert.match(await text('#major-count'),new RegExp(String(makeLevel('trial',1).enemies.filter(e=>e.major||e.cornerBoss).length)));
     await until(()=>js('window.__pondPainted?.spike && window.__pondPainted?.hole'),'both enemy illustrations really drawn');
     await until(()=>js('Number(document.querySelector("#timer").textContent.split(":")[1])>=4'),'trial camera has pulled back',30000);
