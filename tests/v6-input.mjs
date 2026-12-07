@@ -438,4 +438,14 @@ for(const mode of ['tap','hybrid']){
   draw(pond,lens.update(pond,.3),view);
   assert.ok(widths[0]>0&&widths[0]<1&&widths[1]>0);
   assert.ok(Math.abs(widths[0]/widths[1]-1.35)<1e-6);
+  // A small flake can arrive between a pinch and a press on the map.
+  lens.zoom(pond,1.1,195,422);
+  lens.update(pond,.07);
+  pond.player.mass+=1;
+  lens.inspect(pond,7000,6500);
+  for(let i=0;i<60;i++)lens.update(pond,1/60);
+  assert.equal(lens.update(pond).x,7000,'Growing while inspecting must not snap the view back');
+  lens.follow();
+  for(let i=0;i<90;i++)lens.update(pond,1/60);
+  assert.equal(lens.update(pond).x,pond.player.x);
 }

@@ -33,7 +33,9 @@ export function createCamera(canvas,meter=null) {
       dragon=transformed;travel(dragon ? .85 : .7);
     }
     const mass=cameraMass(p);
-    if(mode==='auto'&&manualZoom&&!motion?.interactive&&Math.abs(mass-manualMass)>1e-8){
+    // A pickup during a pinch must not cancel the next minimap inspection.
+    // Resume growth tracking when the player explicitly returns to follow.
+    if(mode==='auto'&&manualZoom&&!inspected&&!motion?.interactive&&Math.abs(mass-manualMass)>1e-8){
       manualZoom=false;zoomRatio=1;inspected=null;offsetX=offsetY=0;
       travel(.65);
     }
