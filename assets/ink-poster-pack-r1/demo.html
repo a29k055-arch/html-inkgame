@@ -1,11 +1,18 @@
-<!doctype html><meta charset="utf-8"><title>墨域 · 墨鱼木偶测试</title><style>body{margin:0;background:#f4eee1;font:16px sans-serif;color:#35332e}header{padding:18px 24px}canvas{width:100%;max-width:1200px;display:block;margin:auto;background:#f4eee1}button{margin:0 8px;padding:6px 12px}</style><header>墨域｜独立鱼类木偶测试　<button id="swim">游动</button><button id="rest">原画</button><button id="straight">拉直检查</button><span id="status">加载中</span></header><canvas id="canvas" width="1200" height="650"></canvas><script type="module">
-import {InkCreature} from '../../previews/creature-rig/runtime/ink-creature.mjs';
-const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),status=document.querySelector('#status');
-try{
-const fish=await Promise.all(['fish_ink_longtail','fish_ink_river'].map((name,i)=>InkCreature.load(new URL('rigs/'+name+'/rig.json',location.href).href,{x:340+i*520,y:110,length:435,speed:55})));
-let mode='idle';for(const f of fish)f.setMode(mode);
-for(const [id,m] of [['swim','idle'],['rest','rest'],['straight','straight']])document.getElementById(id).onclick=()=>{mode=m;fish.forEach(f=>f.setMode(m))};
-let last=performance.now();function render(now){let dt=Math.min(.05,(now-last)/1000);last=now;ctx.clearRect(0,0,1200,650);for(const f of fish){f.update(dt);f.draw(ctx)}status.textContent='已加载 2 个木偶';requestAnimationFrame(render)}requestAnimationFrame(render);
-}catch(e){status.textContent=String(e);console.error(e)}
-</script>
-
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>墨域｜新墨鱼木偶测试</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2ebdc;color:#302f2a;font:15px system-ui,sans-serif}header{padding:17px clamp(12px,3vw,32px);border-bottom:1px solid #c9c0ab;display:flex;gap:12px;align-items:center;flex-wrap:wrap}h1{font-size:24px;margin:0;letter-spacing:2px;font-family:serif}header p{margin:0;color:#6b665e;font-size:13px}main{max-width:1400px;margin:auto;padding:12px;display:grid;gap:12px;grid-template-columns:minmax(260px,310px) 1fr}.controls{padding:14px;background:#faf5eb;border:1px solid #cec4b0;border-radius:12px;display:grid;gap:12px;align-content:start}.group{display:grid;gap:6px}label{font-weight:600}select,button{font:inherit;background:#fffaf0;border:1px solid #aca28e;border-radius:7px;padding:8px;color:inherit}button{cursor:pointer}button:active{background:#d9e9e7}button:disabled{opacity:.5}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}input[type=range]{width:100%;accent-color:#446d73}.stage{position:relative;min-width:0;border:1px solid #c9c0ab;border-radius:12px;overflow:hidden;background:#f6f1e5}canvas{display:block;width:100%;height:min(72vh,700px);min-height:420px;touch-action:none;outline:none}.status{position:absolute;top:10px;left:12px;padding:7px 10px;background:#fffaf0db;border-radius:8px;pointer-events:none;font-size:13px}.hint{font-size:13px;color:#69655b;line-height:1.5}.pad{width:118px;height:118px;border-radius:50%;background:#d9d2c2;position:relative;margin:0 auto;touch-action:none;border:1px solid #ada38c}.knob{position:absolute;left:36px;top:36px;width:46px;height:46px;background:#385b60;border-radius:50%;pointer-events:none;box-shadow:0 2px 5px #0004}.layerlist{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}.layerlist a{color:inherit;text-decoration:none;font-size:11px;text-align:center;background:#ede6d8;padding:4px;border-radius:5px}.layerlist img{width:100%;height:65px;object-fit:contain;display:block}.small{font-size:12px}footer{padding:8px 16px;color:#69655b;font-size:12px}@media(max-width:760px){main{grid-template-columns:1fr}.stage{grid-row:1}canvas{height:54vh;min-height:300px}.controls{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}.pad{width:100px;height:100px}.knob{width:40px;height:40px;left:29px;top:29px}}
+</style></head><body>
+<header><h1>墨域 · 双鱼木偶实验室</h1><p>独立素材预览｜不是正式游戏｜可检查身体、鱼鳍与尾巴的连续性</p></header>
+<main><aside class="controls">
+<div class="group wide"><label for="fish">选择鱼</label><select id="fish"><option value="fish_ink_longtail">01 长尾墨鱼</option><option value="fish_ink_river">02 细身游鱼</option></select></div>
+<div class="group wide"><label for="mode">测试模式</label><select id="mode"><option value="manual">手动游动 / 转向</option><option value="auto">自动 S 形巡游</option><option value="turn">连续急转向测试</option><option value="idle">原地轻摆</option><option value="straight">拉直检查</option><option value="rest">原画对比</option></select></div>
+<div class="group"><label for="speed">速度 <span id="speed-value">110</span></label><input id="speed" type="range" min="20" max="250" value="110"></div>
+<div class="group"><label for="zoom">放大 <span id="zoom-value">1.00×</span></label><input id="zoom" type="range" min=".5" max="3" step=".05" value="1"></div>
+<div class="group wide row"><button id="pause">暂停</button><button id="reset">复位</button><button id="step">单帧</button><label><input id="debug" type="checkbox"> 显示骨架</label></div>
+<div class="group"><label>触屏摇杆</label><div class="pad" id="pad" aria-label="方向摇杆"><div class="knob" id="knob"></div></div></div>
+<div class="hint">电脑：WASD / 方向键<br>鼠标：按住画布指定游动方向<br>触屏：拖动摇杆或按住画布<br>镜头跟随鱼身，按住方向键观察连续转弯。</div>
+<details class="wide"><summary>独立图层与原画</summary><div class="row small"><a id="source" target="_blank">原画</a><a id="assembled" target="_blank">静态合成</a><a id="rig" target="_blank">骨架数据</a></div><div class="layerlist" id="layers"></div></details>
+</aside><section class="stage"><canvas id="stage" tabindex="0"></canvas><div class="status" id="status">加载中…</div></section></main>
+<footer>R1 · 原画及木偶拆件独立存放；无游戏存档、关卡或资源替换。</footer>
+<script type="module" src="demo.mjs"></script></body></html>
