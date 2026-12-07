@@ -1,0 +1,340 @@
+{
+  "version": 2,
+  "id": "fish_ink_longtail",
+  "source": "source.png",
+  "sourceSize": [
+    1536,
+    1024
+  ],
+  "spine": [
+    [
+      1403,
+      141
+    ],
+    [
+      1320,
+      225
+    ],
+    [
+      1230,
+      337
+    ],
+    [
+      1120,
+      445
+    ],
+    [
+      1015,
+      508
+    ],
+    [
+      900,
+      535
+    ],
+    [
+      790,
+      510
+    ],
+    [
+      680,
+      487
+    ],
+    [
+      570,
+      483
+    ],
+    [
+      465,
+      522
+    ],
+    [
+      360,
+      605
+    ],
+    [
+      300,
+      715
+    ],
+    [
+      320,
+      807
+    ],
+    [
+      445,
+      897
+    ],
+    [
+      650,
+      925
+    ]
+  ],
+  "nominalLength": 1817.9917803589985,
+  "bodyOrder": 6,
+  "layers": [
+    {
+      "name": "fish_ink_longtail_fin_l",
+      "kind": "fin",
+      "pivot": [
+        1230,
+        282
+      ],
+      "side": 1,
+      "phase": 0,
+      "order": 0,
+      "rootRepair": {
+        "outer": [
+          1192,
+          249
+        ],
+        "inner": [
+          1230,
+          282
+        ],
+        "radius": 40,
+        "extension": "Source-texture hidden underlap, host restored across cropped root"
+      },
+      "file": "fish_ink_longtail_fin_l.png",
+      "croppedFile": "textures/fish_ink_longtail_fin_l.png",
+      "bbox": [
+        814,
+        151,
+        465,
+        180
+      ],
+      "bounds": [
+        822,
+        159,
+        1270,
+        322
+      ],
+      "pixelCount": 32545
+    },
+    {
+      "name": "fish_ink_longtail_fin_r",
+      "kind": "fin",
+      "pivot": [
+        1283,
+        302
+      ],
+      "side": -1,
+      "phase": 3.141592653589793,
+      "order": 1,
+      "rootRepair": {
+        "outer": [
+          1320,
+          312
+        ],
+        "inner": [
+          1283,
+          302
+        ],
+        "radius": 35,
+        "extension": "Source-texture hidden underlap, host restored across cropped root"
+      },
+      "file": "fish_ink_longtail_fin_r.png",
+      "croppedFile": "textures/fish_ink_longtail_fin_r.png",
+      "bbox": [
+        1240,
+        253,
+        186,
+        353
+      ],
+      "bounds": [
+        1248,
+        261,
+        1417,
+        597
+      ],
+      "pixelCount": 27927
+    },
+    {
+      "name": "fish_ink_longtail_pelvic_l",
+      "kind": "fin",
+      "pivot": [
+        1103,
+        408
+      ],
+      "side": 1,
+      "phase": 0,
+      "order": 2,
+      "rootRepair": {
+        "outer": [
+          1075,
+          380
+        ],
+        "inner": [
+          1103,
+          408
+        ],
+        "radius": 28,
+        "extension": "Source-texture hidden underlap, host restored across cropped root"
+      },
+      "file": "fish_ink_longtail_pelvic_l.png",
+      "croppedFile": "textures/fish_ink_longtail_pelvic_l.png",
+      "bbox": [
+        747,
+        319,
+        393,
+        126
+      ],
+      "bounds": [
+        755,
+        327,
+        1131,
+        436
+      ],
+      "pixelCount": 19490
+    },
+    {
+      "name": "fish_ink_longtail_pelvic_r",
+      "kind": "fin",
+      "pivot": [
+        1070,
+        488
+      ],
+      "side": -1,
+      "phase": 3.141592653589793,
+      "order": 3,
+      "rootRepair": {
+        "outer": [
+          1110,
+          516
+        ],
+        "inner": [
+          1070,
+          488
+        ],
+        "radius": 30,
+        "extension": "Source-texture hidden underlap, host restored across cropped root"
+      },
+      "file": "fish_ink_longtail_pelvic_r.png",
+      "croppedFile": "textures/fish_ink_longtail_pelvic_r.png",
+      "bbox": [
+        901,
+        450,
+        247,
+        256
+      ],
+      "bounds": [
+        909,
+        458,
+        1139,
+        697
+      ],
+      "pixelCount": 15977
+    },
+    {
+      "name": "fish_ink_longtail_head",
+      "kind": "head",
+      "pivot": [
+        1403,
+        141
+      ],
+      "order": 6,
+      "spineRange": [
+        0,
+        0.2
+      ],
+      "file": "fish_ink_longtail_head.png",
+      "croppedFile": "textures/fish_ink_longtail_head.png",
+      "bbox": [
+        1065,
+        10,
+        411,
+        459
+      ],
+      "bounds": [
+        1073,
+        18,
+        1467,
+        460
+      ],
+      "pixelCount": 62904
+    },
+    {
+      "name": "fish_ink_longtail_body_01",
+      "kind": "body",
+      "pivot": [
+        1230,
+        337
+      ],
+      "order": 7,
+      "spineRange": [
+        0.2,
+        0.48
+      ],
+      "file": "fish_ink_longtail_body_01.png",
+      "croppedFile": "textures/fish_ink_longtail_body_01.png",
+      "bbox": [
+        664,
+        335,
+        554,
+        373
+      ],
+      "bounds": [
+        672,
+        343,
+        1209,
+        699
+      ],
+      "pixelCount": 54541
+    },
+    {
+      "name": "fish_ink_longtail_body_02",
+      "kind": "body",
+      "pivot": [
+        790,
+        510
+      ],
+      "order": 8,
+      "spineRange": [
+        0.48,
+        0.73
+      ],
+      "file": "fish_ink_longtail_body_02.png",
+      "croppedFile": "textures/fish_ink_longtail_body_02.png",
+      "bbox": [
+        169,
+        409,
+        541,
+        333
+      ],
+      "bounds": [
+        177,
+        417,
+        701,
+        733
+      ],
+      "pixelCount": 79838
+    },
+    {
+      "name": "fish_ink_longtail_tail",
+      "kind": "tail",
+      "pivot": [
+        360,
+        605
+      ],
+      "order": 9,
+      "spineRange": [
+        0.73,
+        1
+      ],
+      "file": "fish_ink_longtail_tail.png",
+      "croppedFile": "textures/fish_ink_longtail_tail.png",
+      "bbox": [
+        65,
+        599,
+        729,
+        415
+      ],
+      "bounds": [
+        73,
+        607,
+        785,
+        1005
+      ],
+      "pixelCount": 90894
+    }
+  ],
+  "notes": "Continuous body mesh; four independent fins with source-texture hidden root underlap. Barbels retained in head mesh."
+}

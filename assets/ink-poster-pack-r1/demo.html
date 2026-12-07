@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>墨域 · 墨鱼木偶测试</title><style>body{margin:0;background:#f4eee1;font:16px sans-serif;color:#35332e}header{padding:18px 24px}canvas{width:100%;max-width:1200px;display:block;margin:auto;background:#f4eee1}button{margin:0 8px;padding:6px 12px}</style><header>墨域｜独立鱼类木偶测试　<button id="swim">游动</button><button id="rest">原画</button><button id="straight">拉直检查</button><span id="status">加载中</span></header><canvas id="canvas" width="1200" height="650"></canvas><script type="module">
+import {InkCreature} from '../../previews/creature-rig/runtime/ink-creature.mjs';
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),status=document.querySelector('#status');
+try{
+const fish=await Promise.all(['fish_ink_longtail','fish_ink_river'].map((name,i)=>InkCreature.load(new URL('rigs/'+name+'/rig.json',location.href).href,{x:600,y:130+i*300,length:310,speed:55})));
+let mode='idle';for(const f of fish)f.setMode(mode);
+for(const [id,m] of [['swim','idle'],['rest','rest'],['straight','straight']])document.getElementById(id).onclick=()=>{mode=m;fish.forEach(f=>f.setMode(m))};
+let last=performance.now();function render(now){let dt=Math.min(.05,(now-last)/1000);last=now;ctx.clearRect(0,0,1200,650);for(const f of fish){f.update(dt);f.draw(ctx)}status.textContent='已加载 2 个木偶';requestAnimationFrame(render)}requestAnimationFrame(render);
+}catch(e){status.textContent=String(e);console.error(e)}
+</script>

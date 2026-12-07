@@ -1,0 +1,26 @@
+const fs=require('fs'),path=require('path');
+const sharp=require(process.env.SHARP_PATH||'C:/Users/Nine/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/sharp');
+const root=__dirname;
+const cfg=[
+{id:'fish_ink_longtail',source:'ink_fish_01',spine:[[1403,141],[1320,225],[1230,337],[1120,445],[1015,508],[900,535],[790,510],[680,487],[570,483],[465,522],[360,605],[300,715],[320,807],[445,897],[650,925]],fins:[
+['fin_l',[1192,249],[1230,282],40,[[800,115],[1160,120],[1245,233],[1192,278],[1025,310],[820,280],[770,230]]],
+['fin_r',[1320,312],[1283,302],35,[[1330,260],[1420,330],[1450,510],[1320,620],[1210,600],[1250,430],[1290,338]]],
+['pelvic_l',[1075,380],[1103,408],28,[[735,320],[925,315],[1070,352],[1128,390],[1065,425],[910,440],[735,415]]],
+['pelvic_r',[1110,516],[1070,488],30,[[1110,514],[1080,579],[1000,679],[900,710],[870,677],[974,546],[1060,493]]]
+]},
+{id:'fish_ink_river',source:'ink_fish_02',spine:[[1490,120],[1418,183],[1337,255],[1240,340],[1140,415],[1022,475],[901,513],[785,544],[665,581],[550,627],[439,680],[360,750],[300,825]],fins:[
+['fin_l',[1232,244],[1264,278],40,[[840,180],[1050,152],[1170,188],[1258,217],[1232,267],[1111,320],[1030,299],[840,375],[810,360]]],
+['fin_r',[1352,331],[1313,320],38,[[1377,282],[1387,355],[1320,522],[1143,609],[1110,585],[1180,470],[1280,366]]],
+['pelvic_l',[875,486],[910,515],28,[[608,478],[766,421],[900,421],[978,451],[900,500],[770,533],[600,550]]],
+['pelvic_r',[925,548],[893,526],28,[[945,536],[913,599],[836,680],[700,690],[700,664],[765,623],[790,580],[875,550]]]
+]}];
+const inside=(x,y,pts)=>{let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++)if((pts[i][1]>y)!=(pts[j][1]>y)&&x<(pts[j][0]-pts[i][0])*(y-pts[i][1])/(pts[j][1]-pts[i][1])+pts[i][0])c=!c;return c};
+const dist=(x,y,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)));return Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t)};
+const projection=(x,y,spine,lens,total)=>{let best=Infinity,s=0;for(let i=1;i<spine.length;i++){let a=spine[i-1],b=spine[i],dx=b[0]-a[0],dy=b[1]-a[1],d=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/d)),q=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);if(q<best){best=q;s=(lens[i-1]+t*Math.sqrt(d))/total}}return s};
+(async()=>{for(const c of cfg){let dst=path.join(root,'rigs',c.id);fs.mkdirSync(path.join(dst,'textures'),{recursive:true});let src=path.join(root,'originals',c.source+'.png');fs.copyFileSync(src,path.join(dst,'source.png'));const {data,info}=await sharp(src).ensureAlpha().raw().toBuffer({resolveWithObject:true}),w=info.width,h=info.height;let lens=[0];for(let i=1;i<c.spine.length;i++)lens.push(lens[i-1]+Math.hypot(c.spine[i][0]-c.spine[i-1][0],c.spine[i][1]-c.spine[i-1][1]));let total=lens.at(-1);
+const defs=[...c.fins.map(([name,outer,inner,radius,poly],i)=>({name,kind:'fin',pivot:inner,side:i%2?-1:1,phase:i%2?Math.PI:0,order:i,poly,rootRepair:{outer,inner,radius,extension:'Source-texture hidden underlap, host restored across cropped root'}})),...['head','body_01','body_02','tail'].map((name,i)=>({name,kind:i===0?'head':i===3?'tail':'body',pivot:c.spine[Math.floor((c.spine.length-1)*[0,.2,.48,.73][i])],order:6+i,spineRange:[[0,.2],[.2,.48],[.48,.73],[.73,1]][i]}))];
+const buffers=defs.map(()=>Buffer.alloc(data.length));let repaired=0;
+for(let y=0;y<h;y++)for(let x=0;x<w;x++){let z=(y*w+x)*4,a=data[z+3];if(!a)continue;let s=projection(x,y,c.spine,lens,total),body=4+(s<.2?0:s<.48?1:s<.73?2:3);let f=c.fins.findIndex(v=>inside(x,y,v[4]));let owner=f<0?body:f;data.copy(buffers[owner],z,z,z+4);for(let i=0;i<c.fins.length;i++){let [,o,p,r]=c.fins[i];let q=dist(x,y,o,p);if(q<=r&&owner!==i){data.copy(buffers[i],z,z,z+4);repaired++;}if(owner===i&&q<=r*.84){data.copy(buffers[body],z,z,z+4);repaired++;}}}
+let rig={version:2,id:c.id,source:'source.png',sourceSize:[w,h],spine:c.spine,nominalLength:total,bodyOrder:6,layers:[],notes:'Continuous body mesh; four independent fins with source-texture hidden root underlap. Barbels retained in head mesh.'};
+for(let i=0;i<defs.length;i++){let b=buffers[i],l=defs[i],x0=w,y0=h,x1=-1,y1=-1,count=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(b[(y*w+x)*4+3]>2){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);count++}if(count===0)throw Error(l.name+' empty');let left=Math.max(0,x0-8),top=Math.max(0,y0-8),width=Math.min(w,x1+9)-left,height=Math.min(h,y1+9)-top;let file=c.id+'_'+l.name+'.png';await sharp(b,{raw:{width:w,height:h,channels:4}}).png().toFile(path.join(dst,file));await sharp(b,{raw:{width:w,height:h,channels:4}}).extract({left,top,width,height}).png().toFile(path.join(dst,'textures',file));let {poly,...meta}=l;rig.layers.push({...meta,name:c.id+'_'+l.name,file,croppedFile:'textures/'+file,bbox:[left,top,width,height],bounds:[x0,y0,x1,y1],pixelCount:count});}
+fs.writeFileSync(path.join(dst,'rig.json'),JSON.stringify(rig,null,2));await sharp({create:{width:w,height:h,channels:4,background:'#00000000'}}).composite(rig.layers.map(l=>({input:path.join(dst,l.file)}))).png().toFile(path.join(dst,'assembled-restored.png'));console.log(c.id,w,h,'underlap',repaired,rig.layers.map(l=>[l.name,l.pixelCount]));}})().catch(e=>{console.error(e);process.exit(1)});

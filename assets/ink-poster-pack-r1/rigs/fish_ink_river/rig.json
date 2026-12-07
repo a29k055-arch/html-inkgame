@@ -1,0 +1,332 @@
+{
+  "version": 2,
+  "id": "fish_ink_river",
+  "source": "source.png",
+  "sourceSize": [
+    1774,
+    887
+  ],
+  "spine": [
+    [
+      1490,
+      120
+    ],
+    [
+      1418,
+      183
+    ],
+    [
+      1337,
+      255
+    ],
+    [
+      1240,
+      340
+    ],
+    [
+      1140,
+      415
+    ],
+    [
+      1022,
+      475
+    ],
+    [
+      901,
+      513
+    ],
+    [
+      785,
+      544
+    ],
+    [
+      665,
+      581
+    ],
+    [
+      550,
+      627
+    ],
+    [
+      439,
+      680
+    ],
+    [
+      360,
+      750
+    ],
+    [
+      300,
+      825
+    ]
+  ],
+  "nominalLength": 1411.3295742708683,
+  "bodyOrder": 6,
+  "layers": [
+    {
+      "name": "fish_ink_river_fin_l",
+      "kind": "fin",
+      "pivot": [
+        1264,
+        278
+      ],
+      "side": 1,
+      "phase": 0,
+      "order": 0,
+      "rootRepair": {
+        "outer": [
+          1232,
+          244
+        ],
+        "inner": [
+          1264,
+          278
+        ],
+        "radius": 40,
+        "extension": "Source-texture hidden underlap, host restored across cropped root"
+      },
+      "file": "fish_ink_river_fin_l.png",
+      "croppedFile": "textures/fish_ink_river_fin_l.png",
+      "bbox": [
+        840,
+        177,
+        473,
+        191
+      ],
+      "bounds": [
+        848,
+        185,
+        1304,
+        359
+      ],
+      "pixelCount": 33338
+    },
+    {
+      "name": "fish_ink_river_fin_r",
+      "kind": "fin",
+      "pivot": [
+        1313,
+        320
+      ],
+      "side": -1,
+      "phase": 3.141592653589793,
+      "order": 1,
+      "rootRepair": {
+        "outer": [
+          1352,
+          331
+        ],
+        "inner": [
+          1313,
+          320
+        ],
+        "radius": 38,
+        "extension": "Source-texture hidden underlap, host restored across cropped root"
+      },
+      "file": "fish_ink_river_fin_r.png",
+      "croppedFile": "textures/fish_ink_river_fin_r.png",
+      "bbox": [
+        1136,
+        274,
+        256,
+        329
+      ],
+      "bounds": [
+        1144,
+        282,
+        1383,
+        594
+      ],
+      "pixelCount": 26346
+    },
+    {
+      "name": "fish_ink_river_pelvic_l",
+      "kind": "fin",
+      "pivot": [
+        910,
+        515
+      ],
+      "side": 1,
+      "phase": 0,
+      "order": 2,
+      "rootRepair": {
+        "outer": [
+          875,
+          486
+        ],
+        "inner": [
+          910,
+          515
+        ],
+        "radius": 28,
+        "extension": "Source-texture hidden underlap, host restored across cropped root"
+      },
+      "file": "fish_ink_river_pelvic_l.png",
+      "croppedFile": "textures/fish_ink_river_pelvic_l.png",
+      "bbox": [
+        593,
+        421,
+        393,
+        137
+      ],
+      "bounds": [
+        601,
+        429,
+        977,
+        549
+      ],
+      "pixelCount": 23347
+    },
+    {
+      "name": "fish_ink_river_pelvic_r",
+      "kind": "fin",
+      "pivot": [
+        893,
+        526
+      ],
+      "side": -1,
+      "phase": 3.141592653589793,
+      "order": 3,
+      "rootRepair": {
+        "outer": [
+          925,
+          548
+        ],
+        "inner": [
+          893,
+          526
+        ],
+        "radius": 28,
+        "extension": "Source-texture hidden underlap, host restored across cropped root"
+      },
+      "file": "fish_ink_river_pelvic_r.png",
+      "croppedFile": "textures/fish_ink_river_pelvic_r.png",
+      "bbox": [
+        711,
+        490,
+        250,
+        195
+      ],
+      "bounds": [
+        719,
+        498,
+        952,
+        676
+      ],
+      "pixelCount": 12782
+    },
+    {
+      "name": "fish_ink_river_head",
+      "kind": "head",
+      "pivot": [
+        1490,
+        120
+      ],
+      "order": 6,
+      "spineRange": [
+        0,
+        0.2
+      ],
+      "file": "fish_ink_river_head.png",
+      "croppedFile": "textures/fish_ink_river_head.png",
+      "bbox": [
+        1198,
+        20,
+        407,
+        351
+      ],
+      "bounds": [
+        1206,
+        28,
+        1596,
+        362
+      ],
+      "pixelCount": 43906
+    },
+    {
+      "name": "fish_ink_river_body_01",
+      "kind": "body",
+      "pivot": [
+        1337,
+        255
+      ],
+      "order": 7,
+      "spineRange": [
+        0.2,
+        0.48
+      ],
+      "file": "fish_ink_river_body_01.png",
+      "croppedFile": "textures/fish_ink_river_body_01.png",
+      "bbox": [
+        911,
+        217,
+        418,
+        340
+      ],
+      "bounds": [
+        919,
+        225,
+        1320,
+        548
+      ],
+      "pixelCount": 53100
+    },
+    {
+      "name": "fish_ink_river_body_02",
+      "kind": "body",
+      "pivot": [
+        1022,
+        475
+      ],
+      "order": 8,
+      "spineRange": [
+        0.48,
+        0.73
+      ],
+      "file": "fish_ink_river_body_02.png",
+      "croppedFile": "textures/fish_ink_river_body_02.png",
+      "bbox": [
+        575,
+        455,
+        387,
+        185
+      ],
+      "bounds": [
+        583,
+        463,
+        953,
+        631
+      ],
+      "pixelCount": 20708
+    },
+    {
+      "name": "fish_ink_river_tail",
+      "kind": "tail",
+      "pivot": [
+        665,
+        581
+      ],
+      "order": 9,
+      "spineRange": [
+        0.73,
+        1
+      ],
+      "file": "fish_ink_river_tail.png",
+      "croppedFile": "textures/fish_ink_river_tail.png",
+      "bbox": [
+        216,
+        549,
+        399,
+        320
+      ],
+      "bounds": [
+        224,
+        557,
+        606,
+        860
+      ],
+      "pixelCount": 31056
+    }
+  ],
+  "notes": "Continuous body mesh; four independent fins with source-texture hidden root underlap. Barbels retained in head mesh."
+}
