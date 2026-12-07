@@ -7,7 +7,7 @@ html[lang] button,html[lang] input,html[lang] select,html[lang] option {font-fam
 #v6-opening[data-settings-only]{background:transparent!important;}
 #pause-actions{display:grid;gap:10px;}
 body.mobile #action kbd{display:none;}
-body[data-controls=pc] #action kbd{display:block;}
+@media(hover:hover) and (pointer:fine){body[data-controls=pc] #action kbd{display:block;}}
 
 .pause-heading{display:flex;align-items:baseline;justify-content:space-between;gap:1em;margin-block-end:.8em;}
 .pause-heading h2{margin:0;text-align:start;}

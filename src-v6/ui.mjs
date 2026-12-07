@@ -12,6 +12,8 @@ const artwork = n => new URL('./art/paintings/' + n + '.webp',import.meta.url).h
 export const paintings = POND_ARTWORKS.map(a=>artwork(a.id));
 const icons = Object.fromEntries(['fish','shrimp','turtle','dragon'].map(n=>[n,new URL('./art/'+n+'-icon.webp',import.meta.url).href]));
 const translations = {
+  skillfish:['加速','加速','Speed'],skillshrimp:['磁吸','引き寄せ','Magnet'],
+  skillturtle:['无敌','無敵','Shield'],skilldragon:['化龙','龍化','Dragon'],
   growGoal:['吸收蓝圈敌人，壮大墨滴','水色の敵を吸収して大きくなろう','Grow by absorbing blue rivals'],
   huntGoal:['已有大敌变蓝，可以吸收','水色になった大きな敵を吸収しよう','A large rival is ready to absorb'],
   huntLast:['收尾 · 吸尽最后一个大敌','あと大きな敵を1体吸収','Finish · absorb the last large rival'],
@@ -19,7 +21,7 @@ const translations = {
   paintGoal:['收尾 · 游过画中留白','仕上げに余白を泳ごう','Finish · swim across blank paper'],
   backCover:['返回主页','タイトルに戻る','Back to title'],
   paintingHint:['滚轮或双指缩放 · 拖动平移','ホイールかピンチで拡大・縮小、ドラッグで移動','Scroll or pinch to zoom · drag to pan'],
-  paintingDone:['继续','進む','Continue'],paintingReset:['适合屏幕','全体を表示','Fit to screen'],
+  paintingDone:['返回','戻る','Back'],paintingReset:['适合屏幕','全体を表示','Fit to screen'],
   paintingViewLabel:['完整水墨画欣赏','完成した水墨画','Completed ink painting'],
   pond:['水墨池塘','墨の池','Ink Pond'],contents:['竹简目录','ステージ選択','Scroll index'],
   primer:['教学','チュートリアル','Tutorial'],paintings:['画卷','画巻','Paintings'],
@@ -41,11 +43,11 @@ const translations = {
   won:['画卷已揭','絵が完成しました','Painting revealed'],lost:['墨量已尽','墨が尽きました','Ink depleted'],studied:['习墨完成','チュートリアル完了','Lesson complete'],
   nextPond:['进入画卷 {n}','ステージ {n} へ','Enter painting {n}'],firstPond:['进入第一幅画','最初の絵に入る','Enter the first painting'],
   nextAvailable:['画卷 {n} 已开放','ステージ {n} がプレイできます','Painting {n} is open'],
-  viewResult:['查看通关结果','クリア結果を見る','View results'],
+  inspectPainting:['轻点画卷放大欣赏','絵をタップして拡大','Tap the painting to enlarge'],
   enterTrial:['进入体验关卡','体験ステージへ','Enter trial pond'],
   restart:['重新开始','最初からやり直す','Restart'],
-  retry:['重玩本关','このステージをもう一度','Replay level'],
-  replay:['重玩本关','このステージをもう一度','Replay level'],
+  retry:['重玩本关','もう一度挑戦','Replay level'],
+  replay:['重玩本关','もう一度遊ぶ','Replay level'],
   elapsed:['用时 {time}','プレイ時間 {time}','Time {time}'],
   tryNote:['再走一次这段水路，试试另一种选择。','同じ水路で、別の進み方を試しましょう。','Return to the same pond and try another route.'],
   studyNote:['可以进入体验关卡，或从第一幅画开始。','体験ステージか、最初の絵に進みましょう。','Explore the trial pond or start the first painting.']
@@ -100,17 +102,20 @@ export function createUI(actions={}) {
   let activeKind='tutorial',activeIndex=0,playing=false,paused=false,lastData=null,lastHint='';
   let ended=null;
   const slots=[];
-  let artGeneration=0;
+  let previousItems=[];
   const viewing=new PondPaintingView($('paintingView'),{
-    translate:key=>{
-      if(key==='paintingDone')return text('viewResult');
-      if(key==='paintingHint'&&progress.paintingAccess==='sequential'&&ended?.won&&activeKind==='level'&&activeIndex+1<LEVELS.length){
-        return text('nextAvailable',{n:String(activeIndex+2).padStart(2,'0')})+' · '+text(key);
-      }
-      return text(key);
-    },frameDuration:reduced?0:1100,flashDuration:reduced?0:450,
-    onDone(){if(ended&&!ending.open)ending.showModal();}
+    translate:text,frameDuration:reduced?0:160,flashDuration:0
   });
+  $('paintingView').addEventListener('cancel',event=>{event.preventDefault();viewing.hide();});
+  const scroll=$('end-scroll'),picture=$('end-painting');
+  scroll.onclick=()=>viewing.inspect(picture);
+  picture.onerror=()=>{scroll.hidden=true;ending.classList.remove('with-scroll');};
+  function clearResult(){
+    viewing.hide();
+    picture.removeAttribute('src');
+    scroll.hidden=true;
+    ending.classList.remove('with-scroll');
+  }
   const unlocked=meta=>meta.kind!=='level'||stageOpen(progress,meta.index);
   const finished=meta=>meta.kind==='trial'?progress.trial:(meta.kind==='tutorial'?progress.lessons:progress.levels).includes(meta.index);
 
@@ -202,24 +207,44 @@ export function createUI(actions={}) {
     $('action').dataset.held=String(Boolean(actionHeld));
     $('active-form').hidden=!icons[form]||formRemaining<=0;
     if(!$('active-form').hidden){setHudText('form-name',text(form));setHudText('form-time',Math.ceil(formRemaining)+' s');}
+    // Read positions only on a change of inventory. A used item may come
+    // from any slot, so track the collected animal rather than its species.
+    const changed=previousItems.length!==items.length||previousItems.some((v,i)=>v!==items[i]);
+    const old=changed&&!reduced&&items.length&&previousItems.length?
+      slots.map(el=>el.getBoundingClientRect()):null;
     slots.forEach((el,i)=>{
       const item=items[i],type=typeof item==='string'?item:item?.type;
       el.hidden=!icons[type];
-      const label=text('slot',{n:i+1})+' · '+(icons[type]?text('use',{name:text(type)}):text('empty'));
+      const ability=icons[type]?text('skill'+type):'';
+      const label=text('slot',{n:i+1})+' · '+(icons[type]?text('use',{name:text(type)})+' · '+ability:text('empty'));
       if(el.title!==label){el.title=label;el.setAttribute('aria-label',label);}
       const rig=item?.rigId||'';
       if(el.dataset.type!==(type||'')||el.dataset.rig!==rig){
         el.dataset.type=type||'';el.dataset.rig=rig;el.replaceChildren();el.disabled=!icons[type];
-        if(icons[type]){const img=new Image();img.alt='';img.src=getRigIcon(rig)||icons[type];el.append(img);}
+        if(icons[type]){
+          const img=new Image();img.alt='';img.draggable=false;img.src=getRigIcon(rig)||icons[type];
+          el.append(img,document.createElement('span'));
+        }
+      }
+      if(!el.hidden&&el.lastChild.textContent!==ability)el.lastChild.textContent=ability;
+      if(changed){
+        el.getAnimations?.().forEach(a=>a.cancel());
+        const from=old&&item?previousItems.indexOf(item):-1;
+        if(from>i&&old[from].width){
+          const dx=old[from].left-old[i].left,dy=old[from].top-old[i].top;
+          el.animate?.([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],
+            {duration:235,easing:'cubic-bezier(.22,.75,.22,1)'});
+        }
       }
     });
+    if(changed)previousItems=items.slice();
   }
   function setHudText(id,value){
     const element=$(id);
     if(element.textContent!==value)element.textContent=value;
   }
   function begin(kind,index){
-    artGeneration++;viewing.hide();activeKind=kind;activeIndex=index;playing=true;paused=false;ended=null;lastData=null;lastHint='';
+    clearResult();activeKind=kind;activeIndex=index;playing=true;paused=false;ended=null;lastData=null;lastHint='';
     closeDialog(settings);closeDialog(ending);library.hidden=true;field.hidden=false;
     $('pond-objective').hidden=kind==='tutorial';
     $('revealMeter').classList.toggle('with-objective',kind!=='tutorial');
@@ -229,7 +254,7 @@ export function createUI(actions={}) {
     $('world').focus({preventScroll:true});
   }
   function home(group,index=0){
-    artGeneration++;viewing.hide();closeDialog(ending);closeDialog(settings);ended=null;paused=false;playing=false;
+    clearResult();closeDialog(ending);closeDialog(settings);ended=null;paused=false;playing=false;
     lastData=null;lastHint='';field.hidden=true;library.hidden=false;document.body.style.overflow='';
     localize();catalogue.open(group,index);
   }
@@ -245,6 +270,12 @@ export function createUI(actions={}) {
     $('end-kicker').hidden=lesson;
     $('end-kicker').textContent=text(won?'won':'lost');
     $('end-title').textContent=lesson?text(won?'studied':'lessonEnded'):meta.title[progress.lang];
+    if(won&&!lesson){
+      const art=POND_ARTWORKS[activeKind==='trial'?meta.artworkIndex:activeIndex];
+      $('end-title').textContent=picture.alt=art.titles[progress.lang];
+      const stage=activeKind==='trial'?meta.title[progress.lang]:text('stageNumber',{n:String(activeIndex+1).padStart(2,'0')});
+      $('end-kicker').textContent=stage+' · '+text('won');
+    }
     $('end-note').textContent=lesson?text('studyNote'):won?text('elapsed',{time:formatTime(seconds)}):text('tryNote');
     const btn=$('end-main');
     $('end-first').hidden=!lesson;
@@ -260,21 +291,15 @@ export function createUI(actions={}) {
     $('end-replay').hidden=!won;
     $('end-home').hidden=!lesson&&won&&activeKind==='level'&&activeIndex===LEVELS.length-1;
   }
-  async function result(won,seconds,viewInfo){
+  function result(won,seconds){
     ended={won,seconds};putResult();
     if(won&&activeKind!=='tutorial'){
-      const token=++artGeneration,image=new Image();
-      image.src=paintings[activeKind==='trial'?TRIAL.artworkIndex:activeIndex];
-      try{
-        await image.decode();
-        if(token!==artGeneration||!ended)return;
-        viewing.prepare(image,viewInfo);
-        await viewing.reveal();
-        return;
-      }catch{
-        if(token!==artGeneration||!ended)return;
-        viewing.hide();
-      }
+      const index=activeKind==='trial'?TRIAL.artworkIndex:activeIndex;
+      picture.width=POND_ARTWORKS[index].width;
+      picture.height=POND_ARTWORKS[index].height;
+      picture.src=paintings[index];
+      scroll.hidden=false;
+      ending.classList.add('with-scroll');
     }
     if(!ending.open)ending.showModal();
   }
@@ -301,6 +326,7 @@ export function createUI(actions={}) {
   }
   $('back-cover').onclick=()=>{if(!catalogue.leavePreview())actions.onCover?.();};
   $('end-first').onclick=()=>go('level',0);
+  $('end-cover').onclick=()=>actions.onLeave?.(true);
   $('end-replay').onclick=()=>actions.onRestart?.();
   $('restart').onclick=()=>actions.onRestart?.();
   $('resume').onclick=dismissSettings;$('pause-settings').onclick=openSettings;

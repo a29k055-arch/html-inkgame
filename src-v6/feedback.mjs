@@ -2,6 +2,7 @@ import {orientationTip} from './artworks.mjs';
 
 const words={
   zh:{
+    hybrid:'轻点前往，双击加速 · 长按滑动转向，松手急停 · 右下角喷墨',
     desktop:'WASD 或方向键移动 · 按住 Shift 喷墨 · 1–3 使用道具',
     tap:'点击或拖动水面移动 · 按住右下按钮喷墨 · 点击右侧道具使用',
     stick:'拖动水面上的摇杆移动 · 按住右下按钮喷墨 · 点击右侧道具使用',
@@ -10,6 +11,7 @@ const words={
     full:'道具已满，请先使用一个道具，再收取新的道具'
   },
   ja:{
+    hybrid:'タップで移動、ダブルタップで加速。長押しで方向を変え、離すと停止。右下で墨を吐けます。',
     desktop:'WASD・方向キーで移動 ／ Shift 長押しで墨を吐く ／ 1〜3 でアイテムを使う',
     tap:'水面をタップ・ドラッグして移動 ／ 右下のボタンを長押し ／ 右側のアイテムをタップして使う',
     stick:'水面のスティックをドラッグして移動 ／ 右下のボタンを長押し ／ 右側のアイテムをタップして使う',
@@ -18,6 +20,7 @@ const words={
     full:'アイテム枠がいっぱいです。アイテムを使ってから、新しいものを取りましょう'
   },
   en:{
+    hybrid:'Tap to swim, double-tap to dash. Hold and drag to steer, release to stop. Jet ink at bottom right.',
     desktop:'WASD / arrows to swim · Hold Shift to jet ink · 1–3 to use items',
     tap:'Tap or drag the water to swim · Hold the lower-right button to jet ink · Tap an item to use it',
     stick:'Drag the joystick to swim · Hold the lower-right button to jet ink · Tap an item to use it',
@@ -55,7 +58,7 @@ export function createFeedback(){
       return;
     }
     const l=local(lang);
-    const copy=front.kind==='intro'?l[mobile?(movement==='tap'?'tap':'stick'):'desktop']:
+    const copy=front.kind==='intro'?l[mobile?movement:'desktop']:
       front.kind==='pickup'?l.pickup(l[front.form]||front.form,front.slot,mobile):l.full;
     if(copy!==toast.textContent)toast.textContent=copy;
     toast.hidden=false;

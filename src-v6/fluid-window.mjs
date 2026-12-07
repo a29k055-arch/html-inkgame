@@ -9,15 +9,24 @@ void main(){uv=a*.5+.5;gl_Position=vec4(a,0.,1.);}`;
 const display=`#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
 uniform sampler2D field,velocity;
-uniform vec2 texel,feather,nearPoint;
+uniform vec2 texel,feather,nearPoint,dropScale,dropShift;
 uniform float dt,aspect,nearRadius,nearEnabled,bodyInk;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float sampleInk(vec2 p){return texture(field,clamp(p,texel*.5,1.-texel*.5)).z;}
 void main(){
-  vec2 renderUV=uv-texture(velocity,uv).xy*texel*dt;
+  vec2 p=uv;
+  if(dropScale.x!=1. || dropScale.y!=1.){
+    // Map the pressed body back to its undisturbed density. Fade to identity
+    // outside the drop so old pigment stays fixed in world space.
+    vec2 radius=nearRadius*.4*vec2(1./aspect,1.);
+    vec2 offset=(uv-nearPoint)/radius;
+    vec2 unstretched=(offset-dropShift)/dropScale;
+    p+=(unstretched-offset)*radius*(1.-smoothstep(1.45,6.25,dot(offset,offset)));
+  }
+  vec2 renderUV=p-texture(velocity,p).xy*texel*dt;
   float d=max(0.,sampleInk(renderUV));vec2 e=texel*1.3;
-  float edge=abs(sampleInk(uv+vec2(e.x,0.))-sampleInk(uv-vec2(e.x,0.)))+
-             abs(sampleInk(uv+vec2(0.,e.y))-sampleInk(uv-vec2(0.,e.y)));
+  float edge=abs(sampleInk(p+vec2(e.x,0.))-sampleInk(p-vec2(e.x,0.)))+
+             abs(sampleInk(p+vec2(0.,e.y))-sampleInk(p-vec2(0.,e.y)));
   // V5's material-mode wet optics, with native bilinear filtering on RGBA16F.
   float film=smoothstep(.025,.17,d),rim=exp(-pow((d-.48)*2.8,2.))*edge*.6;
   float a=clamp((1.-exp(-d*1.65))*film+rim,0.,.985);
@@ -28,7 +37,7 @@ void main(){
   // Previous presentation drew the .55-opacity full wake, then a second
   // feathered raw-density patch at the body. Compose equivalent alpha in one
   // shader so a second Canvas/WebGL transfer cannot lag behind the swimmer.
-  vec2 q=uv-nearPoint;q.x*=aspect;
+  vec2 q=p-nearPoint;q.x*=aspect;
   float t=length(q)/max(.00001,nearRadius);
   float m=t<.38?1.:t<.69?mix(1.,.32,(t-.38)/.31):.32*(1.-clamp((t-.69)/.31,0.,1.));
   float wash=a*.55;
@@ -50,6 +59,7 @@ void main(){
   value.xy*=amount;o=value;
 }`;
 
+const normalScale=[1,1],normalShift=[0,0];
 export function installPondDisplay(fluid,shortWake){
   const g=fluid.gl;
   function compile(source){
@@ -87,6 +97,7 @@ export function installPondDisplay(fluid,shortWake){
       const feather=[base*Math.min(1,1/aspect),base*Math.min(1,aspect)];
       return pass(name,target,{...uniforms,feather,
         ...(name==='display'?{nearPoint:fluid.solidCore?.point||[.5,.5],nearRadius:(fluid.solidCore?.radius||.001)*2.5,
+          dropScale:fluid.bankSqueeze?.scale??normalScale,dropShift:fluid.bankSqueeze?.shift??normalShift,
           nearEnabled:shortWake?0:1,bodyInk:shortWake&&!fluid.livingForm&&fluid.solidCore?.radius>0?1:0}:{})});
     }finally{g.bindSampler(0,null);}
   };

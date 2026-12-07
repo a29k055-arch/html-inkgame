@@ -19,7 +19,10 @@ export function createCamera(canvas,meter=null) {
       cachedWidth=width;cachedHeight=height;
     }
     const overview=Math.min((width-12)/w.width,(height-top-9)/w.height);
-    return {width,height,overview,initial:Math.max(overview,Math.min(width,height)/510)};
+    // A normal opening ink drop spans ~14% of the short side. Keep a view
+    // of neighbouring targets on the sparse maps with a larger opening mass.
+    const framing=Math.max(414,homeRadius*10.5);
+    return {width,height,overview,initial:Math.max(overview,Math.min(width,height)/framing)};
   }
   function travel(duration,hold=0){
     motion={from:{...camera},elapsed:0,duration,hold};
@@ -36,11 +39,12 @@ export function createCamera(canvas,meter=null) {
       travel(.65);
     }
     if(!manualZoom&&!inspected){
-      const floor=Math.min(1,overview*1.12/initial);
+      const leading=!w.tutorial&&Number.isFinite(w.largest)&&mass>w.largest;
+      const floor=Math.min(1,overview*(leading?1:1.12)/initial);
       if(mode==='auto'){
         // Ink mass represents area. Inverse radius keeps its projected size
         // constant until the camera reaches the limits of this painting.
-        const wanted=clamp(homeRadius/(2*Math.sqrt(Math.max(mass,1e-8))),floor,3.5);
+        const wanted=clamp((leading?.9:1)*homeRadius/(2*Math.sqrt(Math.max(mass,1e-8))),floor,3.5);
         growthScale=lerp(growthScale,wanted,1-Math.exp(-Math.max(0,dt)*4));
       }else{
         const next=mass<1000?0:mass<10000?.16:mass<50000?.34:mass<150000?.60:mass<AUTO_OVERVIEW_MASS?.83:1;

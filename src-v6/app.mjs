@@ -10,7 +10,7 @@ import {createInkSound} from './sound.mjs';
 import {defaultQuality} from './preferences.mjs';
 import {createFeedback} from './feedback.mjs';
 import {connectOpening} from './opening.mjs';
-import {createFullscreen} from './fullscreen.mjs';
+import {createFullscreen,showHomeScreenGuide} from './fullscreen.mjs';
 
 const canvas=document.querySelector('#world');
 const draw=createRenderer(canvas),camera=createCamera(canvas,document.querySelector('#revealMeter'));
@@ -23,7 +23,7 @@ let switching=false,ending=false,resultOpen=false,endedTime=0,accumulator=0,prev
 let readStamp=null,frameHandle=0;
 let eventOffset=0,scaleMax=1,lastHint='';
 let lastBloomPaintAt=0;
-let opening,quality=defaultQuality(),fps=60,movement="stick",nextPaint=0,paintElapsed=0,fullScreenPreference=matchMedia("(pointer:coarse)").matches;
+let opening,quality=defaultQuality(),fps=60,movement="hybrid",nextPaint=0,paintElapsed=0,fullScreenPreference=matchMedia("(pointer:coarse)").matches;
 const ui=createUI({
   onStart:(k,i)=>start(k,i),
   onRestart:()=>kind==='tutorial' ? start('tutorial',0,{replaySeed:tutorialEntrySeed}) : start(kind,index,{keepSeed:true}),
@@ -38,8 +38,9 @@ const ui=createUI({
   onSound:enabled=>{sound.setEnabled(enabled);if(enabled)sound.unlock();},
   onSettings:onReturn=>opening.showSettings(onReturn),
   onCover:()=>{fullscreen.leave();input.reset();opening.show();},
-  onLeave:()=>{fullscreen.leave();return changeScene(()=>{feedback.clear();world=null;tutorial=null;ending=false;draw.release();showLessonBeat(null);ui.home();},Boolean(tutorial));}
+  onLeave:(toCover=false)=>{fullscreen.leave();return changeScene(()=>{feedback.clear();world=null;tutorial=null;ending=false;draw.release();showLessonBeat(null);ui.home();if(toCover)opening.show();},Boolean(tutorial));}
 });
+showHomeScreenGuide(ui.lang);
 const input=createInput({
   canvas,actionButton:document.querySelector('#action'),joystick:document.querySelector('#joystick'),stick:document.querySelector('#stick'),
   active:running,targetAt:(x,y)=>world&&camera.screenToWorld(world,x,y),getPlayer:()=>world?.player,zoom:(n,x,y)=>{if(running())camera.zoom(world,n,x,y);}
@@ -60,7 +61,7 @@ opening=connectOpening({
     sound.configure(prefs);if(prefs.quality){quality=prefs.quality;draw.setDisplay(prefs);}fps=[0,30,45,60].includes(Number(prefs.fps))?Number(prefs.fps):60;nextPaint=0;
     fullScreenPreference=prefs.fullscreen??matchMedia("(pointer:coarse)").matches;
     if(!fullScreenPreference)fullscreen.leave();
-    movement=prefs.movement||"stick";input.setMode(movement);camera.configure(prefs.cameraMode||"auto",prefs.manualZoom!==false);
+    movement=prefs.movement||"hybrid";input.setMode(movement,movement==='stick'?prefs.showStick:prefs.showHybridStick);camera.configure(prefs.cameraMode||"auto",prefs.manualZoom!==false);
     document.body.dataset.controls=prefs.controls||'auto';
     document.body.classList.toggle('mobile',prefs.controls==='mobile'||(prefs.controls!=='pc'&&matchMedia('(pointer:coarse)').matches));
   },
@@ -135,7 +136,7 @@ function paint(dt){
   minimap(world,view,canvas,draw.mapLayer);
 }
 function update(){
-  const control=input.read(),lastForm=world.player.form;
+  const control=input.read(STEP),lastForm=world.player.form;
   if(Math.abs(control.x)+Math.abs(control.y)>.02)camera.follow();
   stepWorld(world,control,STEP);
   if(world.player.form!==lastForm)input.blockAction();
@@ -191,11 +192,7 @@ function frame(now){
     const wait=world.status==='won'?1.88:.40;
     if(before<wait&&endedTime>=wait){
       resultOpen=true;fullscreen.leave();
-      const view=camera.update(world,0),width=canvas.clientWidth,height=canvas.clientHeight;
-      ui.result(world.status==='won',world.time,{
-        viewport:{width,height},world:{width:world.width,height:world.height},
-        camera:{x:view.x-width/(2*view.scale),y:view.y-height/(2*view.scale),scale:view.scale}
-      });
+      ui.result(world.status==='won',world.time);
     }
   }
   if((!switching||liveLessonChange)&&now>=hudAt){refresh();hudAt=now+80;}

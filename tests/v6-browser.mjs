@@ -360,9 +360,21 @@ async function exercise(endpoint,mobile) {
   }
   try{
     await rpc('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:mobile?2:1,mobile});
-    if(mobile) await rpc('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+    if(mobile){
+      await rpc('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+      // This exercises Safari detection and real touch dismissal in Chromium.
+      // It does not claim to emulate the WebKit rendering engine.
+      await rpc('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'});
+    }
     await watchLoading(rpc);
     await rpc('Page.navigate',{url:base+(mobile?'v6/':'v6.html')});
+    if(mobile){
+      await until(()=>visible('#home-guide'),'iPhone Safari guide during startup',45000);
+      assert.ok(await js('document.querySelector("#v6-opening").inert'));
+      await capture('home-guide');
+      await touch('touchStart',[{x:14,y:44,id:1}]);await touch('touchEnd',[]);
+      await until(()=>js('!document.querySelector("#home-guide") && !document.querySelector("#v6-opening").inert'),'guide dismisses at the edge');
+    }
     const opening=await enterCatalogue(s,{capture,checkLoad:true});
     assert.equal(await js('document.querySelectorAll("#slips [data-kind=tutorial]").length'),1);
     assert.equal(await js('document.querySelectorAll("#slips [data-kind=trial]").length'),1);
@@ -428,8 +440,11 @@ async function exercise(endpoint,mobile) {
         assert.deepEqual(languageAfterInit,['ja','ja','ja']);
       }
     }
-    if(mobile){
-      assert.equal(await js(coverDoc+'.querySelector("#movement").value'),'tap');
+    assert.equal(await js(coverDoc+'.querySelector("#movement").value'),'hybrid');
+    assert.equal(await js(coverDoc+'.querySelector("#show-stick").checked'),false);
+    if(!mobile){
+      await js(`(()=>{const e=${coverDoc}.querySelector('#show-stick');e.checked=true;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    }else{
       assert.equal(Number(await js(coverDoc+'.querySelector("#quality").value')),3);
       await js(`(()=>{const e=${coverDoc}.querySelector('#movement');e.value='stick';e.dispatchEvent(new Event('change',{bubbles:true}));const q=${coverDoc}.querySelector('#quality');q.value='2';q.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     }
@@ -682,24 +697,25 @@ async function endToNextPainting(endpoint) {
     assert.ok(await js(q('#start')+'.disabled'));
     await click('#preview-back');
     await click('#slips [data-kind=trial]');await click('#start');
-    await until(()=>js(q('#paintingView')+'?.dataset.phase==="interactive"'),'experience completed-painting view',25000);
-    await click('#paintingContinue');
-    await until(()=>showing('#ending'),'experience result');
+    const waitScroll=()=>until(()=>js(q('#ending')+'.open && '+q('#end-painting')+'.naturalWidth>0 && !'+q('#paintingView')+'.open'),'direct result with painting',25000);
+    await waitScroll();
+    assert.ok(await showing('#end-cover'),'Return to title from the result');
     assert.ok(await showing('#end-replay'),'Completed stages expose replay');
     await click('#end-replay');
-    await until(()=>js(q('#paintingView')+'?.dataset.phase==="interactive"'),'replayed experience completes',25000);
-    await click('#paintingContinue');await until(()=>showing('#ending'),'replayed experience result');
+    await waitScroll();
     await click('#end-home');await until(()=>showing('#library'),'experience returns to shelf');await waitClear();
     assert.equal(await js(q(card(1))+'.dataset.locked'),'true','Completing experience must not unlock the second painting.');
     await click(card(0));await click('#start');
+    await waitScroll();
+    assert.ok(await js(q('#end-note')+'.textContent.includes("02")'));
+    await click('#end-scroll');
     await until(()=>js(q('#paintingView')+'?.dataset.phase==="interactive"'),'full painting inspection',25000);
-    assert.ok(await js(q('#paintingHint')+'.textContent.includes("02")'));
     assert.ok(await js(q('#paintingCanvas')+'.width>100 && '+q('#paintingCanvas')+'.height>100'));
     await click('#paintingContinue');
     await until(()=>showing('#ending'),'finished pond and revealed painting');
     assert.ok(await js(q('#end-note')+'.textContent.includes("0:0")'));
     assert.ok(await js(q('#end-main')+'.textContent.includes("02")'));
-    const name=await js(q('#end-title')+'.textContent');
+    const name=await js(q('#pond-name')+'.textContent');
     await click('#end-main');
     await until(()=>js(q('#pond-name')+'.textContent!=='+JSON.stringify(name)),'next painting entered');
     await waitClear();await click('#pause');await click('#exit-run');

@@ -6,10 +6,11 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
   const directions = {ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],
     KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0]};
   let origin = null, axisX = 0, axisY = 0, actionPointer = null;
-  let keyboard=false, mode='stick', destination=null, aimPointer=null;
+  let keyboard=false, mode='hybrid', showJoystick=false, destination=null, aimPointer=null;
+  let brake=false, progress=null;
   let lastTap=null, tapStart=null, targetSprint=false, stickSprint=0;
   let lastKey=null, sprintKey=null;
-  const doublePressMs=320;
+  const doublePressMs=320, holdMs=235, dragThreshold=10;
   let pinchDistance = 0, pinching = false, actionBlocked = false;
   const held = () => actionPointer !== null || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('Space');
   function hideStick() {
@@ -21,6 +22,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     stick.style.transform = '';
   }
   function reset() {
+    progress=null;brake=false;
     keyboard=false;destination=aimPointer=null;
     lastTap=tapStart=lastKey=sprintKey=null;targetSprint=false;
     pointers.clear();
@@ -48,26 +50,35 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
   function destinationAt(point){
     return targetAt?.(point.x,point.y)||null;
   }
+  function startStick(id,point){
+    origin={id,x:point.x,y:point.y,reach:clamp(Math.min(canvas.clientWidth,canvas.clientHeight)*.08,60,69)||64};
+    if(!showJoystick)return;
+    joystick.style.left=point.x+'px';joystick.style.top=point.y+'px';
+    joystick.hidden=false;
+    joystick.classList.add('active');
+    origin.reach=Math.max(35,joystick.getBoundingClientRect().width/2||64);
+  }
+  function beginHold(){
+    if(!origin)startStick(aimPointer,tapStart);
+    targetSprint=false;
+  }
   canvas.addEventListener('pointerdown', e => {
     if (!active() || e.button !== 0) return;
     e.preventDefault();
-    keyboard=false;
+    keyboard=false;brake=false;progress=null;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if (pointers.size === 1 && mode==='tap'){
+    if (pointers.size === 1 && mode!=='stick'){
       aimPointer=e.pointerId;
       destination=destinationAt(pointers.get(aimPointer));
-      targetSprint=getPlayer?.()?.form==='fish' && lastTap?.type===e.pointerType &&
+      targetSprint=!!lastTap&&lastTap.type===e.pointerType &&
         e.timeStamp-lastTap.time<=doublePressMs && Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<=24;
-      tapStart={x:e.clientX,y:e.clientY,time:e.timeStamp,type:e.pointerType};
+      tapStart={x:e.clientX,y:e.clientY,time:e.timeStamp,type:e.pointerType,age:0};
       lastTap=null;
     }else if (pointers.size === 1) {
-      origin = {id:e.pointerId, x:e.clientX, y:e.clientY};
-      joystick.style.left = e.clientX+'px'; joystick.style.top = e.clientY+'px';
-      joystick.hidden = false;
-      joystick.classList.add('active');
-      origin.reach=Math.max(35,joystick.getBoundingClientRect().width/2 || 64);
+      startStick(e.pointerId,pointers.get(e.pointerId));
     } else {
+      brake=mode==='hybrid';
       hideStick(); aimPointer=destination=null;pinching = true;
       tapStart=lastTap=null;targetSprint=false;
       pinchDistance = centerAndDistance().d;
@@ -78,7 +89,15 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     // A mouse released outside the window may re-enter without a pointerup.
     if(e.pointerType==='mouse' && (e.buttons&1)===0){releaseWorld(e);return;}
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(e.pointerId===aimPointer&&tapStart&&Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)>14)tapStart=null;
+    if(e.pointerId===aimPointer&&tapStart){
+      const distance=Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y);
+      if(mode==='hybrid'){
+        // A still thumb keeps swimming towards the press. Only deliberate
+        // travel transfers steering to the relative stick, until release.
+        if(distance<dragThreshold&&!origin?.steering)return;
+        beginHold();origin.steering=true;destination=null;
+      }else if(distance>14)tapStart=null;
+    }
     if (pinching) {
       if (pointers.size === 2) {
         const {x,y,d} = centerAndDistance();
@@ -97,7 +116,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     const nx=distance?dx/distance:0,ny=distance?dy/distance:0;
     axisX=nx*throttle;axisY=ny*throttle;
     const knobTravel=travel*(reach-17)+stickSprint*reach*.5;
-    stick.style.transform='translate(-50%,-50%) translate('+nx*knobTravel+'px,'+ny*knobTravel+'px)';
+    if(showJoystick)stick.style.transform='translate(-50%,-50%) translate('+nx*knobTravel+'px,'+ny*knobTravel+'px)';
   }
   canvas.addEventListener('pointermove',moveWorld);
   function releaseWorld(e) {
@@ -106,14 +125,17 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     // A right-button release during a left drag cannot complete that drag.
     if(e.type==='pointerup'&&e.button!==0)return;
     pointers.delete(e.pointerId);
-    if (origin?.id===e.pointerId) hideStick();
     if(aimPointer===e.pointerId){
-      destination=e.type==='pointerup'&&active()?destinationAt({x:e.clientX,y:e.clientY}):null;
+      const released=e.type==='pointerup'&&active();
+      brake=mode==='hybrid'&&(!released||origin!==null||e.timeStamp-tapStart.time>=holdMs);
+      destination=released&&!brake?destinationAt({x:e.clientX,y:e.clientY}):null;
+      if(!destination)targetSprint=false;
       if(destination&&tapStart&&!targetSprint&&e.timeStamp-tapStart.time<=doublePressMs&&
           Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<=14)lastTap={...tapStart,time:e.timeStamp};
       tapStart=null;
       aimPointer=null;
     }
+    if (origin?.id===e.pointerId) hideStick();
     if (pointers.size===0) {pinching=false; pinchDistance=0;}
     else if (pinching && pointers.size===2) pinchDistance=centerAndDistance().d;
   }
@@ -149,7 +171,8 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     if (e.code==='Space' && e.target instanceof HTMLButtonElement && e.target!==actionButton) return;
     if (directions[e.code] || ['ShiftLeft','ShiftRight','Space'].includes(e.code)) {
       if(directions[e.code]){
-        keyboard=true;aimPointer=destination=lastTap=tapStart=null;targetSprint=false;
+        if(aimPointer!==null)hideStick();
+        keyboard=true;aimPointer=destination=lastTap=tapStart=progress=null;targetSprint=brake=false;
         if(!keys.has(e.code)&&!e.repeat){
           if(getPlayer?.()?.form==='fish'&&lastKey?.code===e.code&&e.timeStamp-lastKey.time<=doublePressMs)sprintKey=e.code;
           lastKey={code:e.code,time:e.timeStamp};
@@ -162,17 +185,33 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
   window.addEventListener('blur',reset);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
   hideStick();
-  return {reset,setMode(next){if(mode!==next){reset();mode=next;}},blockAction(){actionBlocked=held();},read(){
+  return {reset,setMode(next,visible=next==='stick'){
+    if(mode!==next||showJoystick!==visible){reset();mode=next;showJoystick=visible;}
+  },blockAction(){actionBlocked=held();},read(dt=1/60){
     let x=axisX,y=axisY;
     const p=getPlayer?.();
-    // Keeping the pointer down steers continuously even while the camera
-    // follows the player under a stationary fingertip. Release pins the aim
-    // to the final point on the painting.
-    if(aimPointer!==null)destination=destinationAt(pointers.get(aimPointer));
-    if(mode==='tap'&&destination&&p){
+    // The camera may move beneath a stationary fingertip. Only a short tap
+    // or a pure tap-mode release pins an aim to the painting.
+    if(aimPointer!==null&&!origin?.steering){
+      if(mode==='hybrid'&&!origin&&(tapStart.age+=dt)*1000>=holdMs)beginHold();
+      destination=destinationAt(pointers.get(aimPointer));
+    }
+    if(destination&&p){
       const dx=destination.x-p.x,dy=destination.y-p.y,d=Math.hypot(dx,dy);
-      // Ease thrust before arrival to let existing water drag stop the body.
-      if(d<=1.5){destination=null;targetSprint=false;}
+      // A released waypoint must not push indefinitely into another body.
+      // Allow the animal to finish turning before measuring forward travel.
+      if(aimPointer===null&&d>1.5){
+        const turning=p.form&&p.form!=='ink'&&Math.cos(Math.atan2(dy,dx)-p.angle)<.45;
+        if(!progress||turning)progress={distance:d,elapsed:0};
+        else if((progress.elapsed+=dt)>=.35){
+          brake=progress.distance-d<Math.min(.9,d*.06);
+          progress=null;
+        }
+      }
+      // A large, fast swimmer may cross the entire arrival radius in one
+      // simulation step. Brake before it overshoots a released waypoint.
+      if(aimPointer===null&&Math.hypot(p.vx,p.vy)>0&&d<=Math.max(1.5,(dx*p.vx+dy*p.vy)*dt/Math.max(.01,d)))brake=true;
+      if(d<=1.5||brake){destination=progress=null;targetSprint=false;}
       else {
         const throttle=Math.min(1,d/Math.max(48,Math.min(105,p.r*1.2)));
         x=dx/d*throttle;y=dy/d*throttle;
@@ -181,10 +220,14 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     for(const key of keys) if(directions[key]){x+=directions[key][0];y+=directions[key][1];}
     const scale=Math.max(1,Math.hypot(x,y));
     const intent={x:x/scale,y:y/scale,action:held()&&!actionBlocked};
+    if(brake){if(!x&&!y)intent.brake=true;brake=false;}
     if(p?.form==='fish'){
       const sprint=sprintKey||targetSprint&&destination?1:stickSprint;
       if(sprint>0&&Math.hypot(x,y)>0)intent.fishSprint=sprint;
-    }else{targetSprint=false;stickSprint=0;sprintKey=null;}
+    }else{
+      if(targetSprint&&destination)intent.tapSprint=true;
+      stickSprint=0;sprintKey=null;
+    }
     if(keyboard)intent.keyboard=true;
     return intent;
   }};

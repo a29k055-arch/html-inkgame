@@ -24,7 +24,7 @@ export function defaultPreferences(){
   return {
     bgmVolume:.28,volume:.3,bgmMuted:false,sfxMuted:false,bgmTrack:'shuffle',sfxStyle:'water',
     quality:defaultQuality(),resolution:1080,fps:60,showRim:true,rimOpacity:1,fullscreen:isTouchDevice(),
-    movement:isTouchDevice()?'tap':'stick',cameraMode:'auto',manualZoom:true,controls:'auto',
+    movement:'hybrid',showHybridStick:false,showStick:true,cameraMode:'auto',manualZoom:true,controls:'auto',
     homeVisual:'paper',backgroundPolicy:'fixed',language:defaultLanguage(),migratedMute:true
   };
 }
@@ -38,7 +38,9 @@ export function normalizePreferences(initial={}){
   cfg.rimOpacity=clamp(cfg.rimOpacity,1);
   cfg.bgmVolume=clamp(cfg.bgmVolume,.28);cfg.volume=clamp(cfg.volume,.3);
   cfg.sfxStyle='water';
-  if(!['tap','stick'].includes(cfg.movement))cfg.movement=defaultPreferences().movement;
+  if(!['hybrid','tap','stick'].includes(cfg.movement))cfg.movement='hybrid';
+  cfg.showHybridStick=cfg.showHybridStick===true;
+  cfg.showStick=cfg.showStick!==false;
   if(!['auto','staged'].includes(cfg.cameraMode))cfg.cameraMode='auto';
   cfg.manualZoom=cfg.manualZoom!==false;
   if(typeof cfg.fullscreen!=='boolean')cfg.fullscreen=isTouchDevice();

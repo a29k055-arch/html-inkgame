@@ -206,6 +206,7 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
   let feathered=false;
   if(!renderer.fallback)try{installPondDisplay(renderer.fluid,shortWake);feathered=true;}
   catch(error){console.warn('V6 feathered display unavailable',error); }
+  renderer.localInkSqueeze=feathered;
   const safeInk=document.createElement('canvas'),safeContext=safeInk.getContext('2d');
   const prepareSolver=p=>{
     const width=renderer.viewW,height=renderer.viewH,shortSide=Math.min(width,height);
@@ -319,6 +320,7 @@ export function createPondInk(canvas,world,ground,npcs,quality,forceFallback=fal
     fluid.quality=renderer.inkUnderLoad?normalBudget+'PondBusy':normalBudget;
   }
   function advanceInk(dt,p){
+    fluid.bankSqueeze=p.squeeze;
     if(!renderer.fallback)adaptBudget();
     const released=world.player.emitting && p.form?.species!=='fish' && p.form?.species!=='dragon';
     jetMix+=(Number(released)-jetMix)*(1-Math.exp(-dt*(released?10:2)));

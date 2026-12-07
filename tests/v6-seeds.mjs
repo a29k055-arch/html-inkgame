@@ -3,6 +3,7 @@ import {TRIAL_LADDER} from '../src-v6/trial-level.mjs';
 import {POND_ARTWORKS} from '../src-v6/artworks.mjs';
 import {START_MASS} from '../src-v6/levels-scale.mjs';
 import {LEVELS, TUTORIALS, TRIAL, makeLevel} from '../src-v6/levels.mjs';
+import {createWorld,stepWorld} from '../src-v6/sim.mjs';
 
 const radius = mass => 2*Math.sqrt(mass);
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -11,7 +12,8 @@ const countRanges=[[16,20],[20,26],[24,30],[24,32],[28,36],[30,40],[40,46],[43,4
 const artworkRatios=POND_ARTWORKS.map(art=>art.width/art.height);
 function matchesArtwork(pond,index){
   assert.ok(Math.abs(pond.width/pond.height-artworkRatios[index])<1e-10);
-  assert.equal(pond.player.mass,START_MASS);
+  if(pond.kind==='level')assert.ok(pond.player.mass>START_MASS);
+  else assert.equal(pond.player.mass,START_MASS);
 }
 function checkFirstMeals(pond){
   const edible=pond.enemies.filter(e=>e.mass<pond.player.mass);
@@ -33,6 +35,28 @@ function fourCorners(pond){
   }
 }
 assert.equal(LEVELS.length,POND_ARTWORKS.length);
+for(const lang of ['zh','ja','en']){
+  assert.equal(new Set(LEVELS.map(m=>m.subtitle[lang])).size,LEVELS.length);
+}
+assert.ok(makeLevel('level-1').player.mass>2*makeLevel('level-18').player.mass);
+// Check the strategies in motion, not just the text on the catalogue.
+const quiet=makeLevel('level-3').enemies;
+assert.ok(quiet.filter(e=>e.vx||e.vy).length<=quiet.length*.12);
+const tide=makeLevel('level-6').enemies.filter(e=>e.school!==undefined);
+assert.ok(tide.some(e=>e.vx<0)&&tide.some(e=>e.vx>0));
+const eddy=makeLevel('level-8').enemies;
+assert.ok(eddy.some(e=>e.turnRate>0)&&eddy.some(e=>e.turnRate<0));
+for(const number of [4,9,10,12,14,16,17,18]){
+  const opening=makeLevel('level-'+number,1);
+  const hunters=opening.enemies.filter(e=>e.huntSpeed);
+  const w=createWorld(opening);
+  let fed=false;
+  for(let i=0;i<45&&!fed;i++){
+    stepWorld(w,{},1);
+    fed=w.enemies.some(e=>e.huntSpeed&&e.mass>hunters.find(h=>h.id===e.id).mass*1.1);
+  }
+  assert.ok(fed,'no rival fed in '+opening.id);
+}
 assert.equal(new Set([...LEVELS,...TUTORIALS].map(m=>m.id)).size,LEVELS.length+TUTORIALS.length);
 for(const t of TUTORIALS) {
   const initial=makeLevel(t.id,1);
@@ -47,6 +71,8 @@ for(const level of LEVELS){
     const world=makeLevel(level.id,seed);
     assert.deepEqual(world,makeLevel(level.id,seed));
     const enemies=world.enemies;
+    const coverage=4*Math.PI*enemies.reduce((total,e)=>total+e.mass,0)/(world.width*world.height);
+    assert.ok(coverage>.085,'sparse opening '+level.id+' seed '+seed);
     if(seed===0)matchesArtwork(world,level.index);
     fourCorners(world);
     const [lo,hi]=countRanges[level.index]??[51+Math.min(36,(level.index-9)*4),58+Math.min(36,(level.index-9)*4)];

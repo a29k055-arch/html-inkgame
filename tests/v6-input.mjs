@@ -1,10 +1,30 @@
-import {createFullscreen} from '../src-v6/fullscreen.mjs';
+import {createFullscreen,needsHomeGuide} from '../src-v6/fullscreen.mjs';
 import {createCamera,createMinimap} from '../src-v6/view.mjs';
 // Deterministic pointer ownership regression. The browser/device UI pass is reported separately.
 import assert from 'node:assert/strict';
 import {createInput} from '../src-v6/input.mjs';
+import {defaultPreferences,normalizePreferences} from '../src-v6/preferences.mjs';
 import {makeLevel} from '../src-v6/levels.mjs';
 import {createWorld,stepWorld} from '../src-v6/sim.mjs';
+
+{
+  const ua='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
+  assert.equal(needsHomeGuide(ua,false),true);
+  assert.equal(needsHomeGuide(ua,true),false);
+  for(const other of ['iPad','Macintosh','Linux'])assert.equal(needsHomeGuide(ua.replaceAll('iPhone',other),false),false);
+  for(const app of ['CriOS','FxiOS','EdgiOS','MicroMessenger','GSA'])assert.equal(needsHomeGuide(ua+' '+app+'/1',false),false);
+  const lens=createCamera({clientWidth:390,clientHeight:844});
+  const w={width:6000,height:6000,player:{x:3000,y:3000,r:2*Math.sqrt(216),mass:216},largest:500};
+  const projection=()=>lens.update(w).scale*w.player.r;
+  lens.reset(w);const initial=projection();
+  assert.ok(initial*2/390>.14);
+  w.player.mass=432;w.player.r=2*Math.sqrt(432);
+  for(let i=0;i<200;i++)lens.update(w,1/60);
+  assert.ok(Math.abs(projection()/initial-1)<.001);
+  w.largest=400;
+  for(let i=0;i<200;i++)lens.update(w,1/60);
+  assert.ok(Math.abs(projection()/initial-.90)<.001);
+}
 
 class Surface extends EventTarget {
   style = {};
@@ -28,6 +48,7 @@ const send = (surface,type,fields={}) => {
 };
 const finger = (id,x,y) => ({pointerType:'touch',pointerId:id,button:0,clientX:x,clientY:y});
 const rest = {x:0,y:0,action:false};
+input.setMode('stick');
 
 for(const surface of [canvas,actionButton,mapWrap]){
   assert.equal(surface.dispatchEvent(new Event('touchstart',{cancelable:true})),false,
@@ -226,6 +247,53 @@ for(const [width,height,hz] of [[1100,800,60],[390,844,30],[412,915,45],[844,390
   send(window,'keyup',{code:'KeyD'});send(window,'keydown',{code:'KeyD'});
   assert.equal(tap.read().fishSprint,1);
   send(window,'keyup',{code:'KeyD'});assert.equal(tap.read().fishSprint,undefined);
+}
+
+{
+  const prefs=defaultPreferences();
+  assert.equal(prefs.movement,'hybrid');
+  assert.equal(prefs.showHybridStick,false);
+  assert.equal(prefs.showStick,true);
+  assert.equal(normalizePreferences({movement:'tap'}).movement,'tap');
+  assert.equal(normalizePreferences({movement:'stick',showStick:false}).showStick,false);
+  assert.equal(normalizePreferences({movement:'hybrid',showHybridStick:true}).showHybridStick,true);
+  const surface=new Surface(),disc=new Surface(),w=createWorld({tutorial:true,spawnItems:false,
+    width:2400,height:1800,player:{x:550,y:810,mass:216},speed:132});
+  const hybrid=createInput({canvas:surface,actionButton:new Surface(),joystick:disc,stick:new Surface(),
+    active:()=>true,zoom:()=>{},targetAt:(x,y)=>({x,y}),getPlayer:()=>w.player});
+  const press=(type,id,x=1030,y=810)=>send(surface,type,finger(id,x,y));
+  const swim=frames=>{for(let i=0;i<frames;i++)stepWorld(w,hybrid.read(),1/60);};
+  press('pointerdown',80);
+  assert.equal(hybrid.read().x,1,'Start toward the target without waiting for the gesture threshold');
+  press('pointerup',80);
+  assert.equal(hybrid.read().x,1,'Short tap persists after release');
+  press('pointerdown',81);press('pointerup',81);
+  assert.equal(hybrid.read().tapSprint,true,'Ink form can double tap to dash');
+  swim(24);assert.ok(w.player.vx>165);
+  press('pointerdown',82);swim(20);
+  assert.ok(disc.hidden&&w.player.vx>90,'Stationary hold steers toward the press with an invisible stick');
+  press('pointermove',82,1030,900);swim(24);
+  assert.ok(w.player.vy>90&&Math.abs(w.player.vx)<1);
+  press('pointerup',82,1030,900);swim(1);
+  assert.equal(Math.hypot(w.player.vx,w.player.vy),0,'Release brakes in a single tick');
+  hybrid.setMode('hybrid',true);
+  press('pointerdown',83);swim(20);assert.equal(disc.hidden,false);
+  press('pointercancel',83);swim(1);assert.equal(disc.hidden,true);
+  assert.equal(Math.hypot(w.player.vx,w.player.vy),0);
+  press('pointerdown',84);press('pointerup',84);
+  const blocked=Array.from({length:30},()=>hybrid.read());
+  assert.equal(blocked.filter(i=>i.brake).length,1,'A motionless released target cancels once');
+  assert.deepEqual(blocked.at(-1),rest);
+  w.player.vx=600;w.player.vy=0;
+  press('pointerdown',88,w.player.x+8,w.player.y);press('pointerup',88,w.player.x+8,w.player.y);
+  swim(1);assert.equal(w.player.vx,0,'A swift dash cannot overshoot and orbit a nearby waypoint');
+  press('pointerdown',85);
+  for(let i=0;i<60;i++)assert.ok(hybrid.read().x>0,'Contact must not cancel an actively held stroke');
+  press('pointerdown',86,900,800);press('pointerup',86,900,800);press('pointerup',85);
+  swim(1);assert.deepEqual(hybrid.read(),rest,'A pinch cannot issue a tap');
+  hybrid.setMode('stick',false);press('pointerdown',87);press('pointermove',87,1094,810);
+  assert.ok(disc.hidden&&hybrid.read().x===1,'The dedicated stick can also be hidden');
+  press('pointerup',87,1094,810);
 }
 
 {

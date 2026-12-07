@@ -17,16 +17,16 @@ const hints={
   mixedPair:line('游近刺球和黑洞，留意较小的那一个。','トゲ玉と渦に近づいて、小さい方を見てみましょう。','Approach the spiked ball and the whirl. Keep an eye on the smaller one.'),
   intercept:line('刺球已经泛起淡蓝光，现在游过去吃掉它。','トゲ玉の輪が水色になりました。触れ続けて吸収しましょう。','The spiked ball now glows blue. Swim into it to absorb it.'),
   fishTake:line('游向鲤鱼，让墨球碰到它的身体。','コイの体に触れて、アイテムを手に入れましょう。','Swim up to the carp and touch its body to collect it.'),
-  fishUse:line('点右侧道具格里的鲤鱼，或按数字键 1 变身。','右のアイテム欄のコイをタップするか、数字の1キーを押して変身しましょう。','Select the carp in the slot on the right, or press 1 to transform.'),
+  fishUse:line('点右下角的「加速」，化身鲤鱼。','右下の「加速」をタップして、コイに変身しましょう。','Tap Speed at the bottom right to become a carp.'),
   fishTry:line('朝刺球吐泡，把它推开，再游过空隙。','トゲ玉に泡を吐いて押しのけ、すき間を通りましょう。','Blow bubbles at the spiked ball, then swim through the gap.'),
   shrimpTake:line('游过去，碰到虾的身体就能收下它。','エビの体に触れて拾いましょう。','Touch the shrimp’s body to collect it.'),
-  shrimpUse:line('点右侧的虾，变身后靠近散墨。','右のエビを選んで変身し、墨の粒に近づきましょう。','Select the shrimp on the right, then approach the loose ink.'),
+  shrimpUse:line('点右下角的「磁吸」，变成虾后靠近散墨。','右下の「引き寄せ」でエビに変身し、墨の粒に近づきましょう。','Tap Magnet to become a shrimp, then approach the loose ink.'),
   shrimpTry:line('靠近散墨和淡蓝圈，看看谁先被虾吸过来。','墨の粒と水色の相手に近づきましょう。先に寄ってくるのはどちらでしょう？','Move near the loose ink and the blue rival. Which one comes to you first?'),
   turtleTake:line('接下来，游到龟的身边收下它。','次はカメの体に触れてみましょう。','Next, touch the turtle’s body to collect it.'),
-  turtleUse:line('点右侧的龟，准备靠近红圈。','右のカメを選んで変身しましょう。','Select the turtle on the right to take its form.'),
+  turtleUse:line('点右下角的「无敌」，化身乌龟，准备靠近红圈。','右下の「無敵」をタップして、カメに変身しましょう。','Tap Shield to become a turtle before approaching the red rim.'),
   turtleTry:line('用龟壳碰一下红圈，观察自己的墨量。','甲羅で赤い輪に触れて、自分の墨の量を見てみましょう。','Brush the red rim with your shell. Watch your ink bar.'),
   dragonTake:line('最后一只游来的是龙。碰到它的身体，将它收进道具格。','最後は龍です。泳いでくる龍の体に触れましょう。','The last creature is a dragon. Touch its body to collect it.'),
-  dragonUse:line('点右侧的龙。龙形态持续二十秒。','右の龍を選びましょう。変身は20秒間続きます。','Select the dragon. Its form lasts twenty seconds.'),
+  dragonUse:line('点右下角的「化龙」。龙形态持续二十秒。','右下の「龍化」をタップしましょう。20秒間、龍の姿で泳げます。','Tap Dragon at the bottom right. The transformation lasts twenty seconds.'),
   dragonTry:line('靠近红圈，让散墨被吸过来，同时试着向前吐泡。','赤い輪に触れてみましょう。墨の粒が寄ってきたら、前に泡を吐いてみてください。','Approach the red rim. As ink drifts toward you, blow bubbles ahead.'),
   jet:line('面向右边，按住喷墨键，用喷出的墨推开身后的刺球。','右を向いて墨を吐くボタンを長押しし、後ろのトゲ玉を押してみましょう。','Face right and hold the ink button. Use the jet to push the ball behind you.'),
   store:line('游进荷叶，在叶面上按住喷墨键。','ハスの葉に乗って、墨を吐くボタンを長押ししましょう。','Swim onto the lotus leaf and hold the ink button.'),
@@ -54,20 +54,22 @@ const actionClue={
   touch:line('按住右下按钮。','右下のボタンを長押しします。','Hold the button at the bottom right.'),
   keyboard:line('按住 Shift 或右下按钮。','Shift キーか右下のボタンを長押しします。','Hold Shift or the button at the bottom right.')
 };
-export function tutorialHint(t,lang='zh',touch=false,movement='stick'){
+export function tutorialHint(t,lang='zh',touch=false,movement='hybrid'){
   if(t.phase==='intro')return introductions[t.index][lang];
   if((t.phase==='hold'||t.phase==='fade-out'||t.done)&&results[t.key])return results[t.key][lang];
+  if(t.key==='move'&&movement==='hybrid')return line('轻点右侧淡蓝圈，双击加速。也可以长按拖动，松手即停。','右の水色の輪をタップ。ダブルタップでダッシュします。長押しで方向を変え、指を離すと止まります。','Tap the blue rival on the right. Double-tap to dash, or hold and drag to steer. Release a hold to stop.')[lang];
   if(t.key==='move'&&movement==='tap')return line('点一下右侧的淡蓝圈。按住拖动可随时改向，松手后会游到最后指的位置。','右の水色の輪をタップしてみましょう。押したまま動かすと方向が変わり、離すと最後に指した場所まで泳ぎます。','Tap the blue rival on the right. Hold and drag to steer. Release to swim to the last spot you pointed at.')[lang];
   if(t.key==='move')return (touch?touchMove:keyboardMove)[lang];
   if(t.key==='jet'&&!touch)return keyboardJet[lang];
+  if(t.key==='fishUse'&&!touch)return line('点右下角的「加速」，或按数字键 1 化身鲤鱼。','右下の「加速」をクリックするか、数字の1キーを押してコイに変身しましょう。','Click Speed at the bottom right or press 1 to become a carp.')[lang];
   if(t.key==='fishTry'&&t.seen.has('push')){
-    const sprint=movement==='tap'
+    const sprint=movement!=='stick'
       ?line('双击空隙，鲤鱼会加速游过去。','すき間をダブルタップすると、コイが一気に泳ぎます。','Double-tap the gap to dash through.')
       :line('把摇杆拉得更远，冲过空隙。','スティックを大きく倒して、すき間を駆け抜けましょう。','Pull the stick farther to dash through the gap.');
     const keys=line('用键盘时，连按两下同一方向键并按住。','キーボードでは、同じ移動キーを2回押し、2回目を押したままにします。','On a keyboard, tap a direction twice and hold the second press.');
     return [sprint[lang],touch?'':keys[lang]].filter(Boolean).join(lang==='en'?' ':'');
   }
-  if(t.key==='eat'&&movement==='tap')return line('小墨点让你长大了。现在点一下淡蓝圈，贴住它吸收墨量。','墨の粒を集めると大きくなります。次は水色の輪をタップして、触れたまま墨を吸収しましょう。','The flecks helped you grow. Now tap the blue rival and stay in contact to absorb its ink.')[lang];
+  if(t.key==='eat'&&movement!=='stick')return line('小墨点让你长大了。现在点一下淡蓝圈，贴住它吸收墨量。','墨の粒を集めると大きくなります。次は水色の輪をタップして、触れたまま墨を吸収しましょう。','The flecks helped you grow. Now tap the blue rival and stay in contact to absorb its ink.')[lang];
   const s=hints[t.done?'done':t.key==='store'&&t.fullLeaf?'fullLeaf':t.key];
   const control=['fishTry','dragonTry'].includes(t.key)?actionClue[touch?'touch':'keyboard'][lang]:'';
   return [s[lang]||s.zh,control].filter(Boolean).join(lang==='en'?' ':'');

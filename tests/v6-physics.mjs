@@ -546,6 +546,20 @@ test('small pads scale, overlapping pads merge and detached flowers freeze and r
  tick(w,{},1/60);
  assert.equal(w.detachedFlowers.length,0);near(w.player.mass,216+f.mass);
 });
+test('animal sizes follow pad scale in both directions without changing flower income',()=>{
+ const w=base({tutorial:false,width:10000,height:6000,player:{x:5300,y:3300,mass:216},
+   leaves:[{x:1000,y:2000,r:95,flowers:3}]});
+ const leaf=w.leaves[0],flower=leaf.flowers[0],ink=flower.mass;
+ const animals=['fish','shrimp','turtle','dragon'].map((type,i)=>spawnItem(w,{type,x:1000+i*1200,y:750}));
+ const ratios=animals.map(item=>item.r/leaf.r);
+ for(const mass of [16000,216]){
+   w.player.mass=mass;w.player.r=radius(mass);tick(w,{},10);
+   for(const [i,item] of animals.entries())near(item.r/leaf.r,ratios[i],.001);
+   near(flower.mass,ink);
+   if(mass>216)assert.ok(leaf.r>180);
+   else assert.ok(leaf.r<100);
+ }
+});
 test('damage maintains fresh timestamps and item capacity reports a throttled cue',()=>{
  const w=base({enemies:[{id:'red',type:'spike',x:549,y:400,mass:225}]});
  tick(w,{},1/60);

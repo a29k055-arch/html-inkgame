@@ -138,9 +138,9 @@ const extraWords={
   fullscreen:'全屏游玩',fullscreenDetail:'浏览器支持时，进入或继续游戏自动尝试全屏；暂停或返回目录可恢复浏览器界面。iPhone 若无法全屏，请通过 Safari「添加到主屏幕」并以网页 App 打开。',
   resetSettingsQuestion:'确定恢复默认设置？',resetSettingsWarning:'将所有设置恢复为当前设备的默认值，游戏记录会保留。',resetSettingsConfirm:'确认恢复',
   resolution:'分辨率',fps:'帧率上限',unlimited:'无上限',rim:'显示自身体型圈',opacity:'体型圈透明度',
-  controlsGuide:["WASD 或方向键可随时控制移动。点击模式可按住并拖动以更改目的地，摇杆模式按住水面拖动，拖得越远速度越快。","按住 Shift、空格或右下角按钮喷墨。化身为鱼或龙时，同一按键改为向前吐泡。","按数字键 1、2、3，或点右侧对应道具格，即可使用已收集的道具。","化身鲤鱼时，把摇杆拖出外圈、双击目的地，或连按两次同一个方向键并按住，即可冲刺。"],
+  controlsGuide:["点击＋摇杆模式下，轻点前往，双击加速。长按后拖动可转向，松手即停。隐藏摇杆也能操作。","点击模式下，松手后会游到最后指向的位置。摇杆模式下，拖得越远游得越快。也可用 WASD 或方向键移动。","按住 Shift、空格或右下角按钮喷墨。化身为鱼或龙时，同一按键改为向前吐泡。","点右下角道具或按数字键 1、2、3 使用。化身鲤鱼时，把摇杆拉出外圈或连按两次同一方向键并按住，即可冲刺。"],
   cameraGuide:["点击或拖动小地图，查看池中其他位置。","双击或连续轻点两下小地图，让镜头重新跟随自己。","允许手动缩放时，滚轮或在水面双指捏合可调节视野。放大时镜头会回到自己。"],
-  method:'移动方式',moves:['点击目的地','摇杆'],layout:'界面布局',
+  method:'移动方式',moves:['点击＋摇杆','点击','摇杆'],showStick:'显示摇杆',layout:'界面布局',
   mode:'镜头模式',modes:['连续自动','分档自动'],manual:'允许手动缩放',hint:'连续自动使墨球在屏幕上的大小保持稳定；分档自动按成长阶段调整视野。',
   resetSettings:'重置设置',resetData:'重置记录',resetQuestion:'确定重置游戏记录？',resetWarning:'清除通关记录，并恢复为从第一幅逐关开启。游戏设置会保留。',resetConfirm:'确认重置',noMusic:'不播放',musicCredits:'音乐来源及许可：Charlie Huang / PeriTune'
  },
@@ -151,9 +151,9 @@ const extraWords={
   fullscreen:'全画面プレイ',fullscreenDetail:'ブラウザが対応している場合、開始・再開時に全画面に切り替わります。一時停止や一覧に戻ると解除されます。iPhoneで非対応の場合、Safariで「ホーム画面に追加」し、Webアプリとして開いてください。',
   resetSettingsQuestion:'設定を初期化しますか？',resetSettingsWarning:'端末に合った初期設定に戻ります。プレイ記録は維持されます。',resetSettingsConfirm:'初期化する',
   resolution:'解像度',fps:'最大フレームレート',unlimited:'無制限',rim:'自分の大きさの輪を表示',opacity:'輪の不透明度',
-  controlsGuide:["WASDキーか矢印キーで移動できます。タップ移動では、押したまま指やマウスを動かすと行き先が変わります。スティックでは、大きく倒すほど速く泳げます。","Shiftキー、スペースキー、または右下のボタンを長押しすると墨を吐きます。コイや龍の姿では、同じ操作で前方に泡を吐きます。","拾ったアイテムは、数字キーの1〜3か、画面右のアイコンで使えます。","コイに変身したら、スティックを外側まで引くか、行き先をダブルタップするとダッシュできます。キーボードでは同じ方向キーを2回押して、そのまま押し続けます。"],
+  controlsGuide:["「タップ＋スティック」では、タップで移動、ダブルタップでダッシュ。長押ししたまま指を動かすと向きが変わり、指を離すと止まります。スティックは非表示でも使えます。","「タップ」では指を離した場所まで泳ぎます。「スティック」では大きく倒すほど速く泳げます。WASDキーや矢印キーでも移動できます。","Shiftキー、スペースキー、または右下のボタンを長押しすると墨を吐きます。コイや龍の姿では、同じ操作で前方に泡を吐きます。","右下のアイテムをタップするか、数字キーの1〜3で使えます。コイの姿では、スティックを外まで引くか、同じ方向キーを2回押してそのまま押し続けるとダッシュできます。"],
   cameraGuide:["ミニマップをタップしたり、押したまま動かしたりすると、その場所を見渡せます。","ミニマップをダブルクリック、またはすばやく2回タップすると、カメラが自分を追いかけます。","手動ズームをオンにすると、ホイールや水面でのピンチ操作で拡大・縮小できます。拡大すると自分の位置に戻ります。"],
-  method:'移動方法',moves:['タップした場所へ移動','スティック'],layout:'画面レイアウト',
+  method:'移動方法',moves:['タップ＋スティック','タップ','スティック'],showStick:'スティックを表示',layout:'画面レイアウト',
   mode:'カメラの動き',modes:['連続自動ズーム','段階的な自動ズーム'],manual:'手動ズームを許可',hint:'連続ズームは墨の画面上の大きさを保ちます。段階ズームは成長に合わせて視野を変えます。',
   resetSettings:'設定を初期化',resetData:'記録を消去',resetQuestion:'プレイ記録を消去しますか？',resetWarning:'クリア記録を消去し、ステージを最初から順に解放する設定に戻します。ゲーム設定は引き継がれます。',resetConfirm:'消去する',noMusic:'再生しない',musicCredits:'音楽クレジット：Charlie Huang / PeriTune'
  },
@@ -164,9 +164,9 @@ const extraWords={
   fullscreen:'Fullscreen play',fullscreenDetail:'When supported by your browser, the game attempts fullscreen on entry or resume. Pause or return to the level list to restore browser controls. If fullscreen is unavailable on iPhone, use Safari’s Add to Home Screen and open as a web app.',
   resetSettingsQuestion:'Restore default settings?',resetSettingsWarning:'Restore all settings to the defaults for this device. Your game records will be kept.',resetSettingsConfirm:'Restore defaults',
   resolution:'Resolution',fps:'Frame rate limit',unlimited:'Unlimited',rim:'Show player size ring',opacity:'Ring opacity',
-  controlsGuide:["Swim with WASD or the arrow keys. In tap mode, hold and drag to change destination. In joystick mode, drag farther to swim faster.","Hold Shift, Space or the lower-right button to jet ink. As a carp or dragon, the same control blows bubbles ahead.","Press 1, 2 or 3, or tap the matching item on the right to use it.","As a carp, drag past the joystick rim or double-tap a destination to dash. On a keyboard, tap a direction twice and hold the second press."],
+  controlsGuide:["In Tap + joystick, tap to swim, double-tap to dash, or hold and drag to steer. Release a hold to stop. The joystick works even when hidden.","In Tap mode, swim to the point where you release. In Joystick mode, drag farther to swim faster. WASD and arrow keys work in all modes.","Hold Shift, Space or the lower-right button to jet ink. As a carp or dragon, the same control blows bubbles ahead.","Tap an item at the bottom right or press 1, 2 or 3 to use it. As a carp, drag past the joystick rim or tap a direction key twice and hold the second press to dash."],
   cameraGuide:["Click, tap or drag on the minimap to inspect the pond.","Double-click or double-tap the minimap to follow your swimmer again.","With manual zoom enabled, scroll or pinch on the water to change the view. Zoom in to return to your swimmer."],
-  method:'Movement method',moves:['Tap to move','Joystick'],layout:'Interface layout',
+  method:'Movement',moves:['Tap + joystick','Tap','Joystick'],showStick:'Show joystick',layout:'Interface layout',
   mode:'Camera mode',modes:['Continuous auto','Stepped auto'],manual:'Allow manual zoom',hint:'Continuous auto keeps your ink a steady size on screen. Stepped auto adjusts the view at growth milestones.',
   resetSettings:'Reset settings',resetData:'Reset records',resetQuestion:'Reset your game records?',resetWarning:'Clears completion records and restores stage-by-stage unlocking from painting 01. Your settings are kept.',resetConfirm:'Reset records',noMusic:'No music',musicCredits:'Music credits: Charlie Huang / PeriTune'
  }
@@ -180,7 +180,7 @@ function extraPrefs(){
    ['quality-label','effect'],['resolution-label','resolution'],['fps-label','fps'],['fps-unlimited','unlimited'],
    ['fullscreen-label','fullscreen'],['fullscreen-detail','fullscreenDetail'],['reset-settings-title','resetSettingsQuestion'],
    ['reset-settings-warning','resetSettingsWarning'],['confirmResetSettings','resetSettingsConfirm'],
-   ['rim-label','rim'],['rim-opacity-label','opacity'],['movement-label','method'],['layout-label','layout'],
+   ['rim-label','rim'],['rim-opacity-label','opacity'],['movement-label','method'],['show-stick-label','showStick'],['layout-label','layout'],
    ['camera-label','mode'],['manual-label','manual'],['camera-detail','hint'],['resetSettings','resetSettings'],['resetData','resetData'],['music-credits','musicCredits']
  ])$(id).textContent=l[key];
  for(const [id,lines] of [['controls-guide',l.controlsGuide],['camera-guide',l.cameraGuide]]){
@@ -190,6 +190,8 @@ function extraPrefs(){
  const confirm=$('resetConfirm');
  for(const [key,value] of [['resetQuestion',l.resetQuestion],['resetWarning',l.resetWarning],['resetConfirm',l.resetConfirm]])confirm.querySelector('[data-i18n="'+key+'"]').textContent=value;
  $('movement').value=cfg.movement;$('camera-mode').value=cfg.cameraMode;$('manual-zoom').checked=cfg.manualZoom;
+ $('show-stick-row').hidden=cfg.movement==='tap';
+ $('show-stick').checked=cfg.movement==='stick'?cfg.showStick:cfg.showHybridStick;
  $('resolution').value=cfg.resolution;$('fps').value=cfg.fps;$('show-rim').checked=cfg.showRim;
  $('fullscreen').checked=cfg.fullscreen;
  $('rim-opacity').value=Math.round(cfg.rimOpacity*100);$('rim-opacity').disabled=!cfg.showRim;
@@ -201,7 +203,8 @@ function extraPrefs(){
  unlock.textContent=unlockLabels[getLanguage()][Number(unlock.disabled)];
   selects.sync();
 }
-$('movement').onchange=e=>{cfg.movement=e.target.value;persist();};
+$('movement').onchange=e=>{cfg.movement=e.target.value;extraPrefs();persist();};
+$('show-stick').onchange=e=>{cfg[cfg.movement==='stick'?'showStick':'showHybridStick']=e.target.checked;persist();};
 $('camera-mode').onchange=e=>{cfg.cameraMode=e.target.value;persist();};
 $('manual-zoom').onchange=e=>{cfg.manualZoom=e.target.checked;persist();};
 $('controls').onchange=e=>{cfg.controls=e.target.value;persist();};

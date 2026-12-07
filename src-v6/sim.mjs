@@ -84,10 +84,11 @@ export function spawnEnemy(w, def) {
   if(isMajorEnemy(e))w.majorRemaining++;
   return e;
 }
-function wildDragonRadius(w){
-  const pondLimit=Math.min(w.width,w.height)*(w.tutorial?.20:.16);
-  return Math.min(pondLimit,Math.max(DRAGON_RADIUS*2.5,w.player.r*1.35));
+function animalRadius(w,type,base){
+  const limit=Math.min(w.width,w.height)*(type==='dragon'?(w.tutorial?.20:.16):.08);
+  return Math.min(limit,base*(w.pondScale??1));
 }
+function wildDragonRadius(w){return animalRadius(w,'dragon',DRAGON_RADIUS*2.5);}
 function dragonPresent(w){
   return w.player.form==='dragon'||w.player.inventory.some(item=>item.type==='dragon')||
     w.items.some(item=>item.type==='dragon');
@@ -95,7 +96,8 @@ function dragonPresent(w){
 export function spawnItem(w, def) {
   if(def.type==='dragon'&&dragonPresent(w))return null;
   const item = body(w, def, 'item');
-  item.r = def.type==='dragon'?wildDragonRadius(w):(def.r??17);
+  item.baseRadius=def.type==='dragon'?DRAGON_RADIUS*2.5:(def.r??17);
+  item.r=animalRadius(w,item.type,item.baseRadius);
   item.angle = def.angle ?? Math.atan2(item.vy,item.vx);
   const ordinal=w.rigCounts.get(item.type) ?? 0;
   item.rigId=def.rigId ?? resolveLivingRig(item.type,undefined,w.tutorial?0:w.rigSeed+ordinal);
@@ -121,7 +123,7 @@ export function spawnDrop(w, def) {
   return d;
 }
 function flowerSites(w,leaf,layoutRadius) {
-  const r=Math.min(32,leaf.baseRadius*.34)*(layoutRadius/leaf.baseRadius);
+  const r=Math.min(46,leaf.baseRadius*.405)*(layoutRadius/leaf.baseRadius);
   const petalRadius=r*1.225;
   const centre=leaf.angle+(w.rigSeed%113)*.037+leaf.x*.013+leaf.y*.017;
   const arc=2*Math.asin(petalRadius/(layoutRadius+petalRadius));
@@ -135,11 +137,20 @@ function flowerSites(w,leaf,layoutRadius) {
       const angle=base+offset;
       const sector=((angle/TAU%1+1)%1)*lotusEdge.length,index=Math.floor(sector);
       const edge=lotusEdge[index]+(lotusEdge[(index+1)%lotusEdge.length]-lotusEdge[index])*(sector-index);
-      const reach=Math.max(layoutRadius+.5,layoutRadius*1.05*edge+petalRadius*.94);
+      // 02 grows up from a lower-left stem, 04 from an upper-left stem.
+      // Limit rotation to keep side-on blossoms upright. Use the stemless
+      // overhead flowers elsewhere, including the lower bank of a corner.
+      const inward=angle+Math.PI;
+      const turn=axis=>Math.atan2(Math.sin(inward-axis),Math.cos(inward-axis));
+      const down=turn(1.96),left=turn(-2.64);
+      const variant=Math.abs(down)<.81?1:Math.abs(left)<.79?3:
+        (leaf.variant+sites.length)%2?2:0;
+      const rotation=variant===1?down:variant===3?left:variant===2?angle:0;
+      const reach=Math.max(layoutRadius+.5,layoutRadius*1.05*edge+petalRadius*(variant%2?.81:.94));
       const x=leaf.x+reach*Math.cos(angle),y=leaf.y+reach*Math.sin(angle);
       if(x<petalRadius||x>w.width-petalRadius||y<petalRadius||y>w.height-petalRadius)continue;
       if(sites.some(other=>Math.hypot(other.x-x,other.y-y)<2*petalRadius*.91))continue;
-      sites.push({x,y,r,slot:sites.length});
+      sites.push({x,y,r,slot:sites.length,variant,rotation});
     }
     if(sites.length===3)return sites;
     if(sites.length>best.length)best=sites;
@@ -164,6 +175,7 @@ function placeFlower(leaf) {
 }
 export function spawnLeaf(w, def) {
   const leaf = body(w, def, 'leaf');
+  leaf.variant=def.variant??((w.rigSeed+w.leaves.length)%3);
   leaf.r = def.r ?? 66; leaf.baseRadius=leaf.r; leaf.capacity = def.capacity ?? w.flowerMass;
   leaf.stored = def.stored ?? 0; leaf.flowers = [];
   leaf.maxRadius=leaf.baseRadius;
@@ -235,14 +247,22 @@ function adaptLeaves(w,dt) {
   const growth=clamp(1+Math.log2(Math.max(1,w.player.mass/(START_MASS*8)))*.32,1,3.4);
   let adapted=false;
   const fraction=-Math.expm1(-dt*.94);
+  // Keep a short reserve after a meal. It drains slowly after a loss, so
+  // jetting ink does not make flowers and swimming creatures pulse.
+  const reserve=w.pondReserve??1;
+  if(growth>=reserve)w.pondRetainUntil=w.time+2.4;
+  w.pondReserve=growth>=reserve?growth:w.time<w.pondRetainUntil?reserve:
+    reserve+(growth-reserve)*-Math.expm1(-dt*.65);
+  w.pondScale=(w.pondScale??1)+(w.pondReserve-(w.pondScale??1))*fraction;
+  for(const item of w.items)item.r=animalRadius(w,item.type,item.baseRadius);
   for(const leaf of w.leaves){
     // The large authored sanctuaries keep their shape. Smaller pads open
     // gradually with the growing ink, and keep their original stem anchors.
     if(leaf.baseRadius>=220)continue;
-    leaf.targetRadius=Math.max(leaf.targetRadius,Math.min(leaf.baseRadius*growth,leaf.maxRadius));
+    leaf.targetRadius=Math.min(leaf.baseRadius*w.pondReserve,leaf.maxRadius);
     const remaining=leaf.targetRadius-leaf.r;
-    if(remaining<=0)continue;
-    leaf.r+=remaining<.01?remaining:remaining*fraction;
+    if(remaining===0)continue;
+    leaf.r+=Math.abs(remaining)<.01?remaining:remaining*fraction;
     sizeFlowerSites(leaf);
     adapted=true;
   }
@@ -324,6 +344,7 @@ export function useItem(w,index) {
 }
 function playerStep(w,input,dt) {
   const p=w.player;
+  if(input.brake)p.vx=p.vy=0;
   w.held=!!input.action;
   if(!w.held) w.waitRelease=false;
   if(p.formTime>0) {
@@ -361,7 +382,7 @@ function playerStep(w,input,dt) {
   const cruise=w.speed*1.10*(.88+.78*growth+.94*lateGrowth)*sizeBoost*formSpeed;
   const boost=.22+.46*growth+.24*lateGrowth;
   const throttle=p.form==='fish'?strength*(.68+.32*strength):strength;
-  let speed=cruise*throttle;
+  let speed=cruise*throttle*(input.tapSprint&&p.form!=='fish'?1.55:1);
   if(p.emitting && !bubbles(p)) {
     // Each visible flake is paid for once at launch. A larger body emits
     // slightly more often; one stroke never sheds a percentage of its mass.
@@ -480,6 +501,33 @@ function magnet(w,obj,dt,kind) {
 }
 function drift(w,dt) {
   for(const e of w.enemies) {
+    if(e.huntSpeed){
+      // Hunters compete for their own shoal. Reconsider prey about three
+      // times a second, then ease into the new heading at simulation rate.
+      // Never chase the player, the opening pair or another bay's reserves.
+      if(w.time>=(e.nextHunt??0)){
+        e.nextHunt=w.time+.32;
+        let best=Infinity;
+        e.chaseX=e.chaseY=0;
+        for(const prey of w.enemies){
+          if(prey.school!==e.school || prey.bankMajor || isMajorEnemy(prey) ||
+            prey.mass>=e.mass || prey.mass<=EPSILON)continue;
+          const dx=prey.x-e.x,dy=prey.y-e.y,d2=dx*dx+dy*dy;
+          if(d2>=best)continue;
+          best=d2;
+          const scale=e.huntSpeed/Math.max(1,Math.sqrt(d2));
+          e.chaseX=dx*scale;e.chaseY=dy*scale;
+        }
+      }
+      const steer=1-Math.exp(-dt*3);
+      e.vx+=(e.chaseX-e.vx)*steer;e.vy+=(e.chaseY-e.vy)*steer;
+    }else if(e.turnRate){
+      // Rotate the velocity, never the position. Jets and leaf rebounds
+      // therefore bend an orbit instead of snapping it back onto a track.
+      const angle=e.turnRate*dt,cos=Math.cos(angle),sin=Math.sin(angle);
+      const vx=e.vx*cos-e.vy*sin;
+      e.vy=e.vx*sin+e.vy*cos;e.vx=vx;
+    }
     e.x+=(e.vx+e.kickX)*dt; e.y+=(e.vy+e.kickY)*dt;
     if(e.homeRadius){
       // The large foragers patrol their own banks. Reflect their natural drift
@@ -637,10 +685,24 @@ function enemyContacts(w,dt,next) {
          Math.max(b.beforeY,b.y)+extent<Math.min(a.beforeY,a.y))continue;
       const normal=rimContact(a,b);
       if(!normal)continue;
+      if(a.feedingLimit&&Math.max(a.mass,b.mass)>=a.feedingLimit){
+        // Saturated giants send other swimmers back out into the current.
+        // Leave the player's own contact and absorption rules untouched.
+        const big=a.mass>b.mass?a:b,small=big===a?b:a;
+        const d=distance(big,small)||1,dx=(small.x-big.x)/d,dy=(small.y-big.y)/d;
+        const closing=(small.vx-big.vx)*dx+(small.vy-big.vy)*dy;
+        if(closing<0){small.vx-=1.7*closing*dx;small.vy-=1.7*closing*dy;}
+        separateCores(w,a,b,normal,b.mass/(a.mass+b.mass));
+        continue;
+      }
       const c=contact(w,a,b,next);
       if(!c.noted){c.noted=true;event(w,'enemyContact',{a:a.type,b:b.type,aId:a.id,bId:b.id});}
       c.wildA=a;c.wildB=b;c.transferred=0;
-      if(a.type===b.type){
+      // A hunting rival feeds even on its own species within its school.
+      // Ordinary spike/spike and whirl/whirl encounters still cancel ink.
+      const hunting=(a.huntSpeed||b.huntSpeed) && a.school===b.school &&
+        (a.huntSpeed?a.mass>b.mass:b.mass>a.mass);
+      if(a.type===b.type&&!hunting){
         let loss=Math.min(a.mass,b.mass,c.base*.10*dt);
         // If both equal bodies would annihilate, keep one drawable remnant
         // of each until the player can collect the last marked opponent.
@@ -649,7 +711,7 @@ function enemyContacts(w,dt,next) {
         }
         a.mass-=loss;b.mass-=loss;c.transferred=loss;
       }else if(a.mass!==b.mass){
-        const transfer=Math.min(a.mass,b.mass,c.base*.19*dt);
+        const transfer=Math.min(a.mass,b.mass,c.base*(hunting?.32:.19)*dt);
         const sign=a.mass>b.mass?1:-1;
         a.mass+=sign*transfer;b.mass-=sign*transfer;c.transferred=transfer;
       }

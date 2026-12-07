@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {orientedEnvelope,HeadFirstPainter} from '../src-v6/creature-painter.mjs';
+import {updateBankSqueeze,eyeReach} from '../src-v6/spirit-eyes.mjs';
 
 const near=(a,b,tolerance=1e-9)=>assert.ok(Math.abs(a-b)<=tolerance,`${a} != ${b}`);
 // The asymmetric appendages must not move the entire sprite when the same
@@ -45,3 +46,42 @@ for(const tailLength of [70,60,40,32,70,82]){
   near(dragonRecord.scale,actor.r*.97/37);
 }
 console.log('V6 stable rig envelope: full rotation, mesh-order invariance, 120 compact/extended poses and physical growth passed.');
+
+const pond={width:1000,height:700};
+for(const fps of [30,45,60,120]){
+  const hero={x:100,y:350,r:100,facePitch:1.22,faceBearing:Math.PI};
+  for(let i=0;i<fps;i++)updateBankSqueeze(hero,pond,1/fps);
+  const {scale,shift}=hero.squeeze;
+  near(scale[0],.83);near(scale[1],1.14);near(shift[0],-.17);
+  near(hero.x+hero.r*(shift[0]-scale[0]),0);
+  assert.ok(eyeReach(hero)<.6);
+  hero.x=500;
+  updateBankSqueeze(hero,pond,1/fps);
+  assert.ok(scale[0]>.83&&scale[0]<1);
+  for(let i=0;i<fps;i++)updateBankSqueeze(hero,pond,1/fps);
+  assert.equal(hero.squeeze,null);
+  near(eyeReach(hero),.78*Math.sin(1.22));
+}
+// Check the full white ellipses in all gaze directions, including frame 1
+// at the tightest allowed corner and all intermediate recovery poses.
+for(const x of [68,932])for(const y of [68,632]){
+  const hero={x,y,r:100};
+  for(let i=0;i<18;i++){
+    updateBankSqueeze(hero,pond,1/60);
+    const {scale,shift}=hero.squeeze;
+    for(const pitch of [0,.5,.96,1.22])for(let k=0;k<72;k++){
+      const a=k*Math.PI/36,cs=Math.cos(a),sn=Math.sin(a);
+      hero.facePitch=pitch;hero.faceBearing=a;
+      const d=eyeReach(hero),h=.182*Math.cos(pitch);
+      for(const side of [-1,1]){
+        const px=x/100+shift[0]+scale[0]*(d*cs+side*.21*sn);
+        const py=y/100-shift[1]+scale[1]*(d*sn-side*.21*cs);
+        assert.ok(Math.min(px,pond.width/100-px)>scale[0]*Math.hypot(.105*sn,h*cs));
+        assert.ok(Math.min(py,pond.height/100-py)>scale[1]*Math.hypot(.105*cs,h*sn));
+      }
+    }
+  }
+  hero.form={species:'fish'};updateBankSqueeze(hero,pond,1/60);
+  assert.equal(hero.squeeze,null);
+}
+console.log('V6 bank squeeze: 4 cadences, rebound, all corners, full gaze and form reset passed.');

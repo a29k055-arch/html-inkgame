@@ -3,6 +3,17 @@ import {PaintingView} from '../src-v5/reveal/painting-view.js';
 // Keep V5's pinch anchor, pan limits and framing. Interpolate the displayed
 // pose independently so a wheel tick and the Fit button also ease into place.
 export class PondPaintingView extends PaintingView {
+  // The scroll is already framed. Inspect it immediately without replaying
+  // V5's victory animation, keeping the result dialog underneath for focus.
+  inspect(image){
+    if(this.root.open||!image.complete||!image.naturalWidth)return;
+    this.root.hidden=false;
+    this.root.showModal();
+    this.prepare(image);
+    this.setPhase('interactive');
+    this.paint();
+    this.done.focus({preventScroll:true});
+  }
   paint(){
     if(this.phase!=='interactive'||!this.options.frameDuration||!this.geometry){
       this.stopGlide();
@@ -43,5 +54,11 @@ export class PondPaintingView extends PaintingView {
     this.animation=0;
     this.displayed=null;
   }
-  hide(){this.stopGlide();super.hide();}
+  hide(){
+    this.stopGlide();
+    if(this.root.open)this.root.close();
+    super.hide();
+    this.image=this.geometry=null;
+    this.canvas.width=this.canvas.height=1;
+  }
 }
