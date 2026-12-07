@@ -2,7 +2,7 @@
 // node tests/v6-route.mjs [seeds=3] [seconds=750] [levels=all formal stages] [policies=local,direct,idle]
 import assert from 'node:assert/strict';
 import {LEVELS,makeLevel} from '../src-v6/levels.mjs';
-import {createWorld, stepWorld, useItem} from '../src-v6/sim.mjs';
+import {createWorld, stepWorld, useItem, constrainPlayerPoint} from '../src-v6/sim.mjs';
 
 const totalSeeds = Number(process.argv[2] || 3);
 const timeLimit = Number(process.argv[3] || 750);
@@ -68,7 +68,9 @@ function steer(world, target, hazards, speed, hand) {
 
 function nextInkPatch(world) {
   const p=world.player,mask=world.painting;
-  const step=Math.max(80,p.r*.95),nx=Math.ceil(world.width/step),ny=Math.ceil(world.height/step);
+  // Sample at least one point in each of the painting's 16 × 12 regions.
+  // A full-grown player can cover several regions in one stroke.
+  const step=Math.max(80,p.r*.95),nx=Math.max(16,Math.ceil(world.width/step)),ny=Math.max(12,Math.ceil(world.height/step));
   let best=null,cost=Infinity;
   // Inspect the same painting visible on the minimap; then swim to the chosen
   // mark. A near-complete painting should not strand the pilot at a lotus.
@@ -76,7 +78,8 @@ function nextInkPatch(world) {
     const tile={x:(ix+.5)*world.width/nx,y:(iy+.5)*world.height/ny};
     const alpha=mask.at(tile.x,tile.y);
     if(alpha>.78)continue;
-    const x=Math.max(p.r,Math.min(world.width-p.r,tile.x)),y=Math.max(p.r,Math.min(world.height-p.r,tile.y));
+    // The player can swim farther into a corner than along a straight bank.
+    const {x,y}=constrainPlayerPoint(world,tile.x,tile.y);
     const distance=Math.hypot(x-p.x,y-p.y);
     if(distance<p.r*.35)continue;
     const score=(distance+p.r)/(1-alpha);

@@ -41,7 +41,7 @@ const translations = {
   mouse:['按住水面拖动来游动；滚轮缩放。按住 Shift 或空格使用交互键，数字键 1–3 使用已收集的道具。','水面をドラッグして移動、ホイールで拡大・縮小します。Shiftキーかスペースキーを押し続けると墨や泡が出ます。アイテムは数字キーの1～3で使えます。','Hold and drag on the water to swim. Scroll to zoom. Hold Shift or Space to jet ink or blow bubbles. Use items with 1–3.'],
   touch:['在水面拖动来游动，双指捏合缩放。按住右下按钮喷墨或吐泡，轻点右侧圆格使用道具。','水面をドラッグして移動、2本の指で拡大・縮小します。右下のボタンを長押しすると墨や泡が出ます。アイテムは右のアイコンをタップして使います。','Drag on the water to swim and pinch to zoom. Hold the lower-right button to jet ink or blow bubbles. Tap a circle on the right to use an item.'],
   won:['画卷已揭','絵が完成しました','Painting revealed'],lost:['墨量已尽','墨が尽きました','Ink depleted'],studied:['习墨完成','チュートリアル完了','Lesson complete'],
-  nextPond:['进入画卷 {n}','ステージ {n} へ','Enter painting {n}'],firstPond:['进入第一幅画','最初の絵に入る','Enter the first painting'],
+  nextPond:['下一关 · {n}','次のステージ · {n}','Next level · {n}'],firstPond:['进入第一幅画','最初の絵に入る','Enter the first painting'],
   nextAvailable:['画卷 {n} 已开放','ステージ {n} がプレイできます','Painting {n} is open'],
   inspectPainting:['轻点画卷放大欣赏','絵をタップして拡大','Tap the painting to enlarge'],
   enterTrial:['进入体验关卡','体験ステージへ','Enter trial pond'],

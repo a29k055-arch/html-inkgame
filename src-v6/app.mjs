@@ -7,10 +7,10 @@ import {createUI,paintings} from './ui.mjs';
 import {createInput} from './input.mjs';
 import {createCamera,createMinimap} from './view.mjs';
 import {createInkSound} from './sound.mjs';
-import {defaultQuality} from './preferences.mjs';
+import {defaultQuality,touchHints} from './preferences.mjs';
 import {createFeedback} from './feedback.mjs';
 import {connectOpening} from './opening.mjs';
-import {createFullscreen,showHomeScreenGuide} from './fullscreen.mjs';
+import {createFullscreen} from './fullscreen.mjs';
 
 const canvas=document.querySelector('#world');
 const draw=createRenderer(canvas),camera=createCamera(canvas,document.querySelector('#revealMeter'));
@@ -40,7 +40,6 @@ const ui=createUI({
   onCover:()=>{fullscreen.leave();input.reset();opening.show();},
   onLeave:(toCover=false)=>{fullscreen.leave();return changeScene(()=>{feedback.clear();world=null;tutorial=null;ending=false;draw.release();showLessonBeat(null);ui.home();if(toCover)opening.show();},Boolean(tutorial));}
 });
-showHomeScreenGuide(ui.lang);
 const input=createInput({
   canvas,actionButton:document.querySelector('#action'),joystick:document.querySelector('#joystick'),stick:document.querySelector('#stick'),
   active:running,targetAt:(x,y)=>world&&camera.screenToWorld(world,x,y),getPlayer:()=>world?.player,zoom:(n,x,y)=>{if(running())camera.zoom(world,n,x,y);}
@@ -63,7 +62,7 @@ opening=connectOpening({
     if(!fullScreenPreference)fullscreen.leave();
     movement=prefs.movement||"hybrid";input.setMode(movement,movement==='stick'?prefs.showStick:prefs.showHybridStick);camera.configure(prefs.cameraMode||"auto",prefs.manualZoom!==false);
     document.body.dataset.controls=prefs.controls||'auto';
-    document.body.classList.toggle('mobile',prefs.controls==='mobile'||(prefs.controls!=='pc'&&matchMedia('(pointer:coarse)').matches));
+    document.body.classList.toggle('mobile',touchHints(prefs.controls));
   },
   prepare:()=>draw.prepare(),
   onPlay:()=>showCatalogue(),
@@ -126,7 +125,7 @@ function refresh(force=false){
   const edibleMajor=!tutorial&&world.majorRemaining>0&&world.enemies.some(e=>isMajorEnemy(e)&&canEat(p,e));
   ui.update({painted:world.painting?.fraction,paintedEnough:world.painting?.nearlyComplete,majors:world.majorRemaining,edibleMajor,won:world.status==='won',mass:p.mass,maxMass:world.largest,scaleMax,elapsed:world.time,items:p.inventory,form:p.form,formRemaining:p.formTime,actionHeld:p.emitting});
   showLessonBeat(tutorial);
-  const hint=tutorial?tutorialHint(tutorial,ui.lang,matchMedia('(pointer:coarse)').matches,movement):'';
+  const hint=tutorial?tutorialHint(tutorial,ui.lang,document.body.classList.contains('mobile'),movement):'';
   if(hint!==lastHint||force){lastHint=hint;ui.hint(hint);}
 }
 function paint(dt){

@@ -2,7 +2,7 @@ import {LoadingScroll} from '../src-v5/ui/loading-scroll.js';
 import {HomeArtwork} from '../src-v5/ink/home-artwork.js';
 import {createGallery} from './gallery.mjs';
 import {applyTranslations,setLanguage,getLanguage,t,artTitle} from '../src-v5/ui/i18n.js';
-import {defaultPreferences,normalizePreferences,homeQuality} from './preferences.mjs';
+import {defaultPreferences,normalizePreferences,homeQuality,touchHints} from './preferences.mjs';
 import {POND_ARTWORKS} from './artworks.mjs';
 import {createBambooLoader} from '../assets/ui/bamboo-scroll/bamboo-scroll.js?v=roll-clearance-2';
 import {coverSettings,updateSettings,unlockedArtworks,resetPondSave} from './opening-save.mjs';
@@ -171,6 +171,20 @@ const extraWords={
   resetSettings:'Reset settings',resetData:'Reset records',resetQuestion:'Reset your game records?',resetWarning:'Clears completion records and restores stage-by-stage unlocking from painting 01. Your settings are kept.',resetConfirm:'Reset records',noMusic:'No music',musicCredits:'Music credits: Charlie Huang / PeriTune'
  }
 };
+const touchGuide={
+ zh:['轻点目的地，双击加速。长按先游向指尖，滑动转向，松手即停。隐藏摇杆也能操作。',
+     '单独用点击模式时，松手后会游到最后指向的位置。单独用摇杆时，拖得越远游得越快。',
+     '按住右下角大圆喷墨。化身鲤鱼或墨龙后，按住可向前吐泡。',
+     '轻点任一道具即可使用。空位从左侧补齐。化身鲤鱼后，还可把摇杆拉出外圈冲刺。'],
+ ja:['タップで移動、ダブルタップでダッシュ。長押しで指先へ泳ぎ、指を動かすと方向転換、離すと停止します。スティックは非表示でも使えます。',
+     'タップ操作では指を離した場所まで泳ぎます。スティック操作では大きく倒すほど速く泳げます。',
+     '右下の大きなボタンを長押しして墨を吐きます。コイや龍の姿では前方に泡を吐きます。',
+     '好きなアイテムをタップして使います。残りは左から順に詰まります。コイの姿ではスティックを外まで引いてダッシュできます。'],
+ en:['Tap a destination or double-tap to dash. Hold to swim toward your finger, drag to steer and lift to stop. The joystick also works when hidden.',
+     'In Tap mode, lift to keep swimming to the last point. In Joystick mode, drag farther to swim faster.',
+     'Hold the large circle at the bottom right to jet ink. As a carp or dragon, hold it to blow bubbles ahead.',
+     'Tap any item to use it. The rest slide toward the left slot. As a carp, drag beyond the joystick rim to dash.']
+};
 function extraPrefs(){
  const l=extraWords[getLanguage()]||extraWords.zh;
  settingsTabs.forEach((tab,i)=>tab.textContent=l.tabs[i]);$('settings-tabs').setAttribute('aria-label',l.tabList);
@@ -183,7 +197,8 @@ function extraPrefs(){
    ['rim-label','rim'],['rim-opacity-label','opacity'],['movement-label','method'],['show-stick-label','showStick'],['layout-label','layout'],
    ['camera-label','mode'],['manual-label','manual'],['camera-detail','hint'],['resetSettings','resetSettings'],['resetData','resetData'],['music-credits','musicCredits']
  ])$(id).textContent=l[key];
- for(const [id,lines] of [['controls-guide',l.controlsGuide],['camera-guide',l.cameraGuide]]){
+ const controls=touchHints(cfg.controls)?touchGuide[getLanguage()]||touchGuide.zh:l.controlsGuide;
+ for(const [id,lines] of [['controls-guide',controls],['camera-guide',l.cameraGuide]]){
    $(id).replaceChildren(...lines.map(line=>{const item=document.createElement('li');item.textContent=line;return item;}));
  }
  const silent=$('bgmTrack').querySelector('option[value=none]');if(silent)silent.textContent=l.noMusic;
@@ -207,7 +222,7 @@ $('movement').onchange=e=>{cfg.movement=e.target.value;extraPrefs();persist();};
 $('show-stick').onchange=e=>{cfg[cfg.movement==='stick'?'showStick':'showHybridStick']=e.target.checked;persist();};
 $('camera-mode').onchange=e=>{cfg.cameraMode=e.target.value;persist();};
 $('manual-zoom').onchange=e=>{cfg.manualZoom=e.target.checked;persist();};
-$('controls').onchange=e=>{cfg.controls=e.target.value;persist();};
+$('controls').onchange=e=>{cfg.controls=e.target.value;extraPrefs();persist();};
 for(const id of ['resolution','fps'])$(id).onchange=e=>{cfg[id]=Number(e.target.value);persist();};
 $('fullscreen').onchange=e=>{cfg.fullscreen=e.target.checked;persist();};
 $('show-rim').onchange=e=>{cfg.showRim=e.target.checked;extraPrefs();persist();};

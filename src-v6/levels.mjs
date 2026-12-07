@@ -125,7 +125,11 @@ export function makeLevel(id, seed=1) {
   const atOffset=(obj,x,y)=>({x:obj.x+x,y:obj.y+y});
   const leaf=(key,u,v,r,stored=0) => cfg.leaves.push({id:key,...point(u,v),r:r*1.2,stored,flowers:0});
   const first=add('first-blue','spike',scaledMass(101),atOffset(cfg.player,145,12),{vy:9});
-  add('second-blue','hole',scaledMass(104),atOffset(cfg.player,255,-78),{vx:-3,vy:5});
+  // Both choices and the first size reversal are readable on a tall phone.
+  // Place the red neighbour away from both paths until either meal is taken.
+  add('second-blue','hole',scaledMass(104),atOffset(cfg.player,186,-108),{vx:-3,vy:5});
+  const turn=flow==='pass'?[-128,-80]:flow==='hunt'?[-72,-156]:[32,-164];
+  add('opening-turn',flow==='pass'?'spike':'hole',scaledMass(163),atOffset(cfg.player,...turn));
   leaf('near-leaf',.18,.59,72,15);
   if(index===1) leaf('crossing-leaf',.43+165/width,.50,77,14);
   else if(index>=2) leaf('crossing-leaf',index>=4?.545:.56,index===3?.71:.39,86,9);
@@ -141,14 +145,14 @@ export function makeLevel(id, seed=1) {
     add(key+'-south',same?'spike':'hole',b,atOffset(center,stagger,2*Math.sqrt(rivalMass(b))+gap/2));
   }
   if(index===0) add('red-compare','hole',scaledMass(202),atOffset(cfg.player,178,146));
-  if(index===1) gate('lotus-gate',.43,.50,scaledMass(180),scaledMass(265),41,false);
+  if(index===1) gate('lotus-gate',.43,.50,scaledMass(180),scaledMass(265),128,false);
   if(index===2) gate('twin-gate',.43,.47,scaledMass(260),scaledMass(380),15,true,4);
   if(index===3) {
     add('feeding-whirl','hole',scaledMass(210),point(.51,.44),{vx:11,vy:2});
     for(let i=0;i<8;i++) cfg.drops.push({id:'bay-drop-'+i,...point(.54+i*.006,.45+.014*Math.sin(i)),mass:4});
   }
   if(index>=4) {
-    gate('west-gate',.43,.52,1550,2360,40,true,5);
+    gate('west-gate',.43,.52,1550,2360,index===4||index===6?100:40,true,5);
     gate('east-gate',.59,.47,2930,2220,index===4?32:46,false,11);
     if(index===4) gate('outer-gate',.55,.65,1710,1360,56,true);
     else add('feeding-whirl','hole',3200,point(.65,.68),{vx:12,vy:-4});
@@ -286,8 +290,6 @@ export function makeLevel(id, seed=1) {
     const angle=rng()*Math.PI*2, v=(e.bankMajor?.035+.015*rng():.10+.12*rng())*speed;
     e.vx=Math.cos(angle)*v;e.vy=Math.sin(angle)*v;
   }
-  // Black whirls cross a bank more slowly than the lighter thorn seeds.
-  for(const e of enemies)if(e.type==='hole'){e.vx*=.60;e.vy*=.60;}
   // Stagger hunting grounds across the six bays. The opening pair, gate
   // sentries and marked objectives are never targets for the hunting AI.
   const huntingOrder=[2,5,1,4,3,0];
@@ -301,6 +303,11 @@ export function makeLevel(id, seed=1) {
       e.vx=width>height?v:0;e.vy=width>height?0:v;
       e.homeRadius=Math.min(width,height)*.17;
     }
+  }
+  // Apply drag after the directional currents and hunting speeds are set.
+  for(const e of enemies)if(e.type==='hole'){
+    e.vx*=.60;e.vy*=.60;
+    if(e.huntSpeed)e.huntSpeed*=.60;
   }
   const forms=['fish','shrimp','turtle'];
   cfg.items.push({id:'near-form',type:forms[index%3],...atOffset(first,85,70),vx:0,vy:0});

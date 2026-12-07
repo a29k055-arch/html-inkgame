@@ -20,9 +20,14 @@ const shielded = p => p.form === 'turtle' || p.form === 'dragon';
 const bubbles = p => p.form === 'fish' || p.form === 'dragon';
 const flakeShapes=['circle','triangle','square','pentagon'];
 const jetMass=.76, jetRadius=5.3;
-// Opaque outer edge of the V5 lotus-leaf-v2 painting at 15-degree intervals.
-// The remainder of the source square is transparent padding.
-const lotusEdge=[.88,.86,.86,.81,.80,.75,.76,.80,.83,.86,.88,.89,.88,.86,.82,.79,.78,.79,.73,.78,.84,.79,.79,.86];
+// Opaque contours of plants/leaf_01..03, around the drawPlant anchors.
+// Sample every 7.5° clockwise from east, in units of each painted radius.
+// The third pad is strongly foreshortened below the centre.
+const lotusEdges=[
+  [.87,.97,1,.99,.93,.89,.76,.77,.73,.80,.85,.83,.89,.89,.91,.86,.87,.95,1,.97,.98,.95,.74,.97,.99,.99,.89,.96,.95,.89,.79,.89,.90,.93,.93,.87,.90,.87,.85,.85,.78,.71,.86,.93,.97,.92,.98,.99],
+  [.99,.87,.82,.91,.92,.91,.82,.80,.84,.89,.87,.83,.82,.88,.90,.91,.86,.89,.94,.88,.95,.95,1,.95,.92,1,.99,.94,.83,.82,.88,.84,.90,.94,.88,.85,.79,.90,.91,.85,.89,.90,.85,.74,.85,.94,.90,.99],
+  [.98,.97,.68,.56,.51,.51,.52,.53,.54,.55,.54,.53,.54,.59,.64,.77,.85,.88,.92,.87,1.03,1,.90,.98,.92,.88,.88,.82,.68,.58,.67,.68,.69,.69,.62,.68,.73,.72,.77,.77,.72,.71,.87,.89,.95,.97,.97,.73]
+];
 export const isMajorEnemy = enemy => Boolean(enemy.cornerBoss || enemy.major);
 export const canEat = (player, enemy) => player.mass > enemy.mass && enemy.mass > EPSILON;
 
@@ -123,17 +128,21 @@ export function spawnDrop(w, def) {
   return d;
 }
 function flowerSites(w,leaf,layoutRadius) {
-  const r=Math.min(46,leaf.baseRadius*.405)*(layoutRadius/leaf.baseRadius);
+  // Preserve the flower-to-pad ratio on the large trial sanctuaries too.
+  const r=layoutRadius*.425;
+  const lotusEdge=lotusEdges[leaf.variant%lotusEdges.length];
   const petalRadius=r*1.225;
   const centre=leaf.angle+(w.rigSeed%113)*.037+leaf.x*.013+leaf.y*.017;
   const arc=2*Math.asin(petalRadius/(layoutRadius+petalRadius));
   let best=[];
   // Move the cluster as a whole around the rim until all stems fit between
   // the pad and the shore. This keeps a corner from splitting a flower bed.
-  for(let i=0;i<72;i++){
-    const base=centre+(i%2?1:-1)*Math.ceil(i/2)*TAU/72;
+  // At a corner the foreshortened pad may need equal gaps on both sides.
+  for(let i=0;i<144;i++){
+    const step=i%72;
+    const base=centre+(step%2?1:-1)*Math.ceil(step/2)*TAU/72;
     const sites=[];
-    for(const offset of [0,arc*1.16,-arc*1.36]){
+    for(const offset of i<72?[0,arc*1.16,-arc*1.36]:[0,arc*1.36,-arc*1.36]){
       const angle=base+offset;
       const sector=((angle/TAU%1+1)%1)*lotusEdge.length,index=Math.floor(sector);
       const edge=lotusEdge[index]+(lotusEdge[(index+1)%lotusEdge.length]-lotusEdge[index])*(sector-index);
@@ -142,11 +151,11 @@ function flowerSites(w,leaf,layoutRadius) {
       // overhead flowers elsewhere, including the lower bank of a corner.
       const inward=angle+Math.PI;
       const turn=axis=>Math.atan2(Math.sin(inward-axis),Math.cos(inward-axis));
-      const down=turn(1.96),left=turn(-2.64);
+      const down=turn(1.96),left=turn(-2.70);
       const variant=Math.abs(down)<.81?1:Math.abs(left)<.79?3:
         (leaf.variant+sites.length)%2?2:0;
       const rotation=variant===1?down:variant===3?left:variant===2?angle:0;
-      const reach=Math.max(layoutRadius+.5,layoutRadius*1.05*edge+petalRadius*(variant%2?.81:.94));
+      const reach=Math.max(layoutRadius+.5,layoutRadius*Math.min(1,1.05*edge)+petalRadius*(variant%2?.73:.91));
       const x=leaf.x+reach*Math.cos(angle),y=leaf.y+reach*Math.sin(angle);
       if(x<petalRadius||x>w.width-petalRadius||y<petalRadius||y>w.height-petalRadius)continue;
       if(sites.some(other=>Math.hypot(other.x-x,other.y-y)<2*petalRadius*.91))continue;

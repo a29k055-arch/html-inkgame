@@ -41,7 +41,11 @@
         <div class="lesson" hidden id="lesson"><span id="lesson-title"></span><div class="lesson-copy"><p id="lesson-line" role="status" aria-live="polite"></p></div><span id="lesson-direction" role="status" hidden></span></div>
         <button id="skip-step" data-text="skipStep" hidden></button>
         <div id="active-form" hidden><span id="form-name"></span> <span id="form-time"></span></div>
-        <div class="action-stack"><div id="inventory"></div><button class="ink-button" id="action" data-label="release"><span id="action-icon" aria-hidden="true"></span><span id="action-name"></span><kbd>Shift</kbd></button></div>
+        <div class="action-stack">
+          <div class="slot-guides" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div id="inventory"></div>
+          <button class="ink-button" id="action" data-label="release"><span id="action-icon" aria-hidden="true"></span><span id="action-name"></span><kbd>Shift</kbd></button>
+        </div>
         <div id="joystick" hidden><i id="stick"></i></div>
       </div>
     </section>
@@ -71,5 +75,10 @@
     <canvas id="ink-wipe" hidden aria-hidden="true"></canvas>
     <noscript>请开启 JavaScript，进入水墨池塘。 Enable JavaScript to play BOKU.</noscript>
   </main>
+  <script type="module">
+    // Allow Safari to display the guide before the renderer graph finishes loading.
+    import {showHomeScreenGuide} from './src-v6/fullscreen.mjs';
+    showHomeScreenGuide();
+  </script>
   <script type="module" src="src-v6/app.mjs"></script>
 </body></html>

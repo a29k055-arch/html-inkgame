@@ -71,9 +71,10 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     if (pointers.size === 1 && mode!=='stick'){
       aimPointer=e.pointerId;
       destination=destinationAt(pointers.get(aimPointer));
-      targetSprint=!!lastTap&&lastTap.type===e.pointerType &&
+      targetSprint=false;
+      const second=!!lastTap&&lastTap.type===e.pointerType &&
         e.timeStamp-lastTap.time<=doublePressMs && Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<=24;
-      tapStart={x:e.clientX,y:e.clientY,time:e.timeStamp,type:e.pointerType,age:0};
+      tapStart={x:e.clientX,y:e.clientY,time:e.timeStamp,type:e.pointerType,age:0,second};
       lastTap=null;
     }else if (pointers.size === 1) {
       startStick(e.pointerId,pointers.get(e.pointerId));
@@ -88,6 +89,10 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     if (!pointers.has(e.pointerId) || !active()) return;
     // A mouse released outside the window may re-enter without a pointerup.
     if(e.pointerType==='mouse' && (e.buttons&1)===0){releaseWorld(e);return;}
+    if(mode==='hybrid'&&e.pointerType==='mouse'&&
+       (e.clientX<0||e.clientY<0||e.clientX>=window.innerWidth||e.clientY>=window.innerHeight)){
+      releaseWorld(e);return;
+    }
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(e.pointerId===aimPointer&&tapStart){
       const distance=Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y);
@@ -129,9 +134,12 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
       const released=e.type==='pointerup'&&active();
       brake=mode==='hybrid'&&(!released||origin!==null||e.timeStamp-tapStart.time>=holdMs);
       destination=released&&!brake?destinationAt({x:e.clientX,y:e.clientY}):null;
-      if(!destination)targetSprint=false;
-      if(destination&&tapStart&&!targetSprint&&e.timeStamp-tapStart.time<=doublePressMs&&
-          Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<=14)lastTap={...tapStart,time:e.timeStamp};
+      // Wait for the second release. A tap followed by a long steering stroke
+      // must never start with a burst of speed.
+      const tapped=destination&&tapStart&&e.timeStamp-tapStart.time<holdMs&&
+        Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<=14;
+      targetSprint=!!(tapped&&tapStart.second);
+      if(tapped&&!targetSprint)lastTap={...tapStart,time:e.timeStamp};
       tapStart=null;
       aimPointer=null;
     }
@@ -182,7 +190,10 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     }
   });
   window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code===sprintKey)sprintKey=null;if(!held())actionBlocked=false;});
-  window.addEventListener('blur',reset);
+  window.addEventListener('blur',()=>{
+    const cancelStroke=mode==='hybrid'&&aimPointer!==null;
+    reset();brake=cancelStroke;
+  });
   document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
   hideStick();
   return {reset,setMode(next,visible=next==='stick'){
@@ -202,10 +213,19 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
       // Allow the animal to finish turning before measuring forward travel.
       if(aimPointer===null&&d>1.5){
         const turning=p.form&&p.form!=='ink'&&Math.cos(Math.atan2(dy,dx)-p.angle)<.45;
-        if(!progress||turning)progress={distance:d,elapsed:0};
-        else if((progress.elapsed+=dt)>=.35){
-          brake=progress.distance-d<Math.min(.9,d*.06);
-          progress=null;
+        if(!progress||turning)progress={distance:d,elapsed:0,obstructed:0};
+        else {
+          // A large rival can give way a little on every tick. Even when
+          // the destination gets closer this is still a blocked stroke.
+          // Compare intended and resolved travel along the target axis.
+          const intended=(dx*p.vx+dy*p.vy)*dt/d;
+          const advanced=(dx*(p.x-p.beforeX)+dy*(p.y-p.beforeY))/d;
+          progress.obstructed=intended>.1&&advanced<intended*.64?progress.obstructed+dt:0;
+          brake=progress.obstructed>=.15;
+          if((progress.elapsed+=dt)>=.35){
+            brake||=progress.distance-d<Math.min(.9,d*.06);
+            progress.distance=d;progress.elapsed=0;
+          }
         }
       }
       // A large, fast swimmer may cross the entire arrival radius in one

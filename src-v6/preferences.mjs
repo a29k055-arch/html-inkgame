@@ -6,6 +6,10 @@ export const QUALITY_LEVELS={
   5:{dpr:2,fps:60,fluid:'high',trail:2,aura:3,paint:2560}
 };
 export const isTouchDevice=()=>Boolean(globalThis.matchMedia?.('(pointer:coarse)')?.matches);
+// A phone or tablet may report a fine primary pointer with a mouse attached.
+export const touchHints=layout=>layout==='mobile'||isTouchDevice()||
+  /iPhone|iPad|iPod|Android/i.test(globalThis.navigator?.userAgent||'')||
+  (globalThis.navigator?.platform==='MacIntel'&&globalThis.navigator?.maxTouchPoints>1);
 export function defaultQuality(){
   return isTouchDevice()?3:4;
 }

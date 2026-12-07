@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {orientedEnvelope,HeadFirstPainter} from '../src-v6/creature-painter.mjs';
 import {updateBankSqueeze,eyeReach} from '../src-v6/spirit-eyes.mjs';
+import {createWorld,spawnLeaf} from '../src-v6/sim.mjs';
 
 const near=(a,b,tolerance=1e-9)=>assert.ok(Math.abs(a-b)<=tolerance,`${a} != ${b}`);
 // The asymmetric appendages must not move the entire sprite when the same
@@ -85,3 +86,31 @@ for(const x of [68,932])for(const y of [68,632]){
   assert.equal(hero.squeeze,null);
 }
 console.log('V6 bank squeeze: 4 cadences, rebound, all corners, full gaze and form reset passed.');
+
+// The actual stem tips in flower_02 and flower_04 must tuck under the pad.
+// Exercise every painted leaf, including the trial's two large sanctuaries.
+const stems={1:[-119,286,440],3:[-246,-132,290]};
+let layouts=0,stalks=0;
+for(let seed=0;seed<48;seed++){
+  const w=createWorld({tutorial:true,seed,width:3000,height:3000});
+  for(const r of [45,80,125,244,330])for(const [x,y] of [
+    [1500,1500],[r,r],[3000-r,r],[r,3000-r],[3000-r,3000-r]
+  ]){
+    const leaf=spawnLeaf(w,{x,y,r,variant:seed%3,angle:seed*Math.PI/24,flowers:3});
+    assert.equal(leaf.flowers.length,3);
+    for(const f of leaf.flowers){
+      assert.ok(f.r*2.45>=r,'A large pad must not dwarf its blossoms');
+      if(!stems[f.variant])continue;
+      const [dx,dy,d]=stems[f.variant],k=f.r*2.45/d;
+      const cs=Math.cos(f.rotation),sn=Math.sin(f.rotation);
+      const tipX=f.x+k*(dx*cs-dy*sn),tipY=f.y+k*(dy*cs+dx*sn);
+      assert.ok(Math.hypot(tipX-x,tipY-y)<r*.8,'Stem points into the pad');
+      if(f.variant===1)assert.ok(f.y<y,'Downward stem grows above the leaf');
+      if(f.variant===3)assert.ok(f.x>x,'Leftward stem grows right of the leaf');
+      stalks++;
+    }
+    layouts++;
+  }
+}
+assert.ok(stalks>1000);
+console.log(`V6 lotus: ${layouts} layouts, ${stalks} tucked stems passed.`);

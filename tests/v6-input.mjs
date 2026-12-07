@@ -297,6 +297,54 @@ for(const [width,height,hz] of [[1100,800,60],[390,844,30],[412,915,45],[844,390
 }
 
 {
+  const surface=new Surface(),disc=new Surface();
+  const w=createWorld({tutorial:true,width:2400,height:1800,player:{x:550,y:810,mass:216}});
+  const controls=createInput({canvas:surface,actionButton:new Surface(),joystick:disc,stick:new Surface(),
+    active:()=>true,zoom:()=>{},targetAt:(x,y)=>({x,y}),getPlayer:()=>w.player});
+  const press=(type,id)=>send(surface,type,finger(id,1550,810));
+  const swim=n=>{for(let i=0;i<n;i++)stepWorld(w,controls.read());};
+  press('pointerdown',91);press('pointerup',91);press('pointerdown',92);
+  assert.equal(controls.read().tapSprint,undefined,'A second press must not dash until it qualifies as a tap');
+  swim(20);assert.ok(w.player.vx>0);
+  send(window,'blur');swim(1);
+  assert.equal(w.player.vx,0,'Losing focus while steering brakes immediately');
+  send(surface,'pointerdown',{...mouse,clientX:940,clientY:810});swim(22);
+  send(surface,'pointermove',{...mouse,clientX:-5,clientY:810});swim(1);
+  assert.equal(w.player.vx,0,'A captured drag leaving the viewport cannot keep swimming');
+  for(const form of ['ink','shrimp','turtle','dragon','fish']){
+    controls.reset();w.player.form=form;w.player.formTime=10;w.player.x=550;w.player.vx=0;
+    press('pointerdown',93);press('pointerup',93);swim(30);
+    const cruise=w.player.vx;
+    press('pointerdown',94);press('pointerup',94);swim(30);
+    assert.ok(w.player.vx>cruise*1.35,form+' accelerates on two taps');
+  }
+}
+
+for(const mode of ['tap','hybrid']){
+  const surface=new Surface(),w=createWorld({tutorial:true,width:7000,height:4200,
+    player:{x:1000,y:2100,mass:40000},enemies:[{x:2100,y:2100,mass:100000,type:'spike'}]});
+  const controls=createInput({canvas:surface,actionButton:new Surface(),joystick:new Surface(),stick:new Surface(),
+    active:()=>true,zoom:()=>{},targetAt:(x,y)=>({x,y}),getPlayer:()=>w.player});
+  controls.setMode(mode);
+  const press=type=>send(surface,type,finger(97,3500,2100));
+  press('pointerdown');press('pointerup');
+  let stopped=false;
+  for(let i=0;i<120;i++){
+    const intent=controls.read();stepWorld(w,intent);
+    if(intent.brake){stopped=true;break;}
+  }
+  assert.ok(w.enemies[0].x>2100,'The larger rival gives way without opening the route');
+  assert.ok(stopped&&w.player.vx===0,mode+' cancels even though the blocker moves a little');
+  assert.deepEqual(controls.read(),rest);
+  press('pointerdown');
+  for(let i=0;i<35;i++){
+    const intent=controls.read();assert.ok(intent.x>0&&!intent.brake,'Held steering stays in control');
+    stepWorld(w,intent);
+  }
+  press('pointerup');
+}
+
+{
   // Drive the normal fixed-step pond with a held stroke and a released target.
   const surface=new Surface();
   const w=createWorld({tutorial:true,spawnItems:false,width:2400,height:1800,

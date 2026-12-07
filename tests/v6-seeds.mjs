@@ -39,6 +39,23 @@ for(const lang of ['zh','ja','en']){
   assert.equal(new Set(LEVELS.map(m=>m.subtitle[lang])).size,LEVELS.length);
 }
 assert.ok(makeLevel('level-1').player.mass>2*makeLevel('level-18').player.mass);
+// The left-hand description promises an early passage. Measure between
+// physical rims, including any relocation needed to clear a leaf.
+for(const [level,name] of [[2,'lotus'],[3,'twin'],[5,'west'],[7,'west']]){
+  for(let seed=0;seed<4;seed++){
+    const w=makeLevel('level-'+level,seed);
+    const [a,b]=['north','south'].map(side=>w.enemies.find(e=>e.id===name+'-gate-'+side));
+    const opening=dist(a,b)-radius(a.mass)-radius(b.mass);
+    const diameter=radius(w.player.mass)*2;
+    if(level===3)assert.ok(opening<diameter,'twin gate should invite a push');
+    else assert.ok(opening>diameter+8,'no clear early passage on '+w.id);
+    if(level===2){
+      const catchMass=w.enemies.find(e=>e.id==='first-blue').mass;
+      assert.ok(opening>2*radius(w.player.mass+catchMass));
+      assert.ok(opening<2*radius(w.player.mass+2*catchMass));
+    }
+  }
+}
 // Check the strategies in motion, not just the text on the catalogue.
 const quiet=makeLevel('level-3').enemies;
 assert.ok(quiet.filter(e=>e.vx||e.vy).length<=quiet.length*.12);
@@ -80,6 +97,13 @@ for(const level of LEVELS){
     assert.equal(new Set(enemies.map(e=>e.id)).size,enemies.length);
     const p=world.player;
     checkFirstMeals(world);
+    const turn=enemies.find(e=>e.id==='opening-turn');
+    const pair=enemies.filter(e=>e.mass<p.mass);
+    assert.equal(pair.length,2);
+    assert.ok(turn.mass>p.mass&&pair.every(e=>p.mass+e.mass>turn.mass),'missing first reversal');
+    for(const e of [...pair,turn]){
+      assert.ok(Math.max(Math.abs(e.x-p.x),Math.abs(e.y-p.y))<200,'first screen lacks a visible choice');
+    }
     // A complete nominal feeding sequence may never deadlock on a mass gap.
     let obtainable=p.mass;
     for(const e of enemies.slice().sort((a,b)=>a.mass-b.mass)){
