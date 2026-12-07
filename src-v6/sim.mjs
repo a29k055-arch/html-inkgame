@@ -631,7 +631,7 @@ function contact(w,a,b,next) {
   next.set(key,info);
   return info;
 }
-// Bodies can pass through each other. Sample the nearest point on their
+// Edible rivals and enemy pairs can overlap. Sample the nearest point on their
 // relative motion so a very fast crossing still counts as one contact tick.
 function rimContact(a,b){
   if(touching(a,b,EPSILON))return true;
@@ -700,14 +700,75 @@ function enemyContacts(w,dt,next) {
   }
   for(const e of es) if(e.mass>EPSILON) obstacle(w,e);
 }
+// Only a non-edible contact needs an impact normal. Use the entry side for
+// fast approaches, even when the swimmer has crossed the rival in one tick.
+function blockingContact(a,b){
+  const reach=a.r+b.r;
+  const dx=a.x-b.x,dy=a.y-b.y;
+  const oldX=a.beforeX-b.beforeX,oldY=a.beforeY-b.beforeY;
+  const vx=dx-oldX,vy=dy-oldY,v2=vx*vx+vy*vy;
+  if(v2>reach*reach*.25){
+    const toward=oldX*vx+oldY*vy;
+    const old2=oldX*oldX+oldY*oldY;
+    if(old2>EPSILON && old2<reach*reach && toward < -old2){
+      const oldDistance=Math.sqrt(old2);
+      return {x:oldX/oldDistance,y:oldY/oldDistance};
+    }
+    if(old2>=reach*reach && toward<0){
+      const disc=toward*toward-v2*(old2-reach*reach);
+      if(disc>=0){
+        const time=(-toward-Math.sqrt(disc))/v2;
+        if(time>=0 && time<=1)return {x:(oldX+time*vx)/reach,y:(oldY+time*vy)/reach};
+      }
+    }
+  }
+  return touching(a,b,EPSILON);
+}
+function separateCores(w,a,b,normal,share){
+  if(a.mass<=EPSILON || b.mass<=EPSILON)return;
+  const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy);
+  const nx=normal.x??(d>EPSILON?dx/d:1),ny=normal.y??(d>EPSILON?dy/d:0);
+  const minDistance=a.r+b.r-.25*Math.min(a.r,b.r);
+  const correction=minDistance-(dx*nx+dy*ny);
+  if(correction<=0)return;
+  const ax=a.x,ay=a.y;
+  a.x+=nx*correction*share;a.y+=ny*correction*share;
+  bounded(w,a);
+  // A shore can stop the more mobile participant. Allocate the unused
+  // displacement to the other body so the two opaque cores still fit.
+  const left=correction-((a.x-ax)*nx+(a.y-ay)*ny);
+  b.x-=left*nx;b.y-=left*ny;bounded(w,b);
+  const residual=minDistance-((a.x-b.x)*nx+(a.y-b.y)*ny);
+  if(residual>EPSILON){a.x+=nx*residual;a.y+=ny*residual;bounded(w,a);}
+}
+// Swimming into a solid rival opens a little space in the water. Larger
+// rivals yield less, and absorbed prey keep their existing feeding behaviour.
+function nudgeRival(w,p,e,normal){
+  const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy);
+  const nx=normal.x??(d>EPSILON?dx/d:1),ny=normal.y??(d>EPSILON?dy/d:0);
+  const approach=-(p.vx*nx+p.vy*ny);
+  const yieldShare=approach>1?Math.min(.42,.42*Math.sqrt(p.mass/e.mass)):0;
+  const oldX=e.x,oldY=e.y;
+  separateCores(w,p,e,normal,1-yieldShare);
+  if(!yieldShare)return;
+  obstacle(w,e);
+  // Transfer only the actual displacement into a small, damped current.
+  const pushed=Math.max(0,-((e.x-oldX)*nx+(e.y-oldY)*ny));
+  const outward=-(e.kickX*nx+e.kickY*ny);
+  const kick=Math.min(pushed*4,Math.max(0,Math.min(55,approach*yieldShare*.6)-outward));
+  e.kickX-=nx*kick;e.kickY-=ny*kick;
+  separateCores(w,p,e,normal,1);
+}
 function playerContacts(w,dt,next) {
   const p=w.player;
   const onLeaf=w.leaves.some(leaf=>distance(leaf,p)<=leaf.r);
   for(const e of w.enemies){
     if(e.mass<=EPSILON || p.mass<=EPSILON)continue;
-    if(!rimContact(p,e))continue;
+    const edible=canEat(p,e);
+    const normal=edible?rimContact(p,e):blockingContact(p,e);
+    if(!normal)continue;
     const c=contact(w,p,e,next);
-    if(canEat(p,e)){
+    if(edible){
       // A little mote takes a few strokes to dissolve. A near-peer or large
       // rival takes longer. Each transfer is paid exactly once by the donor.
       if(!c.sipRate){
@@ -752,6 +813,7 @@ function playerContacts(w,dt,next) {
       e.absorption=c.absorption;e.damageLastAt=p.lastDamageAt=w.time;
       cue(w,'damage',{id:e.id,target:e.type,mass:amount,x:e.x,y:e.y,r:e.r},'damage:'+e.id,.5);
     }
+    nudgeRival(w,p,e,normal);
   }
   bounded(w,p);
   w.enemies=w.enemies.filter(e=>e.mass>EPSILON);

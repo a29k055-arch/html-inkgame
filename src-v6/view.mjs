@@ -207,7 +207,11 @@ export function createMinimap(canvas,onInspect,onFollow) {
     const hw=view.clientWidth/(2*camera.scale),hh=view.clientHeight/(2*camera.scale);
     const x=clamp(camera.x-hw,0,world.width),y=clamp(camera.y-hh,0,world.height);
     const x2=clamp(camera.x+hw,0,world.width),y2=clamp(camera.y+hh,0,world.height);
-    c.lineWidth=1.2;c.strokeStyle='#44574f';c.strokeRect(ox+x*scale+.5,oy+y*scale+.5,Math.max(0,(x2-x)*scale-1),Math.max(0,(y2-y)*scale-1));
+    // On the large trial pond a phone can see less than one map pixel.
+    // Preserve the fractional bounds rather than subtracting a whole pixel.
+    const boxW=(x2-x)*scale,boxH=(y2-y)*scale;
+    c.lineWidth=Math.min(1.2,Math.max(.65,Math.min(boxW,boxH)*.55));
+    c.strokeStyle='#44574f';c.strokeRect(ox+x*scale,oy+y*scale,boxW,boxH);
     dot(c,world.player.x,world.player.y,3.1,'#fff8e4');dot(c,world.player.x,world.player.y,1.9,'#172c29');
     c.restore();
   };

@@ -330,15 +330,13 @@ for(const mode of ['tap','hybrid']){
   const press=type=>send(surface,type,finger(97,3500,2100));
   press('pointerdown');press('pointerup');
   let stopped=false;
-  for(let i=0;i<800;i++){
+  for(let i=0;i<120;i++){
     const intent=controls.read();stepWorld(w,intent);
     if(intent.brake){stopped=true;break;}
   }
-  assert.equal(w.enemies[0].x,2100,'Crossing a larger rival cannot shove it aside');
-  assert.ok(w.player.mass<40000&&w.player.x>3400,mode+' passes through danger while losing ink');
-  assert.ok(stopped&&w.player.vx===0,mode+' stops at the released target');
+  assert.ok(w.enemies[0].x>2100,'The larger rival gives way without opening the route');
+  assert.ok(stopped&&w.player.vx===0,mode+' cancels even though the blocker moves a little');
   assert.deepEqual(controls.read(),rest);
-  w.player.x=1000;
   press('pointerdown');
   for(let i=0;i<35;i++){
     const intent=controls.read();assert.ok(intent.x>0&&!intent.brake,'Held steering stays in control');
@@ -403,7 +401,8 @@ for(const mode of ['tap','hybrid']){
   const context=new Proxy({}, {get:(obj,key)=>obj[key]??(()=>{})});
   const map={parentElement:surface,clientWidth:120,clientHeight:120,
     getContext:()=>context,getBoundingClientRect:()=>({left:0,top:0})};
-  document.createElement=()=>({getContext:()=>context});
+  const terrainContext=new Proxy({}, {get:(obj,key)=>obj[key]??(()=>{})});
+  document.createElement=()=>({getContext:()=>terrainContext});
   let follows=0;
   const draw=createMinimap(map,(x,y)=>positions.push([x,y]),()=>{follows++;});
   draw({width:1000,height:1000,time:0,leaves:[],enemies:[],player:{x:500,y:500}},
@@ -426,4 +425,17 @@ for(const mode of ['tap','hybrid']){
     gesture(type,4,80,40);
     assert.equal(follows,start+1,'A drag cannot become the first tap of a double tap');
   }
+  // The trial painting on a narrow phone used to lose its viewport outline
+  // after subtracting 1px from a roughly 0.94px-wide projection.
+  map.clientWidth=map.clientHeight=54;
+  const widths=[];
+  context.strokeRect=(_x,_y,width)=>widths.push(width);
+  const pond={width:8800,height:13574,time:0,leaves:[],enemies:[],player:{x:2112,y:6244,mass:216,r:2*Math.sqrt(216)}};
+  const view={clientWidth:390,clientHeight:844,getBoundingClientRect:()=>({left:0,top:0})};
+  const lens=createCamera(view);
+  draw(pond,lens.reset(pond),view);
+  lens.zoom(pond,1.35,195,422);
+  draw(pond,lens.update(pond,.3),view);
+  assert.ok(widths[0]>0&&widths[0]<1&&widths[1]>0);
+  assert.ok(Math.abs(widths[0]/widths[1]-1.35)<1e-6);
 }
