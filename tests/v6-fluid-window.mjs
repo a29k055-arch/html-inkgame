@@ -71,10 +71,10 @@ try{
     const readStandard=(x,y)=>{const pixel=new Uint8Array(4);sg.readPixels(x,y,1,1,sg.RGBA,sg.UNSIGNED_BYTE,pixel);return Array.from(pixel);};
     const midX=Math.floor(sf.canvas.width/2),midY=Math.floor(sf.canvas.height/2);
     const inkCore=readStandard(midX,midY),outsideCore=readStandard(midX,midY+Math.ceil(sf.canvas.height*.1));
-    // Sample the retreating flank of the live drop under left-bank pressure.
+      // The free flank expands slightly without translating the drop centre.
     const flankX=midX+Math.round(sf.canvas.height*.07*.76);
     const normalFlank=readStandard(flankX,midY)[3];
-    sf.bankSqueeze={bulge:1.065,shift:[-.30,0]};sf.draw();
+      sf.bankSqueeze={bulge:1.065,shift:[0,0]};sf.draw();
     const squeezedFlank=readStandard(flankX,midY)[3];
     sf.bankSqueeze=null;
     sf.livingForm='fish';sf.draw();const fishCore=readStandard(midX,midY);
@@ -92,7 +92,7 @@ try{
   assert.ok(out.edge.every(a=>a<=2),'every real solver edge is transparent');
   assert.ok(out.center>100,'core is not diluted into invisibility');
   assert.ok(out.inkCore[3]>=240&&out.inkCore[0]<35,'Standard ink body is dark and nearly opaque on a fresh field');
-  assert.ok(out.normalFlank>75&&out.squeezedFlank<=3,'GPU pigment follows the compressed ink body');
+    assert.ok(out.normalFlank>75&&out.squeezedFlank>=out.normalFlank,'GPU pigment expands away from a pressed bank without a centre offset');
   assert.ok(out.outsideCore[3]<=2&&out.fishCore[3]<=2,'Body pigment stays inside the ink drop and clears for animal forms');
   assert.ok(out.shifted[0]>out.shifted[2]&&out.shifted.at(-1)<3,'old window reprojection must fade');
   assert.equal(out.gpuErrors,0);

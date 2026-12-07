@@ -600,7 +600,7 @@ test('edible rivals overlap, equal and larger rivals block even during a rapid c
  }
  const shore=base({player:{x:20,y:400,mass:100},enemies:[{x:34,y:400,mass:225}]});
  tick(shore,{x:-1},1/60);
- assert.ok(shore.player.x>=shore.player.r-1e-6&&gap(shore.player,shore.enemies[0])>-1e-6);
+ assert.ok(shore.player.x>=shore.player.r*.9-1e-6&&gap(shore.player,shore.enemies[0])>-1e-6);
  for(const x of [390,475]){
   const w=base({enemies:[{type:'hole',x,y:400,mass:225,vx:9000}]});
   tick(w,{},1/60);const e=w.enemies[0];
@@ -711,6 +711,15 @@ test('a large swimmer can collect a rival at each corner while straight banks st
    assert.ok(Math.hypot(w.player.x-at(0,dx),w.player.y-at(0,dy))<w.player.r);
  }
  const w=base({width:size,height:size,player:{x:r,y:size/2,mass}});
- tick(w,{x:-1},1);near(w.player.x,r);
+ tick(w,{x:-1},1);near(w.player.x,r*.9);
+ near(w.player.vx,0);
+ tick(w,{x:1},1/60);assert.ok(w.player.x>r*.9&&w.player.vx>0,'The bank releases immediately on outward input');
+});
+test('walls do not attract stationary swimmers and preserve outward or tangential steering',()=>{
+ for(const [x,y] of [[105,700],[895,700],[500,105],[500,1295],[105,105],[895,1295]]){
+  const w=base({width:1000,height:1400,player:{x,y,mass:2500}});
+  tick(w,{},2);near(w.player.x,x);near(w.player.y,y);
+  near(w.player.vx,0);near(w.player.vy,0);
+ }
 });
 console.log(JSON.stringify(counts,null,2));

@@ -53,20 +53,29 @@ function body(w, def, prefix) {
 }
 // The ink spreads into the junction of two banks. A 0.68-radius inset lets
 // the player's circle cover the very tip of the corner (0.68 * sqrt(2) < 1).
-// Along a single straight bank the usual tangent collision is retained.
-function bankInset(r,adjacentDistance){
-  return r*(.68+.32*clamp(adjacentDistance/r-1,0,1));
+// Straight banks allow the ink rim to press in by 10% of its radius.
+function bankInset(r,adjacentDistance,form){
+  const straight=form&&form!=='ink'?1:.90;
+  return r*(.68+(straight-.68)*clamp(adjacentDistance/r-1,0,1));
 }
 export function constrainPlayerPoint(w,x,y,out={}) {
   const r=Math.max(EPSILON,w.player.r);
-  const marginX=Math.min(w.width/2,bankInset(r,Math.min(y,w.height-y)));
-  const marginY=Math.min(w.height/2,bankInset(r,Math.min(x,w.width-x)));
+  const marginX=Math.min(w.width/2,bankInset(r,Math.min(y,w.height-y),w.player.form));
+  const marginY=Math.min(w.height/2,bankInset(r,Math.min(x,w.width-x),w.player.form));
   out.x=clamp(x,marginX,w.width-marginX);
   out.y=clamp(y,marginY,w.height-marginY);
   return out;
 }
 function bounded(w, entity, bounce = false) {
-  if(entity===w.player){constrainPlayerPoint(w,entity.x,entity.y,entity);return;}
+  if(entity===w.player){
+    const {x,y}=entity;
+    constrainPlayerPoint(w,x,y,entity);
+    // Cancel only the velocity into a wall. Tangential and outward movement
+    // remain free, including the first frame of steering away.
+    if((x-entity.x)*entity.vx>0)entity.vx=0;
+    if((y-entity.y)*entity.vy>0)entity.vy=0;
+    return;
+  }
   const {r} = entity;
   const x = clamp(entity.x, r, w.width-r), y = clamp(entity.y, r, w.height-r);
   if (bounce) {
@@ -117,6 +126,12 @@ export function spawnItem(w, def) {
   item.r=animalRadius(w,item.type,item.baseRadius);
   item.angle = def.angle ?? Math.atan2(item.vy,item.vx);
   const ordinal=w.rigCounts.get(item.type) ?? 0;
+  if(!w.tutorial && w.leaves.length && (item.type==='fish'||item.type==='shrimp')){
+    const variation=((Math.imul(w.rigSeed+1,31)+Math.imul(ordinal+1,17))>>>0)%11/10;
+    const ratio=item.type==='fish'?.79+.19*variation:.72+.19*variation;
+    item.baseRadius=turtleBaseRadius(w,def.r??17)*ratio;
+    item.r=animalRadius(w,item.type,item.baseRadius);
+  }
   item.rigId=def.rigId ?? resolveLivingRig(item.type,undefined,w.tutorial?0:w.rigSeed+ordinal);
   w.rigCounts.set(item.type,ordinal+1);
   if((item.type==='fish'||item.type==='shrimp')&&(!w.tutorial||String(item.id).startsWith('lesson-'))){

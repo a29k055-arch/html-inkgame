@@ -3,6 +3,8 @@ import {TRIAL_LADDER} from '../src-v6/trial-level.mjs';
 import {POND_ARTWORKS} from '../src-v6/artworks.mjs';
 import {createCamera} from '../src-v6/view.mjs';
 import {START_MASS} from '../src-v6/levels-scale.mjs';
+import {rivalMass} from '../src-v6/levels-scale.mjs';
+import {CAMPAIGN} from '../src-v6/campaign.mjs';
 import {LEVELS, TUTORIALS, TRIAL, makeLevel} from '../src-v6/levels.mjs';
 import {createWorld,stepWorld} from '../src-v6/sim.mjs';
 
@@ -42,6 +44,20 @@ for(const lang of ['zh','ja','en']){
 assert.ok(makeLevel('level-1').player.mass>2*makeLevel('level-18').player.mass);
 // Check the selected current and first interactions at actual camera scale.
 for(const level of LEVELS){
+  const plan=CAMPAIGN[level.index];
+  const ladder=[101,163];
+  while(ladder.at(-1)<1000000)ladder.push(ladder.at(-1)+ladder.at(-2));
+  const allowed=new Set(ladder.map(m=>rivalMass(Math.round(m*plan.start/START_MASS))));
+  const sample=makeLevel(level,0);
+  if(!plan.hunters){
+    const ordinary=sample.enemies.filter(e=>!['first-blue','second-blue','opening-turn'].includes(e.id));
+    assert.ok(ordinary.every(e=>allowed.has(e.mass)),level.id+' uses Fibonacci mass tiers');
+  }else{
+    const hunters=sample.enemies.filter(e=>e.huntSpeed);
+    assert.equal(hunters.length,plan.hunters);
+    assert.ok(hunters.every(e=>e.huntSpeed>=
+      (e.id==='opening-turn'?25:24+level.index*1.8)*(e.type==='hole'?.60:1)*1.29),'active rivals chase faster');
+  }
   for(let seed=0;seed<4;seed++){
     const cfg=makeLevel(level,seed),p=cfg.player;
     const pair=cfg.enemies.filter(e=>e.mass<p.mass);

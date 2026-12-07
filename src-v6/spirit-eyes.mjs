@@ -8,11 +8,7 @@ let eyeLight;
 // free surface meets each bank along a straight chord, never an ellipse.
 // The physical centre and the old wake stay in the original coordinate space.
 function pressure(distance,r) {
-  const t=between((1.18-distance/r)/.18,0,1);
-  return t*t*(3-2*t);
-}
-function easePressure(value,target,dt){
-  return value+(target-value)*(-Math.expm1(-dt*(Math.abs(target)>Math.abs(value)?22:10)));
+  return between((1-distance/r)/.32,0,1);
 }
 export function updateBankSqueeze(hero,world,dt){
   const {r,x,y}=hero,{width,height}=world;
@@ -20,18 +16,17 @@ export function updateBankSqueeze(hero,world,dt){
   const weight=between(r/84,.36,1);
   const tx=(pressure(width-x,r)-pressure(x,r))*weight;
   const ty=(pressure(height-y,r)-pressure(y,r))*weight;
-  if(!tx&&!ty&&!hero.squeeze)return;
+  // No pressure before contact, no displacement of the centre toward a wall,
+  // and no lingering deformation when the player leaves it.
+  if(!tx&&!ty){hero.squeeze=null;return;}
   const s=hero.squeeze??={x:0,y:0,shift:[0,0]};
-  s.x=easePressure(s.x,tx,dt);
-  s.y=easePressure(s.y,ty,dt);
+  s.x=tx;
+  s.y=ty;
   const ax=Math.abs(s.x),ay=Math.abs(s.y);
-  if(!tx&&!ty&&ax+ay<.0005){hero.squeeze=null;return;}
   const dx=Math.min(x,width-x)/r,dy=Math.min(y,height-y)/r;
-  // The collision centre already travels to .68r in corners. Only push the
-  // remaining distance into the bank. Spread the displaced ink uniformly
-  // over the free arc to compensate for the area of the flattened caps.
-  s.shift[0]=s.x*between(dx-.70,0,.30);
-  s.shift[1]=-s.y*between(dy-.70,0,.30); // WebGL has upward-positive y.
+  // Spread displaced ink over the free arc. The wall cannot move the visual
+  // centre, and pressure is determined solely by actual penetration.
+  s.shift[0]=s.shift[1]=0;
   s.bulge=1+.065*(ax+ay)+.025*ax*ay;
   s.clearanceX=(dx-Math.abs(s.shift[0]))/s.bulge;
   s.clearanceY=(dy-Math.abs(s.shift[1]))/s.bulge;

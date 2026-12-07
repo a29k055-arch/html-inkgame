@@ -111,6 +111,16 @@ export function makeLevel(id, seed=1) {
   const {area,count,start,pace:speed,moving:driftFraction,flow,hunters}=CAMPAIGN[index];
   const {width,height}=paintingSize(index,area);
   const scaledMass=m=>Math.round(m*start/START_MASS);
+  // Ordinary ponds share repeated Fibonacci mass bands. Keep the two
+  // introductory catches and the nearby red ring as the first growth step.
+  const fibonacci=[101,163];
+  while(fibonacci.at(-1)<1000000)fibonacci.push(fibonacci.at(-1)+fibonacci.at(-2));
+  const tiers=fibonacci.map(scaledMass);
+  const bandMass=(m,min=0,max=Infinity)=>{
+    if(hunters)return m;
+    const choices=tiers.filter(t=>t>=min&&t<=max);
+    return choices.length?choices.reduce((a,b)=>Math.abs(Math.log(b/m))<Math.abs(Math.log(a/m))?b:a):m;
+  };
   const variant=layoutFor(seed);
   const point = (u,v) => ({x:u*width, y:v*height});
   // Keep a generous field of motes on the smaller opening paintings.
@@ -147,7 +157,7 @@ export function makeLevel(id, seed=1) {
   // It competes only for its side catch. Neither blue starter can be stolen.
   const homeHunt=index===1||index===3;
   if(homeHunt){
-    Object.assign(neighbour,{school:6,bankMajor:true,huntSpeed:25});
+    Object.assign(neighbour,{school:6,bankMajor:true,huntSpeed:36});
     add('opening-prize','spike',scaledMass(122),atOffset(cfg.player,-252,-145),{school:6});
   }
   leaf('near-leaf',.18,.59,72,15);
@@ -160,11 +170,12 @@ export function makeLevel(id, seed=1) {
   // Pairs mark zones of contact damage. Crossing them carries a cost even
   // though the player can swim through an enemy or across a leaf.
   function gate(key,u,v,a,b,gap,same=true,stagger=0) {
+    a=bandMass(a);b=bandMass(b);
     const center=point(u,v);
     add(key+'-north','spike',a,atOffset(center,-stagger,-(2*Math.sqrt(rivalMass(a))+gap/2)));
     add(key+'-south',same?'spike':'hole',b,atOffset(center,stagger,2*Math.sqrt(rivalMass(b))+gap/2));
   }
-  if(index===0) add('red-compare','hole',scaledMass(202),atOffset(cfg.player,178,146));
+  if(index===0) add('red-compare','hole',bandMass(scaledMass(202)),atOffset(cfg.player,178,146));
   if(index===1) gate('lotus-gate',.43,.50,scaledMass(180),scaledMass(265),128,false);
   if(index===2){
     gate('twin-gate',.43,.47,scaledMass(260),scaledMass(380),15,true,4);
@@ -180,7 +191,7 @@ export function makeLevel(id, seed=1) {
     gate('west-gate',.43,.52,1550,2360,index===4||index===6?100:40,true,5);
     gate('east-gate',.59,.47,2930,2220,index===4?32:46,false,11);
     if(index===4) gate('outer-gate',.55,.65,1710,1360,56,true);
-    else add('feeding-whirl','hole',3200,point(.65,.68),{vx:12,vy:-4});
+    else add('feeding-whirl','hole',bandMass(3200),point(.65,.68),{vx:12,vy:-4});
     if(index>=7) gate('upper-gate',.72,.28,1450+index*95,2500+index*100,56,false,12);
     if(index>=9) gate('lower-gate',.36,.70,1830,2750,58,true,9);
   }
@@ -193,7 +204,7 @@ export function makeLevel(id, seed=1) {
   const cornerMass=[2800,5200,8600,3900];
   for(let i=0;i<corners.length;i++){
     const [slot,u,v]=corners[i],tier=(i+index)%4;
-    const mass=Math.max(start*9,Math.round(cornerMass[tier]*(1+index*.08+Math.max(0,index-5)*.035)));
+    const mass=bandMass(Math.max(start*9,Math.round(cornerMass[tier]*(1+index*.08+Math.max(0,index-5)*.035))),start*9);
     const inset=2*Math.sqrt(rivalMass(mass))+10;
     const edge=(length,u)=>Math.max(inset,Math.min(length-inset,length*u));
     add('corner-'+slot,tier%2?'hole':'spike',mass,{x:edge(width,u),y:edge(height,v)},
@@ -248,16 +259,19 @@ export function makeLevel(id, seed=1) {
     // rewarding without letting an entire shore instantly turn blue.
     const openWater=flow==='calm'||flow==='hunt';
     const gain=budget*.93;
-    const major = Math.round(openWater
+    const targetMajor = Math.round(openWater
       ? (slots===1?gain:budget*(.76+rng()*.045))
       : budget*(.82+rng()*.04));
+    // Reserve a single walkable growth ladder across the six banks, even
+    // when a sparse pond only has one rival at each of the last two banks.
+    const major=hunters?targetMajor:tiers[band+1];
     const satellite=Math.round(Math.max(scaledMass(128),major*(.34+.04*band)));
     // Gate levels form banks around their mouths, while currents spread the
     // swimmers across the open water instead of piling up along the edges.
     const [shore,v]=bays[band];
     const u=flow==='pass'?shore:shore*.82+.09;
     for(let j=0;j<slots;j++){
-      const mass=Math.max(scaledMass(120+band*4),j===0?major:Math.round(satellite*(.76+.44*rng())));
+      const mass=bandMass(Math.max(scaledMass(120+band*4),j===0?major:Math.round(satellite*(.76+.44*rng()))),scaledMass(120));
       let pos;
       for(let attempt=0;attempt<240;attempt++) {
         const spread=(flow==='pass'?1:1.75)*(attempt<80?1:attempt<160?2:3);
@@ -285,6 +299,7 @@ export function makeLevel(id, seed=1) {
   let leadMass=Math.round(Math.min(
     (Math.min(width,height)*.078)**2/rivalMass(1),
     index<10?budget*.82:availableInk*Math.min(.4,.26+(index-10)*.02)/rivalMass(1)));
+  leadMass=bandMass(leadMass,0,leadMass);
   let lead=point(.59,.14);
   if(!clearSpot(lead,leadMass)) {
     for(let i=0;i<200;i++) {
@@ -297,7 +312,7 @@ export function makeLevel(id, seed=1) {
       const home=point(.59,.14);
       lead=spareWater(home,leadMass,true);
       while(!lead&&leadMass>4000){
-        leadMass=Math.floor(leadMass*.88);
+        leadMass=bandMass(Math.floor(leadMass*.88),0,Math.floor(leadMass*.88));
         lead=spareWater(home,leadMass,true);
       }
       if(!lead)throw new Error('No guardian space for '+cfg.id);
@@ -313,18 +328,18 @@ export function makeLevel(id, seed=1) {
   const n=Math.min(movers.length,Math.round(count*driftFraction)-enemies.filter(e=>e.vx||e.vy).length);
   for(const e of movers.slice(0,Math.max(0,n))){
     const angle=rng()*Math.PI*2, v=(e.bankMajor?.035+.015*rng():.10+.12*rng())*speed;
-    e.vx=Math.cos(angle)*v;e.vy=Math.sin(angle)*v;
+    e.vx=Math.cos(angle)*v*(hunters?1.35:1);e.vy=Math.sin(angle)*v*(hunters?1.35:1);
   }
   // Stagger hunting grounds across the six bays. The opening pair, gate
   // sentries and marked objectives are never targets for the hunting AI.
   const huntingOrder=[2,5,1,4,3,0];
   for(const e of movers){
     if(e.bankMajor&&huntingOrder.indexOf(e.school)<hunters-Number(homeHunt)){
-      e.huntSpeed=24+index*1.8;e.homeRadius=0;
+      e.huntSpeed=(24+index*1.8)*1.30;e.homeRadius=0;
     }else if(flow==='eddy'&&(e.vx||e.vy)){
       e.turnRate=(e.school%2?-1:1)*(.12+.06*rng());
     }else if(flow==='tide'&&(e.vx||e.vy)){
-      const v=(e.school%2?-1:1)*(13+18*rng());
+      const v=(e.school%2?-1:1)*(13+18*rng())*(hunters?1.35:1);
       e.vx=width>height?v:0;e.vy=width>height?0:v;
       e.homeRadius=Math.min(width,height)*.17;
     }

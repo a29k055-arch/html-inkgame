@@ -50,18 +50,18 @@ console.log('V6 stable rig envelope: full rotation, mesh-order invariance, 120 c
 
 const pond={width:1000,height:700};
 for(const fps of [30,45,60,120]){
-  const hero={x:100,y:350,r:100,facePitch:1.22,faceBearing:Math.PI};
-  for(let i=0;i<fps;i++)updateBankSqueeze(hero,pond,1/fps);
-  const {bulge,shift,clearanceX}=hero.squeeze;
-  near(bulge,1.065);near(shift[0],-.30);
-  near(hero.x+hero.r*shift[0]-clearanceX*hero.r*bulge,0);
-  assert.ok(2*bulge*Math.sqrt(1-clearanceX**2)>1.5,'A long flat side meets the bank');
-  assert.ok(eyeReach(hero)<.6);
-  hero.x=500;
-  updateBankSqueeze(hero,pond,1/fps);
-  assert.ok(hero.squeeze.bulge<bulge&&hero.squeeze.bulge>1);
-  for(let i=0;i<fps;i++)updateBankSqueeze(hero,pond,1/fps);
-  assert.equal(hero.squeeze,null);
+  const hero={x:120,y:350,r:100,facePitch:1.22,faceBearing:Math.PI};
+  for(const x of [120,110,101,100,99,95,90,95,99,100,101,500]){
+    hero.x=x;
+    updateBankSqueeze(hero,pond,1/fps);
+    if(x>=100){assert.equal(hero.squeeze,null);continue;}
+    const {bulge,shift,clearanceX}=hero.squeeze;
+    near(bulge,1+.065*(1-x/100)/.32);
+    assert.deepEqual(shift,[0,0]);
+    near(hero.x-clearanceX*hero.r*bulge,0);
+    assert.ok(clearanceX<1);
+    assert.ok(eyeReach(hero)<=.78*Math.sin(1.22));
+  }
   near(eyeReach(hero),.78*Math.sin(1.22));
 }
 // Check the full white ellipses in all gaze directions, including frame 1
@@ -129,5 +129,14 @@ for(const leafRadius of [55,85,95,130,188,330]){
   near(item.r,Math.min(leafRadius*1.28,cap));
   assert.ok(item.r<=cap);
   if(leafRadius<=95)assert.ok(item.r>leafRadius);
+  for(const [type,lo,hi] of [['fish',.79,.98],['shrimp',.72,.91]]){
+    const radii=[];
+    for(let i=0;i<12;i++){
+      const animal=spawnItem(w,{type,x:500,y:500});
+      assert.ok(animal.r>=item.r*lo-1e-8&&animal.r<=item.r*hi+1e-8);
+      radii.push(animal.r);
+    }
+    assert.ok(new Set(radii).size>5,'Animals have a deterministic range of sizes');
+  }
 }
-console.log('V6 turtle scale: ordinary pad-sized rig and opening-screen cap passed.');
+console.log('V6 animal scale: pad-sized turtle, varied fish and shrimp, opening-screen cap passed.');
