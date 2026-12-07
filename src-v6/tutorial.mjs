@@ -76,7 +76,7 @@ export function tutorialHint(t,lang='zh',touch=false,movement='hybrid'){
 }
 
 function clearExercise(w){
-  for(const key of ['enemies','items','departingItems','drops','leaves','shots','safePath']) w[key].length=0;
+  for(const key of ['enemies','items','departingItems','drops','leaves','shots']) w[key].length=0;
   w.contacts.clear();
   w.cueTimes.clear();
   w.nextJet=0;w.bubbleDelay=0;
@@ -86,7 +86,6 @@ function clearExercise(w){
 }
 function resetBody(w){
   Object.assign(w.player,{x:405,y:w.height/2,angle:0,vx:0,vy:0,mass:START_MASS,r:playerRadius(START_MASS,w.player.form)});
-  w.safePath.push({x:w.player.x,y:w.player.y});
 }
 function putEnemy(w,id,type,x,y,mass,extra={}){
   return spawnEnemy(w,{id,type,x,y:w.height/2+(y-330),mass:rivalMass(mass),vx:0,vy:0,...extra});

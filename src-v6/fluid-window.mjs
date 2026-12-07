@@ -9,18 +9,18 @@ void main(){uv=a*.5+.5;gl_Position=vec4(a,0.,1.);}`;
 const display=`#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
 uniform sampler2D field,velocity;
-uniform vec2 texel,feather,nearPoint,dropScale,dropShift;
-uniform float dt,aspect,nearRadius,nearEnabled,bodyInk;
+uniform vec2 texel,feather,nearPoint,dropShift;
+uniform float dt,aspect,nearRadius,nearEnabled,bodyInk,dropBulge;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float sampleInk(vec2 p){return texture(field,clamp(p,texel*.5,1.-texel*.5)).z;}
 void main(){
   vec2 p=uv;
-  if(dropScale.x!=1. || dropScale.y!=1.){
+  if(dropBulge>1. && nearRadius>0.){
     // Map the pressed body back to its undisturbed density. Fade to identity
     // outside the drop so old pigment stays fixed in world space.
     vec2 radius=nearRadius*.4*vec2(1./aspect,1.);
     vec2 offset=(uv-nearPoint)/radius;
-    vec2 unstretched=(offset-dropShift)/dropScale;
+    vec2 unstretched=(offset-dropShift)/dropBulge;
     p+=(unstretched-offset)*radius*(1.-smoothstep(1.45,6.25,dot(offset,offset)));
   }
   vec2 renderUV=p-texture(velocity,p).xy*texel*dt;
@@ -59,7 +59,7 @@ void main(){
   value.xy*=amount;o=value;
 }`;
 
-const normalScale=[1,1],normalShift=[0,0];
+const normalShift=[0,0];
 export function installPondDisplay(fluid,shortWake){
   const g=fluid.gl;
   function compile(source){
@@ -97,7 +97,7 @@ export function installPondDisplay(fluid,shortWake){
       const feather=[base*Math.min(1,1/aspect),base*Math.min(1,aspect)];
       return pass(name,target,{...uniforms,feather,
         ...(name==='display'?{nearPoint:fluid.solidCore?.point||[.5,.5],nearRadius:(fluid.solidCore?.radius||.001)*2.5,
-          dropScale:fluid.bankSqueeze?.scale??normalScale,dropShift:fluid.bankSqueeze?.shift??normalShift,
+          dropBulge:fluid.bankSqueeze?.bulge??1,dropShift:fluid.bankSqueeze?.shift??normalShift,
           nearEnabled:shortWake?0:1,bodyInk:shortWake&&!fluid.livingForm&&fluid.solidCore?.radius>0?1:0}:{})});
     }finally{g.bindSampler(0,null);}
   };

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {orientedEnvelope,HeadFirstPainter} from '../src-v6/creature-painter.mjs';
 import {updateBankSqueeze,eyeReach} from '../src-v6/spirit-eyes.mjs';
-import {createWorld,spawnLeaf} from '../src-v6/sim.mjs';
+import {createWorld,spawnLeaf,spawnItem} from '../src-v6/sim.mjs';
 
 const near=(a,b,tolerance=1e-9)=>assert.ok(Math.abs(a-b)<=tolerance,`${a} != ${b}`);
 // The asymmetric appendages must not move the entire sprite when the same
@@ -52,13 +52,14 @@ const pond={width:1000,height:700};
 for(const fps of [30,45,60,120]){
   const hero={x:100,y:350,r:100,facePitch:1.22,faceBearing:Math.PI};
   for(let i=0;i<fps;i++)updateBankSqueeze(hero,pond,1/fps);
-  const {scale,shift}=hero.squeeze;
-  near(scale[0],.83);near(scale[1],1.14);near(shift[0],-.17);
-  near(hero.x+hero.r*(shift[0]-scale[0]),0);
+  const {bulge,shift,clearanceX}=hero.squeeze;
+  near(bulge,1.065);near(shift[0],-.30);
+  near(hero.x+hero.r*shift[0]-clearanceX*hero.r*bulge,0);
+  assert.ok(2*bulge*Math.sqrt(1-clearanceX**2)>1.5,'A long flat side meets the bank');
   assert.ok(eyeReach(hero)<.6);
   hero.x=500;
   updateBankSqueeze(hero,pond,1/fps);
-  assert.ok(scale[0]>.83&&scale[0]<1);
+  assert.ok(hero.squeeze.bulge<bulge&&hero.squeeze.bulge>1);
   for(let i=0;i<fps;i++)updateBankSqueeze(hero,pond,1/fps);
   assert.equal(hero.squeeze,null);
   near(eyeReach(hero),.78*Math.sin(1.22));
@@ -69,16 +70,17 @@ for(const x of [68,932])for(const y of [68,632]){
   const hero={x,y,r:100};
   for(let i=0;i<18;i++){
     updateBankSqueeze(hero,pond,1/60);
-    const {scale,shift}=hero.squeeze;
+    const {bulge,shift,clearanceX,clearanceY}=hero.squeeze;
+    assert.ok(Math.hypot(clearanceX,clearanceY)<1,'Two straight sides meet in the corner');
     for(const pitch of [0,.5,.96,1.22])for(let k=0;k<72;k++){
       const a=k*Math.PI/36,cs=Math.cos(a),sn=Math.sin(a);
       hero.facePitch=pitch;hero.faceBearing=a;
       const d=eyeReach(hero),h=.182*Math.cos(pitch);
       for(const side of [-1,1]){
-        const px=x/100+shift[0]+scale[0]*(d*cs+side*.21*sn);
-        const py=y/100-shift[1]+scale[1]*(d*sn-side*.21*cs);
-        assert.ok(Math.min(px,pond.width/100-px)>scale[0]*Math.hypot(.105*sn,h*cs));
-        assert.ok(Math.min(py,pond.height/100-py)>scale[1]*Math.hypot(.105*cs,h*sn));
+        const px=x/100+shift[0]+bulge*(d*cs+side*.21*sn);
+        const py=y/100-shift[1]+bulge*(d*sn-side*.21*cs);
+        assert.ok(Math.min(px,pond.width/100-px)>bulge*Math.hypot(.105*sn,h*cs));
+        assert.ok(Math.min(py,pond.height/100-py)>bulge*Math.hypot(.105*cs,h*sn));
       }
     }
   }
@@ -100,13 +102,15 @@ for(let seed=0;seed<48;seed++){
     assert.equal(leaf.flowers.length,3);
     for(const f of leaf.flowers){
       assert.ok(f.r*2.45>=r,'A large pad must not dwarf its blossoms');
+      assert.equal(f.rotation,undefined,'Plant images never rotate');
+      assert.equal(typeof f.flipX,'boolean');
       if(!stems[f.variant])continue;
       const [dx,dy,d]=stems[f.variant],k=f.r*2.45/d;
-      const cs=Math.cos(f.rotation),sn=Math.sin(f.rotation);
-      const tipX=f.x+k*(dx*cs-dy*sn),tipY=f.y+k*(dy*cs+dx*sn);
+      const sx=f.flipX?-1:1;
+      const tipX=f.x+k*dx*sx,tipY=f.y+k*dy;
       assert.ok(Math.hypot(tipX-x,tipY-y)<r*.8,'Stem points into the pad');
       if(f.variant===1)assert.ok(f.y<y,'Downward stem grows above the leaf');
-      if(f.variant===3)assert.ok(f.x>x,'Leftward stem grows right of the leaf');
+      if(f.variant===3)assert.ok((f.x-x)*sx>0,'Stem grows toward the leaf from its left or right');
       stalks++;
     }
     layouts++;
@@ -114,3 +118,16 @@ for(let seed=0;seed<48;seed++){
 }
 assert.ok(stalks>1000);
 console.log(`V6 lotus: ${layouts} layouts, ${stalks} tucked stems passed.`);
+
+// A swimming turtle is calibrated to the ordinary leaf, not the old tiny
+// pickup sphere. Fixed giant trial sanctuaries cannot force a screen-wide rig.
+for(const leafRadius of [55,85,95,130,188,330]){
+  const w=createWorld({width:3000,height:3000,spawnItems:false,player:{mass:216},
+    leaves:[{x:1500,y:1500,r:leafRadius}]});
+  const item=spawnItem(w,{type:'turtle',x:500,y:500});
+  const cap=Math.max(414,w.startRadius*10.5)/Math.exp(.384)*.49;
+  near(item.r,Math.min(leafRadius*1.28,cap));
+  assert.ok(item.r<=cap);
+  if(leafRadius<=95)assert.ok(item.r>leafRadius);
+}
+console.log('V6 turtle scale: ordinary pad-sized rig and opening-screen cap passed.');

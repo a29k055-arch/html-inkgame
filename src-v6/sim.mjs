@@ -1,6 +1,6 @@
 // Deterministic pond physics. All positions and radii use painting coordinates.
 import {resolveLivingRig} from '../src-v5/game/living-rigs.js';
-import {START_MASS} from './levels-scale.mjs';
+import {START_MASS,openingSpan} from './levels-scale.mjs';
 import {createFoodField,visibleFood,removeFood,regrowFood,MAX_FIELD_RADIUS,looseFoodRadius} from './food-field.mjs';
 import {createPaintingProgress,updatePaintingProgress} from './painting-progress.mjs';
 
@@ -93,6 +93,17 @@ function animalRadius(w,type,base){
   const limit=Math.min(w.width,w.height)*(type==='dragon'?(w.tutorial?.20:.16):.08);
   return Math.min(limit,base*(w.pondScale??1));
 }
+function turtleBaseRadius(w,fallback){
+  if(w.tutorial||!w.leaves.length)return fallback;
+  // Match a normal painted pad, not the largest fixed sanctuary. The painter
+  // fits the rig into its circle, so allow some margin for its narrow shell.
+  const ordinary=w.leaves.filter(l=>l.baseRadius<220);
+  const sizes=(ordinary.length?ordinary:w.leaves).map(l=>l.baseRadius).sort((a,b)=>a-b);
+  // At the normal opening follow distance the shortest viewport spans this
+  // many world units. Oversized trial pads must not create a screen-wide rig.
+  const cap=openingSpan(w.startRadius??w.player.r)*.49;
+  return Math.min(cap,Math.max(fallback,sizes[Math.floor((sizes.length-1)/2)]*1.28));
+}
 function wildDragonRadius(w){return animalRadius(w,'dragon',DRAGON_RADIUS*2.5);}
 function dragonPresent(w){
   return w.player.form==='dragon'||w.player.inventory.some(item=>item.type==='dragon')||
@@ -101,7 +112,8 @@ function dragonPresent(w){
 export function spawnItem(w, def) {
   if(def.type==='dragon'&&dragonPresent(w))return null;
   const item = body(w, def, 'item');
-  item.baseRadius=def.type==='dragon'?DRAGON_RADIUS*2.5:(def.r??17);
+  item.baseRadius=def.type==='dragon'?DRAGON_RADIUS*2.5:
+    def.type==='turtle'?turtleBaseRadius(w,def.r??17):(def.r??17);
   item.r=animalRadius(w,item.type,item.baseRadius);
   item.angle = def.angle ?? Math.atan2(item.vy,item.vx);
   const ordinal=w.rigCounts.get(item.type) ?? 0;
@@ -134,35 +146,46 @@ function flowerSites(w,leaf,layoutRadius) {
   const petalRadius=r*1.225;
   const centre=leaf.angle+(w.rigSeed%113)*.037+leaf.x*.013+leaf.y*.017;
   const arc=2*Math.asin(petalRadius/(layoutRadius+petalRadius));
-  let best=[];
-  // Move the cluster as a whole around the rim until all stems fit between
-  // the pad and the shore. This keeps a corner from splitting a flower bed.
-  // At a corner the foreshortened pad may need equal gaps on both sides.
+  const contour=(dx,dy)=>{
+    const angle=Math.atan2(dy,leaf.flipX?-dx:dx);
+    const sector=((angle/TAU%1+1)%1)*lotusEdge.length,index=Math.floor(sector);
+    return lotusEdge[index]+(lotusEdge[(index+1)%lotusEdge.length]-lotusEdge[index])*(sector-index);
+  };
+  // All art retains its original top/bottom perspective. The two stems can
+  // point left or right by mirroring horizontally, never by image rotation.
+  const stems=[{variant:1,dx:-119,dy:286,d:440},{variant:3,dx:-246,dy:-132,d:290}];
+  let best=[],bestScore=-1;
   for(let i=0;i<144;i++){
     const step=i%72;
     const base=centre+(step%2?1:-1)*Math.ceil(step/2)*TAU/72;
     const sites=[];
     for(const offset of i<72?[0,arc*1.16,-arc*1.36]:[0,arc*1.36,-arc*1.36]){
-      const angle=base+offset;
-      const sector=((angle/TAU%1+1)%1)*lotusEdge.length,index=Math.floor(sector);
-      const edge=lotusEdge[index]+(lotusEdge[(index+1)%lotusEdge.length]-lotusEdge[index])*(sector-index);
-      // 02 grows up from a lower-left stem, 04 from an upper-left stem.
-      // Limit rotation to keep side-on blossoms upright. Use the stemless
-      // overhead flowers elsewhere, including the lower bank of a corner.
-      const inward=angle+Math.PI;
-      const turn=axis=>Math.atan2(Math.sin(inward-axis),Math.cos(inward-axis));
-      const down=turn(1.96),left=turn(-2.70);
-      const variant=Math.abs(down)<.81?1:Math.abs(left)<.79?3:
-        (leaf.variant+sites.length)%2?2:0;
-      const rotation=variant===1?down:variant===3?left:variant===2?angle:0;
-      const reach=Math.max(layoutRadius+.5,layoutRadius*Math.min(1,1.05*edge)+petalRadius*(variant%2?.73:.91));
-      const x=leaf.x+reach*Math.cos(angle),y=leaf.y+reach*Math.sin(angle);
-      if(x<petalRadius||x>w.width-petalRadius||y<petalRadius||y>w.height-petalRadius)continue;
-      if(sites.some(other=>Math.hypot(other.x-x,other.y-y)<2*petalRadius*.91))continue;
-      sites.push({x,y,r,slot:sites.length,variant,rotation});
+      const angle=base+offset,cs=Math.cos(angle),sn=Math.sin(angle);
+      const edge=contour(cs,sn);
+      const choices=[];
+      // Stemless overhead flowers are suitable for every direction.
+      choices.push({variant:(leaf.variant+sites.length)%2?2:0,flipX:(w.rigSeed+sites.length)%2===0,
+        reach:Math.max(layoutRadius+.5,layoutRadius*Math.min(1,1.05*edge)+petalRadius*.91)});
+      for(const stem of stems)for(const flipX of [false,true]){
+        const dx=stem.dx*(flipX?-1:1)*r*2.45/stem.d,dy=stem.dy*r*2.45/stem.d;
+        // Require the real painted stem to point toward the leaf interior.
+        if((-cs*dx-sn*dy)/Math.hypot(dx,dy)<.88)continue;
+        const reach=Math.max(layoutRadius+.5,layoutRadius*Math.min(1,1.05*edge)+petalRadius*.65);
+        const tipX=reach*cs+dx,tipY=reach*sn+dy;
+        if(Math.hypot(tipX,tipY)>layoutRadius*Math.min(.72,contour(tipX,tipY)*.77))continue;
+        choices.unshift({variant:stem.variant,flipX,reach});
+      }
+      for(const choice of choices){
+        const x=leaf.x+choice.reach*cs,y=leaf.y+choice.reach*sn;
+        if(x<petalRadius||x>w.width-petalRadius||y<petalRadius||y>w.height-petalRadius)continue;
+        if(sites.some(other=>Math.hypot(other.x-x,other.y-y)<2*petalRadius*.91))continue;
+        sites.push({x,y,r,slot:sites.length,variant:choice.variant,flipX:choice.flipX});
+        break;
+      }
     }
-    if(sites.length===3)return sites;
-    if(sites.length>best.length)best=sites;
+    const score=sites.length*10+sites.filter(f=>f.variant%2===1).length;
+    if(score>bestScore){best=sites;bestScore=score;}
+    if(score===33)return sites;
   }
   return best;
 }
@@ -185,6 +208,7 @@ function placeFlower(leaf) {
 export function spawnLeaf(w, def) {
   const leaf = body(w, def, 'leaf');
   leaf.variant=def.variant??((w.rigSeed+w.leaves.length)%3);
+  leaf.flipX=def.flipX??((w.rigSeed+w.leaves.length)%2===1);
   leaf.r = def.r ?? 66; leaf.baseRadius=leaf.r; leaf.capacity = def.capacity ?? w.flowerMass;
   leaf.stored = def.stored ?? 0; leaf.flowers = [];
   leaf.maxRadius=leaf.baseRadius;
@@ -220,13 +244,14 @@ export function createWorld(config = {}) {
     itemInterval:config.itemInterval ?? 13, flowerMass:config.flowerMass ?? 30,
     sipDurationScale:config.sipDurationScale ?? 1,
     idCounter:0,sequence:0,events:[],cueTimes:new Map(),contacts:new Map(),
-    enemies:[], enemySweep:[], drops:[], leaves:[], detachedFlowers:[], items:[], departingItems:[], shots:[], safePath:[],
+    enemies:[], enemySweep:[], drops:[], leaves:[], detachedFlowers:[], items:[], departingItems:[], shots:[],
     largest:0, majorRemaining:0, held:false, waitRelease:false, nextJet:0, bubbleDelay:0,
     emissionRng:(rigSeed^0x2ef54bc1)>>>0,
     travel:0, recordedMove:false};
   const p = w.player = body(w,{x:w.width/2,y:w.height/2,mass:START_MASS,...config.player},'player');
   p.form='ink'; p.formTime=0; p.activeItem=null; p.emitting=false; p.inventory=[];
   syncPlayer(p);
+  w.startRadius=p.r;
   if(!w.tutorial && config.spawnItems!==false) w.stalemate={milestone:p.mass,paintMilestone:0,lastGain:0,checkAt:1,retryAt:0};
   w.painting=createPaintingProgress(w.width,w.height);
   w.foodField=createFoodField(w.width,w.height,config.foodSpacing,rigSeed,config.foodMassScale);
@@ -237,7 +262,6 @@ export function createWorld(config = {}) {
     if(def.type!=='dragon'||w.tutorial)spawnItem(w,def);
   }
   w.largest = Math.max(0,...w.enemies.map(e=>e.mass));
-  w.safePath.push({x:p.x,y:p.y});
   return w;
 }
 
@@ -310,7 +334,7 @@ function shoot(w,type,mass=0,growth=0) {
   const v=bubble?215+emissionRoll(w)*78:(151+emissionRoll(w)*100)*(1+.68*growth);
   const r=bubble?3.9+emissionRoll(w)*2.6:jetRadius;
   const shot=body(w,{type,x:p.x+dx*(p.r+2),y:p.y+dy*(p.r+2),
-    vx:dx*v,vy:dy*v,dx,dy,mass,r,thrust:bubble?2900:815*(1+1.8*growth),angle:emissionRoll(w)*TAU,
+    vx:dx*v,vy:dy*v,dx,dy,mass,r,launchMass:p.mass,thrust:(bubble?2900:815)*(1+1.8*growth),angle:emissionRoll(w)*TAU,
     shape:bubble?'circle':flakeShapes[Math.floor(emissionRoll(w)*flakeShapes.length)],
     lifetime:bubble?.79+.16*emissionRoll(w):.255+.195*emissionRoll(w),age:0},'shot');
   if(type==='spray'){
@@ -319,23 +343,12 @@ function shoot(w,type,mass=0,growth=0) {
   }
   w.shots.push(shot);
 }
-function restoreClearance(w) {
-  const p=w.player;
-  const clear=pos=>pos.x>=p.r && pos.x<=w.width-p.r && pos.y>=p.r && pos.y<=w.height-p.r &&
-    w.enemies.every(e=>canEat(p,e)||distance(e,pos)>=e.r+p.r+.3);
-  if(clear(p)) return;
-  for(let i=w.safePath.length-1;i>=0;i--) {
-    if(clear(w.safePath[i])) {
-      p.x=w.safePath[i].x;p.y=w.safePath[i].y;return;
-    }
-  }
-}
 function changeForm(w,item) {
-  const p=w.player,oldRadius=p.r;
+  const p=w.player;
   p.activeItem=item;
   p.form=item?.type ?? 'ink'; p.formTime=forms[p.form] ?? 0;
   syncPlayer(p);
-  if(!shielded(p) && p.r>oldRadius)restoreClearance(w);
+  bounded(w,p);
   p.emitting=false;
   w.waitRelease=w.held;
   event(w,'form',{form:p.form,id:item?.id ?? null});
@@ -409,7 +422,7 @@ function playerStep(w,input,dt) {
       speed+=cruise*throttle*boost;
       w.bubbleDelay-=dt;
       if(w.bubbleDelay<=0) {
-        shoot(w,'bubble'); event(w,'bubble',{form:p.form}); w.bubbleDelay=.22+emissionRoll(w)*.14;
+        shoot(w,'bubble',0,growth); event(w,'bubble',{form:p.form}); w.bubbleDelay=.22+emissionRoll(w)*.14;
       }
     } else w.bubbleDelay=0;
   }
@@ -483,7 +496,12 @@ function projectileStep(w,dt) {
     }
     const e=w.enemies.find(e=>e.mass>EPSILON&&touching(e,s));
     if(e) {
-      const impulse=Math.min(160,s.thrust/Math.max(10,e.mass));
+      // Large ponds used to make both abilities effectively disappear.
+      // Use the launcher's growth for the main impulse, with a little extra
+      // lift for tiny targets. Giants retain at least 70% of the main push.
+      const relative=e.mass/Math.max(1,s.launchMass);
+      const response=1-.30*clamp(Math.log2(Math.max(2,relative)/2)/3,0,1);
+      const impulse=Math.min(240,Math.max(1.5*s.thrust/Math.max(10,e.mass),s.thrust/50*response));
       e.kickX+=s.dx*impulse;e.kickY+=s.dy*impulse;
       event(w,'push',{id:e.id,target:e.type,source:s.type,form:w.player.form});
     }
@@ -613,64 +631,16 @@ function contact(w,a,b,next) {
   next.set(key,info);
   return info;
 }
-// Store a tick's starting centres so exceptionally quick crossings cannot
-// swap sides between two contact samples. Usual swims use only the circle test.
+// Bodies can pass through each other. Sample the nearest point on their
+// relative motion so a very fast crossing still counts as one contact tick.
 function rimContact(a,b){
-  const reach=a.r+b.r;
-  const dx=a.x-b.x,dy=a.y-b.y;
-  const oldX=a.beforeX-b.beforeX,oldY=a.beforeY-b.beforeY;
-  const vx=dx-oldX,vy=dy-oldY,v2=vx*vx+vy*vy;
-  if(v2>reach*reach*.25){
-    const toward=oldX*vx+oldY*vy;
-    const old2=oldX*oldX+oldY*oldY;
-    if(old2>EPSILON && old2<reach*reach && toward < -old2){
-      const oldDistance=Math.sqrt(old2);
-      return {x:oldX/oldDistance,y:oldY/oldDistance};
-    }
-    if(old2>=reach*reach && toward<0){
-      const disc=toward*toward-v2*(old2-reach*reach);
-      if(disc>=0){
-        const time=(-toward-Math.sqrt(disc))/v2;
-        if(time>=0 && time<=1)return {x:(oldX+time*vx)/reach,y:(oldY+time*vy)/reach};
-      }
-    }
-  }
-  return touching(a,b,EPSILON);
-}
-function separateCores(w,a,b,normal,share){
-  if(a.mass<=EPSILON || b.mass<=EPSILON)return;
-  const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy);
-  const nx=normal.x??(d>EPSILON?dx/d:1),ny=normal.y??(d>EPSILON?dy/d:0);
-  const minDistance=a.r+b.r-.25*Math.min(a.r,b.r);
-  const correction=minDistance-(dx*nx+dy*ny);
-  if(correction<=0)return;
-  const ax=a.x,ay=a.y;
-  a.x+=nx*correction*share;a.y+=ny*correction*share;
-  bounded(w,a);
-  // A shore can stop the more mobile participant. Allocate the unused
-  // displacement to the other body so the two opaque cores still fit.
-  const left=correction-((a.x-ax)*nx+(a.y-ay)*ny);
-  b.x-=left*nx;b.y-=left*ny;bounded(w,b);
-  const residual=minDistance-((a.x-b.x)*nx+(a.y-b.y)*ny);
-  if(residual>EPSILON){a.x+=nx*residual;a.y+=ny*residual;bounded(w,a);}
-}
-// Swimming into a solid rival opens a little space in the water. Larger
-// rivals yield less, and absorbed prey keep their existing feeding behaviour.
-function nudgeRival(w,p,e,normal){
-  const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy);
-  const nx=normal.x??(d>EPSILON?dx/d:1),ny=normal.y??(d>EPSILON?dy/d:0);
-  const approach=-(p.vx*nx+p.vy*ny);
-  const yieldShare=approach>1?Math.min(.42,.42*Math.sqrt(p.mass/e.mass)):0;
-  const oldX=e.x,oldY=e.y;
-  separateCores(w,p,e,normal,1-yieldShare);
-  if(!yieldShare)return;
-  obstacle(w,e);
-  // Transfer only the actual displacement into a small, damped current.
-  const pushed=Math.max(0,-((e.x-oldX)*nx+(e.y-oldY)*ny));
-  const outward=-(e.kickX*nx+e.kickY*ny);
-  const kick=Math.min(pushed*4,Math.max(0,Math.min(55,approach*yieldShare*.6)-outward));
-  e.kickX-=nx*kick;e.kickY-=ny*kick;
-  separateCores(w,p,e,normal,1);
+  if(touching(a,b,EPSILON))return true;
+  const dx=a.beforeX-b.beforeX,dy=a.beforeY-b.beforeY;
+  const vx=a.x-b.x-dx,vy=a.y-b.y-dy;
+  const v2=vx*vx+vy*vy,reach=a.r+b.r;
+  if(v2<=reach*reach*.25)return false;
+  const t=clamp(-(dx*vx+dy*vy)/v2,0,1);
+  return (dx+t*vx)**2+(dy+t*vy)**2<=reach*reach;
 }
 function enemyContacts(w,dt,next) {
   // Scan only pairs whose horizontal extents overlap. Keep the canonical
@@ -692,18 +662,9 @@ function enemyContacts(w,dt,next) {
       const extent=a.r+b.r+EPSILON;
       if(Math.max(a.beforeY,a.y)+extent<Math.min(b.beforeY,b.y)||
          Math.max(b.beforeY,b.y)+extent<Math.min(a.beforeY,a.y))continue;
-      const normal=rimContact(a,b);
-      if(!normal)continue;
-      if(a.feedingLimit&&Math.max(a.mass,b.mass)>=a.feedingLimit){
-        // Saturated giants send other swimmers back out into the current.
-        // Leave the player's own contact and absorption rules untouched.
-        const big=a.mass>b.mass?a:b,small=big===a?b:a;
-        const d=distance(big,small)||1,dx=(small.x-big.x)/d,dy=(small.y-big.y)/d;
-        const closing=(small.vx-big.vx)*dx+(small.vy-big.vy)*dy;
-        if(closing<0){small.vx-=1.7*closing*dx;small.vy-=1.7*closing*dy;}
-        separateCores(w,a,b,normal,b.mass/(a.mass+b.mass));
-        continue;
-      }
+      if(!rimContact(a,b))continue;
+      // Saturation caps feeding, never the motion of a passing school.
+      if(a.feedingLimit&&Math.max(a.mass,b.mass)>=a.feedingLimit)continue;
       const c=contact(w,a,b,next);
       if(!c.noted){c.noted=true;event(w,'enemyContact',{a:a.type,b:b.type,aId:a.id,bId:b.id});}
       c.wildA=a;c.wildB=b;c.transferred=0;
@@ -735,7 +696,6 @@ function enemyContacts(w,dt,next) {
         }
       }
       a.r=radius(a.mass);b.r=radius(b.mass);
-      separateCores(w,a,b,normal,b.mass/Math.max(EPSILON,a.mass+b.mass));
     }
   }
   for(const e of es) if(e.mass>EPSILON) obstacle(w,e);
@@ -745,8 +705,7 @@ function playerContacts(w,dt,next) {
   const onLeaf=w.leaves.some(leaf=>distance(leaf,p)<=leaf.r);
   for(const e of w.enemies){
     if(e.mass<=EPSILON || p.mass<=EPSILON)continue;
-    const normal=rimContact(p,e);
-    if(!normal)continue;
+    if(!rimContact(p,e))continue;
     const c=contact(w,p,e,next);
     if(canEat(p,e)){
       // A little mote takes a few strokes to dissolve. A near-peer or large
@@ -778,7 +737,6 @@ function playerContacts(w,dt,next) {
           e.x+=dx/d*shift;e.y+=dy/d*shift;
         }
       }
-      separateCores(w,p,e,normal,1);
       continue;
     }
     if(shielded(p)) {
@@ -794,7 +752,6 @@ function playerContacts(w,dt,next) {
       e.absorption=c.absorption;e.damageLastAt=p.lastDamageAt=w.time;
       cue(w,'damage',{id:e.id,target:e.type,mass:amount,x:e.x,y:e.y,r:e.r},'damage:'+e.id,.5);
     }
-    nudgeRival(w,p,e,normal);
   }
   bounded(w,p);
   w.enemies=w.enemies.filter(e=>e.mass>EPSILON);
@@ -939,10 +896,6 @@ function tick(w,input,dt) {
     if(isMajorEnemy(e))w.majorRemaining++;
   }
   const p=w.player;
-  if(distance(p,w.safePath[w.safePath.length-1])>5) {
-    w.safePath.push({x:p.x,y:p.y});
-    if(w.safePath.length>120) w.safePath.shift();
-  }
   updatePaintingProgress(w,dt);
   if(p.mass<=EPSILON) {w.status='lost';event(w,'lose');}
   else if(!w.tutorial && p.mass>w.largest && !w.majorRemaining && w.painting.nearlyComplete) {

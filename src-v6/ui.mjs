@@ -295,8 +295,10 @@ export function createUI(actions={}) {
     ended={won,seconds};putResult();
     if(won&&activeKind!=='tutorial'){
       const index=activeKind==='trial'?TRIAL.artworkIndex:activeIndex;
-      picture.width=POND_ARTWORKS[index].width;
-      picture.height=POND_ARTWORKS[index].height;
+      const {width,height}=POND_ARTWORKS[index];
+      scroll.dataset.axis=width>height?'horizontal':'vertical';
+      picture.width=width;
+      picture.height=height;
       picture.src=paintings[index];
       scroll.hidden=false;
       ending.classList.add('with-scroll');

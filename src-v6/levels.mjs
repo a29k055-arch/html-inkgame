@@ -18,7 +18,7 @@ export const LEVELS = POND_ARTWORKS.map((_,index)=>{
 
 export const TUTORIALS = [
   [words('移动与吞噬','移動と吸収','Move and absorb'), words('移动、停住、辨认淡蓝圈。','泳いだり止まったりしながら、吸収できる相手の水色の輪を見つけよう。','Steer, slow down and recognize an edible ring.')],
-  [words('敌人碰撞','敵との接触','Enemy contact'), words('观察两种敌人怎样交换或失去墨。','トゲ玉や黒い渦がぶつかると、墨の量はどう変わる？　近くで見てみよう。','See which encounters transfer ink and which wear both bodies down.')],
+  [words('敌人接触','敵との接触','Enemy contact'), words('观察两种敌人怎样交换或失去墨。','トゲ玉や黒い渦に触れると、墨の量はどう変わる？　近くで見てみよう。','See which encounters transfer ink and which wear both bodies down.')],
   [words('使用道具','アイテムの使い方','Use items'), words('先把游来的生物收入道具栏，再选择使用时机。','生き物を集めて、好きなタイミングで変身しよう。','Collect a creature, store it, then choose when to change.')],
   [words('喷墨','墨の吐き方','Jet ink'), words('向后喷墨可以推开对手。把墨留在荷叶上，等花开了再吃。','後ろに墨を吐いて相手を押そう。ハスの葉に墨をためると花が咲く。','Push a mote with your jet and regain ink from a blossom.')]
 ].map(([title,subtitle],index)=>({id:'tutorial-'+(index+1),kind:'tutorial',index,title,subtitle}));
@@ -96,6 +96,7 @@ function arrangeBanks(cfg,variant){
   for(const body of [cfg.player,...cfg.enemies,...cfg.leaves,...cfg.items,...cfg.drops]){
     if(mirrorX){body.x=cfg.width-body.x;if(body.vx)body.vx=-body.vx;}
     if(mirrorY){body.y=cfg.height-body.y;if(body.vy)body.vy=-body.vy;}
+    if(mirrorX!==mirrorY&&body.turnRate)body.turnRate=-body.turnRate;
     if(body.cornerBoss)body.cornerSlot=(body.y<cfg.height/2?'n':'s')+(body.x<cfg.width/2?'w':'e');
   }
   cfg.player.angle=mirrorX?Math.PI:0;
@@ -124,12 +125,31 @@ export function makeLevel(id, seed=1) {
   };
   const atOffset=(obj,x,y)=>({x:obj.x+x,y:obj.y+y});
   const leaf=(key,u,v,r,stored=0) => cfg.leaves.push({id:key,...point(u,v),r:r*1.2,stored,flowers:0});
-  const first=add('first-blue','spike',scaledMass(101),atOffset(cfg.player,145,12),{vy:9});
-  // Both choices and the first size reversal are readable on a tall phone.
-  // Place the red neighbour away from both paths until either meal is taken.
-  add('second-blue','hole',scaledMass(104),atOffset(cfg.player,186,-108),{vx:-3,vy:5});
-  const turn=flow==='pass'?[-128,-80]:flow==='hunt'?[-72,-156]:[32,-164];
-  add('opening-turn',flow==='pass'?'spike':'hole',scaledMass(163),atOffset(cfg.player,...turn));
+  // Demonstrate each current before the player needs to consult the minimap.
+  // Keep the first meal within the short edge of the two-notch closer view.
+  const reach=Math.round(2*Math.sqrt(start)*1.96+18);
+  const first=add('first-blue','spike',scaledMass(101),atOffset(cfg.player,reach,6));
+  const tide=flow==='tide',eddy=flow==='eddy',pass=flow==='pass';
+  const secondOffset=tide?[-reach,-6]:eddy?[-65,90]:pass?[18,-94]:[22,95];
+  const second=add('second-blue','hole',scaledMass(104),atOffset(cfg.player,...secondOffset));
+  if(tide){
+    first.vy=11;second.vy=-18;
+    first.homeRadius=second.homeRadius=85;
+  }else if(eddy){
+    first.vy=15;first.turnRate=.32;
+    second.vx=19;second.turnRate=-.28;
+  }else if(!pass){
+    first.vy=-7;second.vx=-8;
+  }
+  const turn=tide?[36,Math.max(90,reach+5)]:pass?[-88,68]:[-90,-85];
+  const neighbour=add('opening-turn',pass?'spike':'hole',scaledMass(163),atOffset(cfg.player,...turn));
+  // A slow forager gives the player time to claim either opening meal.
+  // It competes only for its side catch. Neither blue starter can be stolen.
+  const homeHunt=index===1||index===3;
+  if(homeHunt){
+    Object.assign(neighbour,{school:6,bankMajor:true,huntSpeed:25});
+    add('opening-prize','spike',scaledMass(122),atOffset(cfg.player,-252,-145),{school:6});
+  }
   leaf('near-leaf',.18,.59,72,15);
   if(index===1) leaf('crossing-leaf',.43+165/width,.50,77,14);
   else if(index>=2) leaf('crossing-leaf',index>=4?.545:.56,index===3?.71:.39,86,9);
@@ -137,8 +157,8 @@ export function makeLevel(id, seed=1) {
   if(index>=6) leaf('upper-shelter',.50,.16,115,18);
   if(index>=8) leaf('lower-shelter',.57,.86,138,14);
 
-  // Every gate admits the starting body by a long detour. The short way is
-  // measured between the two physical radii, not between texture edges.
+  // Pairs mark zones of contact damage. Crossing them carries a cost even
+  // though the player can swim through an enemy or across a leaf.
   function gate(key,u,v,a,b,gap,same=true,stagger=0) {
     const center=point(u,v);
     add(key+'-north','spike',a,atOffset(center,-stagger,-(2*Math.sqrt(rivalMass(a))+gap/2)));
@@ -146,7 +166,12 @@ export function makeLevel(id, seed=1) {
   }
   if(index===0) add('red-compare','hole',scaledMass(202),atOffset(cfg.player,178,146));
   if(index===1) gate('lotus-gate',.43,.50,scaledMass(180),scaledMass(265),128,false);
-  if(index===2) gate('twin-gate',.43,.47,scaledMass(260),scaledMass(380),15,true,4);
+  if(index===2){
+    gate('twin-gate',.43,.47,scaledMass(260),scaledMass(380),15,true,4);
+    // Let the two spikes meet on their own while the first catches are eaten.
+    enemies.at(-2).vy=2.2;
+    enemies.at(-1).vy=-1.8;
+  }
   if(index===3) {
     add('feeding-whirl','hole',scaledMass(210),point(.51,.44),{vx:11,vy:2});
     for(let i=0;i<8;i++) cfg.drops.push({id:'bay-drop-'+i,...point(.54+i*.006,.45+.014*Math.sin(i)),mass:4});
@@ -280,7 +305,7 @@ export function makeLevel(id, seed=1) {
   }
   add('leading-mote',index===5&&rng()<.5?'spike':'hole',leadMass,lead,{major:true});
   // A champion can dominate a bank but should never consume the entire
-  // growth ladder off screen. Once full, it deflects approaching wildlife.
+  // growth ladder off screen.
   const feedingLimit=Math.round((availableInk+rivalMass(leadMass))*.27);
   for(const enemy of enemies)enemy.feedingLimit=feedingLimit;
   // Shuffle eligible movers, preserving the deliberate first intercept and the gates.
@@ -294,7 +319,7 @@ export function makeLevel(id, seed=1) {
   // sentries and marked objectives are never targets for the hunting AI.
   const huntingOrder=[2,5,1,4,3,0];
   for(const e of movers){
-    if(e.bankMajor&&huntingOrder.indexOf(e.school)<hunters){
+    if(e.bankMajor&&huntingOrder.indexOf(e.school)<hunters-Number(homeHunt)){
       e.huntSpeed=24+index*1.8;e.homeRadius=0;
     }else if(flow==='eddy'&&(e.vx||e.vy)){
       e.turnRate=(e.school%2?-1:1)*(.12+.06*rng());

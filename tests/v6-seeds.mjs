@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {TRIAL_LADDER} from '../src-v6/trial-level.mjs';
 import {POND_ARTWORKS} from '../src-v6/artworks.mjs';
+import {createCamera} from '../src-v6/view.mjs';
 import {START_MASS} from '../src-v6/levels-scale.mjs';
 import {LEVELS, TUTORIALS, TRIAL, makeLevel} from '../src-v6/levels.mjs';
 import {createWorld,stepWorld} from '../src-v6/sim.mjs';
@@ -39,31 +40,43 @@ for(const lang of ['zh','ja','en']){
   assert.equal(new Set(LEVELS.map(m=>m.subtitle[lang])).size,LEVELS.length);
 }
 assert.ok(makeLevel('level-1').player.mass>2*makeLevel('level-18').player.mass);
-// The left-hand description promises an early passage. Measure between
-// physical rims, including any relocation needed to clear a leaf.
-for(const [level,name] of [[2,'lotus'],[3,'twin'],[5,'west'],[7,'west']]){
+// Check the selected current and first interactions at actual camera scale.
+for(const level of LEVELS){
   for(let seed=0;seed<4;seed++){
-    const w=makeLevel('level-'+level,seed);
-    const [a,b]=['north','south'].map(side=>w.enemies.find(e=>e.id===name+'-gate-'+side));
-    const opening=dist(a,b)-radius(a.mass)-radius(b.mass);
-    const diameter=radius(w.player.mass)*2;
-    if(level===3)assert.ok(opening<diameter,'twin gate should invite a push');
-    else assert.ok(opening>diameter+8,'no clear early passage on '+w.id);
-    if(level===2){
-      const catchMass=w.enemies.find(e=>e.id==='first-blue').mass;
-      assert.ok(opening>2*radius(w.player.mass+catchMass));
-      assert.ok(opening<2*radius(w.player.mass+2*catchMass));
+    const cfg=makeLevel(level,seed),p=cfg.player;
+    const pair=cfg.enemies.filter(e=>e.mass<p.mass);
+    for(const [width,height] of [[320,568],[568,320],[390,844],[844,390],[1440,900]]){
+      const camera=createCamera({clientWidth:width,clientHeight:height}).reset(cfg);
+      for(const e of pair){
+        const marginX=width/2-(Math.abs(e.x-camera.x)+radius(e.mass))*camera.scale;
+        const marginY=height/2-(Math.abs(e.y-camera.y)+radius(e.mass))*camera.scale;
+        assert.ok(marginX>0&&marginY>0,cfg.id+' clipped opening catch: '+e.id+' @ '+width+'×'+height);
+      }
     }
   }
 }
+const firstTide=makeLevel('level-1',0).enemies.slice(0,2);
+assert.ok(firstTide[0].vy*firstTide[1].vy<0);
+const race=makeLevel('level-2',0);
+assert.equal(race.enemies.filter(e=>e.huntSpeed).length,2);
+assert.ok(race.enemies.some(e=>e.huntSpeed&&dist(e,race.player)<140));
+const third=createWorld(makeLevel('level-3',0));
+const twins=third.enemies.filter(e=>e.id.startsWith('twin-gate-'));
+const original=twins.map(e=>e.mass);
+assert.equal(twins.length,2);
+for(let i=0;i<6;i++)stepWorld(third,{},1);
+assert.ok(twins.every((e,i)=>e.mass<original[i]),'the two spikes should meet and lose ink');
+const fourth=makeLevel('level-4',0);
+assert.equal(fourth.enemies.filter(e=>e.huntSpeed).length,2);
+assert.ok(fourth.enemies[0].turnRate*fourth.enemies[1].turnRate<0);
 // Check the strategies in motion, not just the text on the catalogue.
 const quiet=makeLevel('level-3').enemies;
 assert.ok(quiet.filter(e=>e.vx||e.vy).length<=quiet.length*.12);
-const tide=makeLevel('level-6').enemies.filter(e=>e.school!==undefined);
+const tide=makeLevel('level-10').enemies.filter(e=>e.school!==undefined);
 assert.ok(tide.some(e=>e.vx<0)&&tide.some(e=>e.vx>0));
 const eddy=makeLevel('level-8').enemies;
 assert.ok(eddy.some(e=>e.turnRate>0)&&eddy.some(e=>e.turnRate<0));
-for(const number of [4,9,10,12,14,16,17,18]){
+for(const number of [2,4,9,10,12,14,16,17,18]){
   const opening=makeLevel('level-'+number,1);
   const hunters=opening.enemies.filter(e=>e.huntSpeed);
   const w=createWorld(opening);

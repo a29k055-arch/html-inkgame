@@ -17,7 +17,7 @@ import {createWorld,stepWorld} from '../src-v6/sim.mjs';
   const w={width:6000,height:6000,player:{x:3000,y:3000,r:2*Math.sqrt(216),mass:216},largest:500};
   const projection=()=>lens.update(w).scale*w.player.r;
   lens.reset(w);const initial=projection();
-  assert.ok(initial*2/390>.14);
+  assert.ok(Math.abs(initial*2/390-4*Math.sqrt(216)/414*Math.exp(.384))<1e-8);
   w.player.mass=432;w.player.r=2*Math.sqrt(432);
   for(let i=0;i<200;i++)lens.update(w,1/60);
   assert.ok(Math.abs(projection()/initial-1)<.001);
@@ -144,6 +144,7 @@ for(const [width,height,barBottom] of [[1440,900,53],[390,844,43],[844,390,53]])
   const world={width:2500,height:1450,player:{x:520,y:710,r:20,vx:0,vy:0}};
   const camera=createCamera(view,{getBoundingClientRect:()=>({bottom:barBottom})});
   const base=camera.reset(world).scale;
+  assert.ok(Math.abs(base/(Math.min(width,height)/414)-Math.exp(.384))<1e-8,'Default follows two 120-unit wheel notches closer');
   let screen=camera.introduce(world,3);
   assert.ok(screen.scale>base*3 && screen.x===world.player.x && screen.y===world.player.y);
   let prior=screen.scale;
@@ -329,13 +330,15 @@ for(const mode of ['tap','hybrid']){
   const press=type=>send(surface,type,finger(97,3500,2100));
   press('pointerdown');press('pointerup');
   let stopped=false;
-  for(let i=0;i<120;i++){
+  for(let i=0;i<800;i++){
     const intent=controls.read();stepWorld(w,intent);
     if(intent.brake){stopped=true;break;}
   }
-  assert.ok(w.enemies[0].x>2100,'The larger rival gives way without opening the route');
-  assert.ok(stopped&&w.player.vx===0,mode+' cancels even though the blocker moves a little');
+  assert.equal(w.enemies[0].x,2100,'Crossing a larger rival cannot shove it aside');
+  assert.ok(w.player.mass<40000&&w.player.x>3400,mode+' passes through danger while losing ink');
+  assert.ok(stopped&&w.player.vx===0,mode+' stops at the released target');
   assert.deepEqual(controls.read(),rest);
+  w.player.x=1000;
   press('pointerdown');
   for(let i=0;i<35;i++){
     const intent=controls.read();assert.ok(intent.x>0&&!intent.brake,'Held steering stays in control');

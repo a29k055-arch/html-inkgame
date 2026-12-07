@@ -209,9 +209,9 @@ test('a shrinking player loses contact with a stationary black hole and can stee
   near(p.x,startX);assert.ok(p.mass<100 && p.mass>99);
   assert.ok(Math.hypot(p.x-hole.x,p.y-hole.y)>p.r+hole.r);
   const resting=hole.mass;tick(w,{},.8);near(hole.mass,resting);
-  tick(w,{x:1},1);assert.ok(hole.mass>resting+5);
+  tick(w,{x:1},.4);assert.ok(hole.mass>resting+5);
   near(100-p.mass,hole.mass-225);
-  tick(w,{x:-1},.2);
+  tick(w,{x:-1},.75);
   const afterRetreat=hole.mass,lastContact=hole.absorption.lastAt;
   tick(w,{},.75);near(hole.mass,afterRetreat);near(lastContact,hole.absorption.lastAt);
   assert.ok(w.time-lastContact>.7);
@@ -390,7 +390,7 @@ test('30, 60 and 120 Hz replays agree',()=>{
   return [w.player.mass,w.player.x,w.player.y,w.drops.length,w.time];}
  const expected=run(60);for(const hz of [30,120])run(hz).forEach((v,i)=>near(v,expected[i]));
 });
-test('fish reverts in a narrow passage without clipping the blockers',()=>{
+test('fish reverts in place between rivals and contact damage resumes',()=>{
  const w=base();activate(w,'fish');
  spawnEnemy(w,{type:'spike',mass:225,x:600,y:352.5});
  spawnEnemy(w,{type:'hole',mass:225,x:600,y:447.5});
@@ -398,10 +398,11 @@ test('fish reverts in a narrow passage without clipping the blockers',()=>{
  for(let i=0;i<180;i++)tick(w,{x:Math.max(-1,Math.min(1,(600-w.player.x)*.025-w.player.vx*.003))},1/60);
  tick(w,{},.6);
  assert.ok(Math.abs(w.player.x-600)<2.5);near(w.player.r,17);
- tick(w,{},11);
- assert.equal(w.player.form,'ink');near(w.player.r,20);
- assert.ok(w.player.x<596);
- for(const e of w.enemies)assert.ok(Math.hypot(e.x-w.player.x,e.y-w.player.y)>=e.r+w.player.r-.5);
+ const x=w.player.x;
+ tick(w,{},8.6);
+ assert.equal(w.player.form,'ink');near(w.player.x,x,.1);
+ assert.ok(w.player.mass<100);near(w.player.r,radius(w.player.mass));
+ for(const e of w.enemies)assert.ok(Math.hypot(e.x-w.player.x,e.y-w.player.y)<e.r+w.player.r);
 });
 test('leaf edge protects the player, outside jet deposits only once, full leaf spills',()=>{
  const w=base({leaves:[{x:427,y:400,r:75}],enemies:[{x:532,y:400,type:'hole',mass:225}]});
@@ -586,47 +587,73 @@ test('level-specific absorption duration scale preserves the ink ledger',()=>{
   tick(w,{},.3);near(w.player.mass+w.enemies[0].mass,140);return w.player.mass-100;};
  near(sample(1),2*sample(2));
 });
-test('inking rivals keep a solid core in deep overlap, at speed and at a shore',()=>{
- const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)-(a.r+b.r-.25*Math.min(a.r,b.r));
+test('crossing bodies exchange ink without displacement, including fast sweeps and shore contact',()=>{
  for(const mass of [64,225]){
   const w=base({enemies:[{type:'hole',x:508,y:400,mass}]});
   const e=w.enemies[0];const before=w.player.mass;
-  for(let i=0;i<18;i++){tick(w,{x:1},1/60);assert.ok(gap(w.player,e)>-1e-6);}
+  tick(w,{x:1},.3);
+  assert.ok(w.player.x>e.x);near(e.x,508);
   assert.equal(w.player.mass>before,mass<before);
+  near(w.player.mass+e.mass,before+mass);
  }
- const shore=base({player:{x:20,y:400,mass:100},enemies:[{x:25,y:400,mass:225}]});
- tick(shore,{},1/60);assert.ok(gap(shore.player,shore.enemies[0])>-1e-6);
+ const shore=base({player:{x:20,y:400,mass:100},enemies:[{x:34,y:400,mass:225}]});
+ tick(shore,{x:-1},1/60);
+ assert.ok(shore.player.x>=shore.player.r-1e-6);near(shore.enemies[0].x,34);
  for(const x of [390,475]){
   const w=base({enemies:[{type:'hole',x,y:400,mass:225,vx:9000}]});
   tick(w,{},1/60);const e=w.enemies[0];
-  assert.ok(w.player.x>e.x && gap(w.player,e)>-1e-6);
+  near(w.player.x,500);near(e.x,x+150);near(w.player.mass,100-19/60);
  }
- const w=base({enemies:[{id:'swift',x:650,y:350,mass:64,vx:13200},{id:'still',type:'hole',x:750,y:350,mass:144}]});
- tick(w,{},1/60);
- const [a,b]=w.enemies;
- assert.ok(a.x<b.x && gap(a,b)>-1e-6 && a.mass<64 && b.mass>144);
- const pair=[...w.contacts.values()].find(c=>c.wildA===a && c.wildB===b);
- assert.ok(pair.transferred>0);
+ for(const feedingLimit of [undefined,120]){
+  const w=base({enemies:[{id:'swift',x:650,y:350,mass:64,vx:13200,feedingLimit},
+    {id:'still',type:'hole',x:750,y:350,mass:144,feedingLimit}]});
+  tick(w,{},1/60);
+  const [a,b]=w.enemies;
+  near(a.x,870);near(a.vx,13200);near(b.x,750);near(b.vx,0);
+  const transfer=feedingLimit?0:64*.19/60;
+  near(a.mass,64-transfer);near(b.mass,144+transfer);
+ }
 });
-test('swimming through a narrow gap gently pushes both rivals apart without cancelling damage',()=>{
- const cross=mass=>{
+test('a narrow passage drains ink without shoving either rival',()=>{
+ for(const mass of [225,1600]){
   const r=radius(mass),gap=22;
   const w=base({player:{x:480,y:400,mass:100},enemies:[
    {type:'hole',x:560,y:400-r-gap/2,mass},
    {type:'hole',x:560,y:400+r+gap/2,mass}
   ]});
-  const [a,b]=w.enemies,initialGap=b.y-a.y;
+  const [a,b]=w.enemies;
   tick(w,{x:1},2);
-  assert.ok(w.player.x>620,'Player can swim through the narrow passage');
-  assert.ok(a.y<400-r-gap/2&&b.y>400+r+gap/2,'Both rivals yield outwards');
-  assert.ok(w.player.mass<100,'Contact still drains the player');
+  assert.ok(w.player.x>620);
+  near(a.y,400-r-gap/2);near(b.y,400+r+gap/2);
+  near(a.x,560);near(b.x,560);near(Math.hypot(a.kickX,a.kickY,b.kickX,b.kickY),0);
+  assert.ok(w.player.mass<100);
   near(w.player.mass+a.mass+b.mass,100+2*mass);
-  const separation=b.y-a.y-initialGap;
-  tick(w,{},2);
-  assert.ok(Math.hypot(a.kickX,a.kickY)<1&&Math.hypot(b.kickX,b.kickY)<1);
-  return separation;
- };
- assert.ok(cross(225)>cross(1600),'Heavier rivals are harder to move');
+ }
+});
+test('both abilities push at every scale and lose only 30% against enormous rivals',()=>{
+ function launch(mass,form,ratio){
+  const w=base({width:50000,height:50000,player:{x:25000,y:25000,mass}});
+  if(form)activate(w,form);
+  tick(w,{action:true},1/60);
+  const shot=w.shots[0],targetMass=shot.launchMass*ratio;
+  const d=radius(targetMass)+1;
+  const e=spawnEnemy(w,{x:shot.x+shot.dx*d,y:shot.y+shot.dy*d,type:'hole',mass:targetMass});
+  tick(w,{},1/60);
+  assert.ok(w.events.some(ev=>ev.type==='push'&&ev.source===shot.type));
+  const along=e.kickX*shot.dx+e.kickY*shot.dy;
+  const impulse=along*Math.exp(1.45/60);
+  assert.ok(impulse>=Math.min(240,1.5*(form?2900:shot.thrust)/Math.max(10,targetMass))-1e-6);
+  return impulse;
+ }
+ for(const form of [null,'fish','dragon']){
+  for(const mass of [216,300000]){
+   const peer=launch(mass,form,1);
+   near(launch(mass,form,2),peer);
+   near(launch(mass,form,4),peer*.9);
+   near(launch(mass,form,16),peer*.7);
+   near(launch(mass,form,64),peer*.7);
+  }
+ }
 });
 test('size advantage rapidly clears small rivals without changing their ink or restoring it twice',()=>{
  const duration=ratio=>{

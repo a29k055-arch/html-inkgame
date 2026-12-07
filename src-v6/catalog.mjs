@@ -4,7 +4,7 @@ import {POND_ARTWORKS,orientationTip} from './artworks.mjs';
 import {LEVELS,TUTORIALS,TRIAL} from './levels.mjs';
 
 const copy = {
-  zh:{index:'选画',tutorial:'教学关卡',tutorialInfo:'从认出自己的墨滴开始，依次练习移动与吞噬、敌人碰撞、使用道具和喷墨。',enter:'进入画作',back:'返回目录',locked:'完成前置关卡后开启',upcoming:'制作中',painting:'画作',done:'已完成',preview:'画作预览'},
+  zh:{index:'选画',tutorial:'教学关卡',tutorialInfo:'从认出自己的墨滴开始，依次练习移动与吞噬、接触不同敌人、使用道具和喷墨。',enter:'进入画作',back:'返回目录',locked:'完成前置关卡后开启',upcoming:'制作中',painting:'画作',done:'已完成',preview:'画作预览'},
   ja:{index:'絵を選ぶ',tutorial:'チュートリアル',tutorialInfo:'泳ぎながら、敵の吸収、アイテムでの変身、墨の吐き方を順に試してみよう。',enter:'絵に入る',back:'一覧に戻る',locked:'前のステージをクリアすると解放されます',upcoming:'準備中',painting:'ステージ',done:'クリア済み',preview:'絵のプレビュー'},
   en:{index:'Choose a painting',tutorial:'Tutorial',tutorialInfo:'Find your ink drop, then try swimming, absorbing, meeting rivals, using items and jetting ink.',enter:'Enter painting',back:'Back to the scroll',locked:'Complete the previous painting to unlock.',upcoming:'Coming soon',painting:'Painting',done:'Completed',preview:'Painting preview'}
 };

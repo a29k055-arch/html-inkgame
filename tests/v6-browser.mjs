@@ -707,6 +707,8 @@ async function endToNextPainting(endpoint) {
     assert.equal(await js(q(card(1))+'.dataset.locked'),'true','Completing experience must not unlock the second painting.');
     await click(card(0));await click('#start');
     await waitScroll();
+    assert.equal(await js(q('#end-scroll')+'.dataset.axis'),'vertical','The portrait painting unrolls downwards');
+    assert.ok(await js('(()=>{const p=document.querySelector("#end-painting");return p.naturalHeight>p.naturalWidth&&Math.abs(p.clientWidth/p.clientHeight-p.naturalWidth/p.naturalHeight)<.02})()'),'The hanging scroll preserves the artwork proportions');
     assert.ok(await js(q('#end-note')+'.textContent.includes("02")'));
     await click('#end-scroll');
     await until(()=>js(q('#paintingView')+'?.dataset.phase==="interactive"'),'full painting inspection',25000);

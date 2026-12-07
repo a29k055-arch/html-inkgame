@@ -18,6 +18,7 @@ export function drawPlant(c,item){
   if(!im?.complete||!im.naturalWidth)return;
   const [cx,cy,diameter]=anchors[item.kind][variant],scale=item.renderSize/diameter;
   c.translate(item.x,item.y);
-  if(item.rotation)c.rotate(item.rotation);
+  // Preserve the painted viewing angle; only mirror left-to-right.
+  if(item.flipX)c.scale(-1,1);
   c.drawImage(im,-cx*scale,-cy*scale,im.naturalWidth*scale,im.naturalHeight*scale);
 }

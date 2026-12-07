@@ -1,3 +1,4 @@
+import {wheelZoomFactor} from './levels-scale.mjs';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function createInput({canvas, actionButton, joystick, stick, active, zoom, targetAt, getPlayer}) {
@@ -163,7 +164,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
     if (!active()) return;
     e.preventDefault();
     const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);
-    zoom(Math.exp(-clamp(delta,-360,360)*.0016),e.clientX,e.clientY);
+    zoom(wheelZoomFactor(delta),e.clientX,e.clientY);
   },{passive:false});
   actionButton.addEventListener('pointerdown',e=>{
     if (!active() || actionPointer!==null || e.button!==0) return;

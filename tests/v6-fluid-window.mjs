@@ -74,7 +74,7 @@ try{
     // Sample the retreating flank of the live drop under left-bank pressure.
     const flankX=midX+Math.round(sf.canvas.height*.07*.76);
     const normalFlank=readStandard(flankX,midY)[3];
-    sf.bankSqueeze={scale:[.83,1.14],shift:[-.17,0]};sf.draw();
+    sf.bankSqueeze={bulge:1.065,shift:[-.30,0]};sf.draw();
     const squeezedFlank=readStandard(flankX,midY)[3];
     sf.bankSqueeze=null;
     sf.livingForm='fish';sf.draw();const fishCore=readStandard(midX,midY);

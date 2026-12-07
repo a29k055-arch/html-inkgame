@@ -1,4 +1,5 @@
 import {constrainPlayerPoint} from './sim.mjs';
+import {openingSpan} from './levels-scale.mjs';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const cameraMass=p=>p.mass>0?p.mass:(p.r/2)**2;
 // Cubic Bézier with control points (⅓,0) and (⅔,1). Its x-coordinate is time.
@@ -19,10 +20,8 @@ export function createCamera(canvas,meter=null) {
       cachedWidth=width;cachedHeight=height;
     }
     const overview=Math.min((width-12)/w.width,(height-top-9)/w.height);
-    // A normal opening ink drop spans ~14% of the short side. Keep a view
-    // of neighbouring targets on the sparse maps with a larger opening mass.
-    const framing=Math.max(414,homeRadius*10.5);
-    return {width,height,overview,initial:Math.max(overview,Math.min(width,height)/framing)};
+    // Keep the closer framing after every change of mass, including a restart.
+    return {width,height,overview,initial:Math.max(overview,Math.min(width,height)/openingSpan(homeRadius))};
   }
   function travel(duration,hold=0){
     motion={from:{...camera},elapsed:0,duration,hold};
@@ -107,7 +106,9 @@ export function createCamera(canvas,meter=null) {
   }
   function introduce(w,duration=3){
     const {initial,width,height}=ranges(w);
-    const start=clamp(Math.min(width,height)*.145/(Math.max(1,w.player.r)*initial),3.3,9);
+    // The arrival close-up must still fit the biggest starting drop.
+    const span=Math.min(width,height)/(Math.max(1,w.player.r)*initial);
+    const start=Math.max(1,Math.min(span*.32,clamp(span*.145,3.3,9)));
     zoomRatio=start;update(w);zoomRatio=1;
     travel(Math.max(.01,duration*.86),duration*.14);return camera;
   }

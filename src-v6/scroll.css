@@ -36,8 +36,16 @@
   background:none;cursor:zoom-in;touch-action:manipulation;
 }
 #end-scroll:focus-visible {outline:2px solid #91774d;outline-offset:3px;border-radius:5px}
-.scroll-mount {
+.scroll-frame {
   position:relative;
+  display:block;max-width:100%;min-width:0;
+  --roll-time:1.65s;
+  --roll-ease:cubic-bezier(.36,.04,.19,1);
+  --rod-grain:to bottom;
+  --rod-axis:to right;
+}
+.scroll-mount {
+  display:block;
   box-sizing:border-box;
   padding:calc(2 * var(--hem)) var(--hem);
   max-width:100%;
@@ -46,14 +54,22 @@
     linear-gradient(#ab9c77,#d8c99e 7%,#e6d8b1 50%,#d4c497 94%,#a39874);
   box-shadow:inset 0 0 0 1px #80663844,0 10px 22px #4436212e;
 }
-.scroll-mount::before,.scroll-mount::after {
-  content:"";position:absolute;inset-inline:-13px;top:-6px;height:11px;border-radius:3px;
+.scroll-frame::before,.scroll-frame::after {
+  content:"";position:absolute;z-index:1;inset-inline:-13px;top:0;height:11px;
+  transform:translateY(-50%);border-radius:3px;pointer-events:none;
   background:
-    linear-gradient(#211607a6,transparent 33%,#fff3 45%,transparent 57%,#160c00b5),
-    linear-gradient(to right,#392c21 9px,#d7b366 9px 12px,#836544 12px calc(100% - 12px),#d7b366 calc(100% - 12px) calc(100% - 9px),#392c21 calc(100% - 9px));
+    linear-gradient(var(--rod-grain),#211607a6,transparent 33%,#fff3 45%,transparent 57%,#160c00b5),
+    linear-gradient(var(--rod-axis),#392c21 9px,#d7b366 9px 12px,#836544 12px calc(100% - 12px),#d7b366 calc(100% - 12px) calc(100% - 9px),#392c21 calc(100% - 9px));
   box-shadow:0 2px 3px #29221840;
 }
-.scroll-mount::after {top:auto;bottom:-6px;height:13px}
+.scroll-frame::after {top:100%;height:13px}
+[data-axis=horizontal] .scroll-frame {--rod-grain:to right;--rod-axis:to bottom}
+[data-axis=horizontal] .scroll-mount {padding:var(--hem) calc(2 * var(--hem))}
+[data-axis=horizontal] .scroll-frame::before,
+[data-axis=horizontal] .scroll-frame::after {
+  inset:-11px auto -11px 100%;width:11px;height:auto;transform:translateX(-50%);
+}
+[data-axis=horizontal] .scroll-frame::after {left:0;width:13px}
 #end-painting {
   display:block;width:auto;height:auto;max-width:100%;max-height:var(--art-h);
   box-shadow:0 0 0 1px #775a334d,0 0 0 4px #fff8de9e;
@@ -66,11 +82,20 @@
 #paintingView::backdrop {background:#e7dfcc;backdrop-filter:none}
 #paintingBar button {padding:10px 12px}
 @media (prefers-reduced-motion:no-preference) {
-  #ending[open] .scroll-mount {animation:unroll-art .62s cubic-bezier(.25,.8,.35,1) both}
-  @keyframes unroll-art {
-    from {opacity:0;clip-path:inset(-12px -24px 80%)}
-    to {opacity:1;clip-path:inset(-30px -40px -40px)}
+  /* Keep the moving roller on the reveal edge. Never stretch the picture. */
+  #ending[open] .scroll-frame {animation:scroll-arrive .32s ease-out both}
+  #ending[open] .scroll-mount,
+  #ending[open] .scroll-frame::after {
+    animation:unroll-down var(--roll-time) var(--roll-ease) .08s both;
   }
+  #ending[open] .scroll-frame::after {animation-name:rod-down}
+  #ending[open] [data-axis=horizontal] .scroll-mount {animation-name:unroll-left}
+  #ending[open] [data-axis=horizontal] .scroll-frame::after {animation-name:rod-left}
+  @keyframes scroll-arrive {from {opacity:0} to {opacity:1}}
+  @keyframes unroll-down {from {clip-path:inset(-24px -32px 100%)} to {clip-path:inset(-24px -32px 0)}}
+  @keyframes rod-down {from {top:0} to {top:100%}}
+  @keyframes unroll-left {from {clip-path:inset(-32px -24px -32px 100%)} to {clip-path:inset(-32px -24px -32px 0)}}
+  @keyframes rod-left {from {left:100%} to {left:0}}
 }
 @media (orientation:portrait), (max-width:500px) {
   #ending.with-scroll .panel {

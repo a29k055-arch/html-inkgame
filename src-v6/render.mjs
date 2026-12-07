@@ -7,7 +7,7 @@ import {createEnemyArt} from './enemy-art.mjs';
 import {createGround,createPondInk} from './pond-ink.mjs';
 import {defaultQuality,qualityLevel,profile} from './preferences.mjs';
 import {lightInk,simpleAnimals,prepareLightDragon} from './light-ink.mjs';
-import {applyBankSqueeze,drawSpiritEyes,updateBankSqueeze} from './spirit-eyes.mjs';
+import {applyBankSqueeze,drawBankChords,drawSpiritEyes,updateBankSqueeze} from './spirit-eyes.mjs';
 
 const TAU=Math.PI*2;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -180,7 +180,10 @@ function drawPond(renderer,arena,w,npcs,effects,art,settings,transfers){
     if(hero.outgoingPaint)paintCreature(hero.outgoingPaint);
     if(hero.form)npcs.drawPlayer(c,hero);
     else drawSpiritEyes(c,hero,w.time);
-    if(settings.showRim){c.save();c.globalAlpha*=settings.rimOpacity;drawPlayerRim(c,w.player,z);c.restore();}
+    if(settings.showRim){
+      c.save();c.globalAlpha*=settings.rimOpacity;
+      drawPlayerRim(c,w.player,z);drawBankChords(c,hero,z);c.restore();
+    }
     if(hero.squeeze)c.restore();
   };
   c.clearRect(0,0,renderer.viewW,renderer.viewH);c.fillStyle='#e7dfcc';
@@ -321,7 +324,7 @@ export function createRenderer(canvas) {
     if(hero.outgoingPaint)animals.unshift(hero.outgoingPaint);
     const plants=[];
     for(const l of w.leaves) {
-      plants.push({x:l.x,y:l.y,r:l.r,renderSize:l.r*2.1,kind:'leaf',variant:l.variant});
+      plants.push({x:l.x,y:l.y,r:l.r,renderSize:l.r*2.1,kind:'leaf',variant:l.variant,flipX:l.flipX});
       for(const f of l.flowers)plants.push({...f,renderSize:f.r*2.45,kind:'flower'});
     }
     for(const f of w.detachedFlowers||[])plants.push({...f,renderSize:f.r*2.45,kind:'flower'});
