@@ -126,6 +126,34 @@ test('dragon straightens at speed and lets the tail follow a corner for both pla
     }
   }
 });
+test('fish and dragon respond to rapid reversals without yaw chatter, body folds or local translation',()=>{
+  for(const [species,id,limit,acceleration] of [['fish','fish_04',5.6,75],['dragon','dragon_04',4.25,52]]){
+    const rig=JSON.parse(readFileSync(new URL('../previews/creature-rig/'+id+'/rig.json',import.meta.url),'utf8'));
+    const w=base({width:10000,height:10000});activate(w,species);
+    const c=new InkCreature(rig,{length:100,speed:100}),actor={id:'human',aim:{x:1,y:0}};
+    c.v5PlayerDetail=species==='dragon';steerCreature(c,actor);
+    let previousRate=0;
+    for(let i=0;i<300;i++){
+      const target=i<25?0:i<100?Math.PI+(i%2?.015:-.015):i<160?Math.PI/2:i<220?-Math.PI/2:0;
+      const p=w.player,old=p.angle;
+      tick(w,{x:Math.cos(target),y:Math.sin(target)},1/60);
+      const rate=(p.angle-old)*60;
+      assert.ok(Math.abs(rate)<=limit+1e-7);assert.ok(Math.abs(rate-previousRate)<=acceleration/60+1e-7);
+      previousRate=rate;
+      actor.aim={x:Math.cos(p.angle),y:Math.sin(p.angle)};
+      c.setInput(actor.aim.x,actor.aim.y);c.update(1/60);
+      near(c.x,0);near(c.y,0);
+      let prior;
+      for(let j=1;j<c.pose.length;j++){
+        const [x,y]=c.pose[j],a=c.pose[j-1],theta=Math.atan2(y-a[1],x-a[0]);
+        if(prior!==undefined)assert.ok(Math.abs(Math.atan2(Math.sin(theta-prior),Math.cos(theta-prior)))<=6.4/(c.pose.length-1)+1e-6);
+        prior=theta;
+      }
+      if(i===99)assert.ok(Math.cos(p.angle)<-.98,'Responsive completion of a 180-degree turn');
+    }
+    assert.ok(Math.cos(c.heading)>.97,'Rendered head catches up with the last turn');
+  }
+});
 test('distant straight swimmers use animated frames, turns use the articulated rig',()=>{
   const painter=Object.create(HeadFirstPainter.prototype);
   painter.clock=.54;painter.camera={scale:.28};

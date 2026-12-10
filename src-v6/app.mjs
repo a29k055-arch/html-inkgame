@@ -31,7 +31,7 @@ const ui=createUI({
   onNextTutorial:()=>advanceTutorial(false),
   onUseItem:slot=>{
     if(!running())return;
-    if(useItem(world,slot)){input.blockAction();hudAt=0;}
+    if(useItem(world,slot)){input.blockAction();hudAt=0;refresh(true);}
   },
   onPause:paused=>{if(paused)fullscreen.leave();else fullscreen.enter(fullScreenPreference);feedback.suspend();input.reset();accumulator=0;previous=0;readStamp=null;paintElapsed=0;nextPaint=0;if(!paused)scheduleFrame();},
   onLanguage:lang=>{opening?.setLanguage(lang);lastHint='';hudAt=0;},

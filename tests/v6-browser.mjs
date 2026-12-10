@@ -16,6 +16,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 const rootFlag=process.argv.indexOf('--site-root');
 const root=path.resolve(rootFlag<0?'dist-pages':process.argv[rootFlag+1]);
 const sourceMode=process.argv.includes('--source');
+const touchOnly=process.argv.includes('--touch-only');
 const chrome=[process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/chromium',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(f=>f && existsSync(f));
 if(!chrome) throw new Error('Install a Chromium browser or set CHROME_BIN.');
@@ -365,6 +366,37 @@ async function exercise(endpoint,mobile) {
       // This exercises Safari detection and real touch dismissal in Chromium.
       // It does not claim to emulate the WebKit rendering engine.
       await rpc('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'});
+      // Real secondary pointer, not a scripted click. Use production input,
+      // skill binding and inventory alongside the normal packaged-game test.
+      await rpc('Page.navigate',{url:base+'__qa__/device.html'});
+      await until(()=>js("location.pathname.endsWith('device.html') && !!document.querySelector('canvas')"),'multitouch fixture');
+      await js(`(async()=>{
+        const {createInput,bindSkillSlot}=await import(new URL('src-v6/input.mjs',document.baseURI));
+        const {createWorld,useItem}=await import(new URL('src-v6/sim.mjs',document.baseURI));
+        document.body.innerHTML='<div id="field" style="touch-action:none"><canvas style="position:fixed;inset:0;width:100vw;height:100vh;touch-action:none"></canvas><button id="action" style="position:fixed;right:12px;bottom:12px">Jet</button><div id="inventory" style="position:fixed;right:20px;bottom:100px"><button id="slot" style="width:65px;height:65px;touch-action:none">Skill</button></div><div id="joystick" hidden><i id="stick"></i></div></div>';
+        const w=createWorld({tutorial:true,spawnItems:false,player:{x:500,y:500,mass:216}});
+        w.player.inventory.push({type:'fish'},{type:'dragon'});
+        const q=id=>document.getElementById(id);Object.assign(q('joystick').style,{position:'fixed',width:'128px',height:'128px',pointerEvents:'none'});
+        const input=createInput({canvas:document.querySelector('canvas'),actionButton:q('action'),joystick:q('joystick'),stick:q('stick'),active:()=>true,zoom:()=>{},getPlayer:()=>w.player});
+        input.setMode('stick');bindSkillSlot(q('slot'),()=>{useItem(w,0);input.blockAction();});
+        window.__skillTouch=()=>({control:input.read(),form:w.player.form,items:w.player.inventory.length});
+        window.__hybrid=()=>input.setMode('hybrid',false);
+      })()`);
+      const point={x:70,y:320,id:1},moving={x:147,y:320,id:1},skill={x:338,y:711,id:2};
+      await touch('touchStart',[point]);await touch('touchMove',[moving]);
+      assert.ok((await js('window.__skillTouch()')).control.x>.9);
+      await touch('touchStart',[moving,skill]);
+      const during=await js('window.__skillTouch()');
+      assert.equal(during.form,'fish','Second finger activates the skill before either finger is released');
+      assert.equal(during.items,1);assert.ok(during.control.x>.9,'Steering finger retains ownership');
+      await touch('touchEnd',[]);
+      const ended=await js('window.__skillTouch()');assert.equal(ended.items,1,'No compatibility click consumes a second item');
+      assert.equal(ended.control.x,0);
+      await js('window.__hybrid()');await touch('touchStart',[point]);await touch('touchMove',[moving]);
+      await touch('touchStart',[moving,skill]);const hybrid=await js('window.__skillTouch()');
+      assert.equal(hybrid.form,'dragon');assert.equal(hybrid.items,0);assert.ok(hybrid.control.x>.9,'Hybrid control keeps its steering finger too');
+      await touch('touchEnd',[]);console.log('Real two-finger skill and independent steering passed in stick and hybrid modes.');
+      if(touchOnly){assert.deepEqual(problems,[]);return {multitouch:'passed'};}
     }
     await watchLoading(rpc);
     await rpc('Page.navigate',{url:base+(mobile?'v6/':'v6.html')});
@@ -747,6 +779,8 @@ async function endToNextPainting(endpoint) {
   }finally {await close();}
 }
 try{
+  if(touchOnly){console.log(await withBrowser(endpoint=>exercise(endpoint,true)));}
+  else{
   const cases=[];
   for(const mobile of [false,true]){
     console.log('Exercising '+(mobile?'touch':'mouse')+' from the shipped cover.');
@@ -864,6 +898,7 @@ try{
   }
   console.log(JSON.stringify({chrome:chromeVersion,cases,finish,
     v5:oldCover||'skipped (source checkout)'},null,2));
+  }
 }finally{
   srv.closeAllConnections();srv.close();
 }

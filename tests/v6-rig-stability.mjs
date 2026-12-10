@@ -48,6 +48,24 @@ for(const tailLength of [70,60,40,32,70,82]){
 }
 console.log('V6 stable rig envelope: full rotation, mesh-order invariance, 120 compact/extended poses and physical growth passed.');
 
+// Oscillating body envelopes may not move the head reference or pump its
+// scale. The anchor is a fixed offset rotated by the leading heading.
+for(const species of ['fish','dragon']){
+  const c={pose:[],time:0,x:0,y:0,heading:0};
+  const r={creature:c,fitRadius:60,stableAnchor:{x:-24,y:3}};
+  actor.r=100;
+  for(let i=0;i<240;i++){
+    c.heading=i*.043;c.time=i/60;
+    c.v6Geometry={pose:c.pose,time:c.time,x:25*Math.sin(i),y:18*Math.cos(i),r:35+40*Math.abs(Math.sin(i))};
+    if(species==='dragon')c.v6Geometry.front={x:10*Math.sin(i),y:9,r:50};
+    HeadFirstPainter.prototype.configure(r,actor);
+    const cs=Math.cos(c.heading),sn=Math.sin(c.heading);
+    near(r.anchor.x*cs+r.anchor.y*sn,-24);near(-r.anchor.x*sn+r.anchor.y*cs,3);
+    near(r.scale,97/60);
+  }
+}
+console.log('Fish and dragon head anchor remains invariant through 480 envelope changes.');
+
 const pond={width:1000,height:700};
 for(const fps of [30,45,60,120]){
   const hero={x:120,y:350,r:100,facePitch:1.22,faceBearing:Math.PI};

@@ -7,6 +7,7 @@ import {PondPaintingView} from './painting-view.mjs';
 import {LEVELS, TUTORIALS, TRIAL} from './levels.mjs';
 import {StartTransition, START_TRANSITIONS} from '../src-v5/ink/start-transitions.js';
 import {fadeLessonScene} from './lesson-scenes.mjs';
+import {bindSkillSlot} from './input.mjs';
 
 const artwork = n => new URL('./art/paintings/' + n + '.webp',import.meta.url).href;
 export const paintings = POND_ARTWORKS.map(a=>artwork(a.id));
@@ -129,7 +130,8 @@ export function createUI(actions={}) {
   function makeSlots(){
     for(let i=0;i<3;i++){
       const el=document.createElement('button');el.type='button';el.className='slot';el.disabled=true;el.hidden=true;
-      el.addEventListener('click',()=>actions.onUseItem?.(i));$('inventory').append(el);slots.push(el);
+      bindSkillSlot(el,()=>actions.onUseItem?.(i));
+      $('inventory').append(el);slots.push(el);
     }
   }
   function localize(){

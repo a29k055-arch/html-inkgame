@@ -1,6 +1,21 @@
 import {wheelZoomFactor} from './levels-scale.mjs';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+export function bindSkillSlot(el,use){
+  // A secondary touch may never receive a compatibility click when the
+  // movement finger has cancelled the native touch gesture.
+  let lastDirect=-Infinity;
+  el.addEventListener('pointerdown',event=>{
+    if(el.disabled||el.hidden||event.button!==0||!['touch','pen'].includes(event.pointerType))return;
+    event.preventDefault();event.stopPropagation();lastDirect=performance.now();use();
+  });
+  el.addEventListener('click',event=>{
+    if(el.disabled||el.hidden||event.pointerType==='touch'||event.pointerType==='pen'||event.sourceCapabilities?.firesTouchEvents||
+      (event.detail!==0&&performance.now()-lastDirect<750))return;
+    use();
+  });
+}
+
 export function createInput({canvas, actionButton, joystick, stick, active, zoom, targetAt, getPlayer}) {
   const pointers = new Map();
   const keys = new Set();
@@ -45,7 +60,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
   // touch gesture before a browser can interpret a held finger as a callout.
   // Tap-only HUD buttons retain their native click and keyboard activation.
   const cancelNativeTouch=e=>{if(active()&&e.cancelable)e.preventDefault();};
-  for(const surface of [canvas,actionButton,field.querySelector?.('#mapWrap')]){
+  for(const surface of [canvas,actionButton,field.querySelector?.('#mapWrap'),field.querySelector?.('#inventory')]){
     surface?.addEventListener('touchstart',cancelNativeTouch,{passive:false,capture:true});
   }
   function destinationAt(point){

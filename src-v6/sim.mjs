@@ -2,6 +2,7 @@
 import {resolveLivingRig} from '../src-v5/game/living-rigs.js';
 import {START_MASS,openingSpan} from './levels-scale.mjs';
 import {rivalIntent,wildlifeHeading} from './rival-ai.mjs';
+import {smoothYawRate} from './dragon-turn.mjs';
 import {createFoodField,visibleFood,removeFood,regrowFood,MAX_FIELD_RADIUS,looseFoodRadius} from './food-field.mjs';
 import {createPaintingProgress,updatePaintingProgress} from './painting-progress.mjs';
 
@@ -361,6 +362,7 @@ function shoot(w,type,mass=0,growth=0) {
 }
 function changeForm(w,item) {
   const p=w.player;
+  p.turnVelocity=0;
   p.activeItem=item;
   p.form=item?.type ?? 'ink'; p.formTime=forms[p.form] ?? 0;
   syncPlayer(p);
@@ -394,13 +396,19 @@ function playerStep(w,input,dt) {
   const requested=len>EPSILON?Math.atan2(iy,ix):p.angle;
   const currentSpeed=Math.hypot(p.vx,p.vy);
   const animal=p.form!=='ink';
-  const turnRate=p.form==='turtle'?1.45:p.form==='fish'?4.45:p.form==='dragon'?3.5:4.8;
+  const turnRate=p.form==='turtle'?1.45:p.form==='fish'?5.6:p.form==='dragon'?4.25:4.8;
+  const smoothTurn=p.form==='fish'||p.form==='dragon';
+  const turnToward=target=>{
+    const error=Math.atan2(Math.sin(target-p.angle),Math.cos(target-p.angle));
+    if(smoothTurn){
+      p.turnVelocity=smoothYawRate(error,p.turnVelocity||0,dt,turnRate, p.form==='fish'?12:9,18,p.form==='fish'?75:52);
+      p.angle+=p.turnVelocity*dt;
+    }else p.angle+=clamp(error*(1-Math.exp(-dt*(p.form==='turtle'?3.1:7.2))),-turnRate*dt,turnRate*dt);
+  };
   if(animal&&strength>.015){
     // Heading is a state even when stationary. This lets the neck and spine
     // anticipate a turn, rather than snapping when the first thrust arrives.
-    const turn=Math.atan2(Math.sin(requested-p.angle),Math.cos(requested-p.angle));
-    const response=p.form==='turtle'?3.1:7.2;
-    p.angle+=clamp(turn*(1-Math.exp(-dt*response)),-turnRate*dt,turnRate*dt);
+    turnToward(requested);
   }else if(input.keyboard && currentSpeed>2 && strength>.015){
     // A key changes the requested bearing instantly. Steer through the turn
     // at steady swimming speed so successive quarter-turns describe a circle.
@@ -458,10 +466,10 @@ function playerStep(w,input,dt) {
     if(currentSpeed>.1){
       const bearing=Math.atan2(p.vy,p.vx);
       if(animal){
-        const turn=Math.atan2(Math.sin(bearing-p.angle),Math.cos(bearing-p.angle));
-        p.angle+=clamp(turn,-turnRate*dt,turnRate*dt);
+        if(smoothTurn)turnToward(bearing);
+        else {const turn=Math.atan2(Math.sin(bearing-p.angle),Math.cos(bearing-p.angle));p.angle+=clamp(turn,-turnRate*dt,turnRate*dt);}
       }else p.angle=bearing;
-    }
+    }else if(smoothTurn)p.turnVelocity=0;
   }else if(p.form==='fish'){
     // A long stroke follows the carp's gradual heading. Small stick
     // deflections instead brake toward the requested point without forcing

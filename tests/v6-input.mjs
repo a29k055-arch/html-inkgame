@@ -2,7 +2,7 @@ import {createFullscreen,needsHomeGuide} from '../src-v6/fullscreen.mjs';
 import {createCamera,createMinimap} from '../src-v6/view.mjs';
 // Deterministic pointer ownership regression. The browser/device UI pass is reported separately.
 import assert from 'node:assert/strict';
-import {createInput} from '../src-v6/input.mjs';
+import {createInput,bindSkillSlot} from '../src-v6/input.mjs';
 import {defaultPreferences,normalizePreferences,renderDensity} from '../src-v6/preferences.mjs';
 import {makeLevel} from '../src-v6/levels.mjs';
 import {createWorld,stepWorld} from '../src-v6/sim.mjs';
@@ -71,6 +71,20 @@ const send = (surface,type,fields={}) => {
 const finger = (id,x,y) => ({pointerType:'touch',pointerId:id,button:0,clientX:x,clientY:y});
 const rest = {x:0,y:0,action:false};
 input.setMode('stick');
+
+// Secondary touch must use the skill on press without touching movement or
+// producing a second activation on the compatibility click.
+{
+  const el=new Surface();let uses=0;bindSkillSlot(el,()=>uses++);
+  send(canvas,'pointerdown',finger(1,100,200));send(canvas,'pointermove',finger(1,170,200));
+  const moving=input.read();assert.ok(moving.x>.9);
+  send(el,'pointerdown',finger(2,330,700));assert.equal(uses,1);
+  send(el,'click',{detail:1,pointerType:'touch'});assert.equal(uses,1);
+  assert.deepEqual(input.read(),moving);
+  send(el,'click',{detail:0,pointerType:''});assert.equal(uses,2);
+  el.disabled=true;send(el,'pointerdown',finger(2,330,700));assert.equal(uses,2);
+  send(canvas,'pointerup',finger(1,170,200));assert.deepEqual(input.read(),rest);
+}
 
 for(const surface of [canvas,actionButton,mapWrap]){
   assert.equal(surface.dispatchEvent(new Event('touchstart',{cancelable:true})),false,

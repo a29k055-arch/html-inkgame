@@ -1,7 +1,7 @@
 import {batchDragonLayers} from './dragon-draw.mjs';
 import {LivingPainter,denseDragonMesh,livingSpecies,LIVING_RIGS} from '../src-v5/ink/living-painter.js';
 import {makeCurve,sampleCurve,sampleSmoothFrame} from '../previews/creature-rig/runtime/ink-creature.mjs';
-import {dragonYawRate} from './dragon-turn.mjs';
+import {dragonYawRate,smoothYawRate} from './dragon-turn.mjs';
 
 const TAU=2*Math.PI;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -247,10 +247,10 @@ export function steerCreature(c,actor) {
       const oscillation=this.species==='dragon'?Math.cos(s*TAU*p.waves-this.wavePhase):
         Math.sin(this.wavePhase-s*TAU*p.waves);
       let angle=this.angleAt(this.time-delay)+Math.PI+amplitude*flex*oscillation;
-      if(dragon){
+      if(dragon||this.species==='fish'){
         // Distribute a tight reversal over successive vertebrae. This keeps
         // the neck from folding at one joint while the long tail catches up.
-        const maxBend=(3.4+2*s)/segments;
+        const maxBend=(dragon?3.4+2*s:4.0+2.4*s)/segments;
         angle=preceding+clamp(turnDelta(preceding,angle),-maxBend,maxBend);
         preceding=angle;
       }
@@ -267,16 +267,22 @@ export function steerCreature(c,actor) {
   c.update=function(dt){
     const count=Math.max(1,Math.ceil(dt*120)),step=dt/count;
     for(let i=0;step>0&&i<count;i++){
-      const previous=this.heading,target=direction();
+      const previous=this.heading,oldRate=this.angularVelocity,target=direction();
+      const localX=this.x,localY=this.y;
       nativeStep(step); // Preserve V5 fins, legs, wing phase and feeler forces.
+      // World position is already advanced by the simulation. The local rig
+      // only rotates and waves; it must not accumulate a second translation.
+      this.x=localX;this.y=localY;
       const angle=turnDelta(previous,target);
       const responsiveness=this.species==='turtle'?5:this.species==='fish'?10:8;
       const limit=this.species==='turtle'?2.1:this.species==='fish'?7:4.6;
       let turn=clamp(angle*(1-Math.exp(-responsiveness*step)),-limit*step,limit*step);
       if(this.species==='dragon'){
-        const oldRate=this.dragonTurnRate||0;
-        this.dragonTurnRate=dragonYawRate(angle,oldRate,step);
+        this.dragonTurnRate=actor.id==='human'?
+          smoothYawRate(angle,oldRate,step,7,18,22,85):dragonYawRate(angle,oldRate,step);
         turn=this.dragonTurnRate*step;
+      }else if(this.species==='fish'){
+        turn=smoothYawRate(angle,oldRate,step,actor.id==='human'?9:7,actor.id==='human'?20:12,35,180)*step;
       }
       this.heading=previous+turn;
       this.angularVelocity=step>0?turn/step:0;
@@ -311,14 +317,14 @@ export function prepareDragonGlide(assets){
         const phase=TAU*i/32;
         c.time=i/32*3;c.wavePhase=c.finPhase=c.gaitPhase=phase;
         c.pose=c.buildPose();c.targetCurve=makeCurve(c.pose,false);
-        const fit=poseGeometry(c),a={x:fit.x,y:fit.y},b=fit.bounds,pad=1.25;
+        const fit=poseGeometry(c),b=fit.bounds,pad=1.25;
         const x=b.minX-pad,y=b.minY-pad,w=b.maxX-b.minX+pad*2,h=b.maxY-b.minY+pad*2;
         const pixels=460/Math.max(w,h);
         const canvas=document.createElement('canvas');
         canvas.width=Math.ceil(w*pixels);canvas.height=Math.ceil(h*pixels);
         const ctx=canvas.getContext('2d');ctx.setTransform(pixels,0,0,pixels,-x*pixels,-y*pixels);
         c.draw(ctx);
-        frames.push({canvas,x:x-a.x,y:y-a.y,w:canvas.width/pixels,h:canvas.height/pixels,radius:fit.r});
+        frames.push({canvas,x:x-c.x,y:y-c.y,w:canvas.width/pixels,h:canvas.height/pixels,radius:fit.r});
         if(i%4===3)await new Promise(resolve=>setTimeout(resolve,0));
       }
       asset.pondGlide=frames;
@@ -338,6 +344,13 @@ export class HeadFirstPainter extends LivingPainter {
       // exceeds its calibrated reserve; it never shrinks and pumps back up.
       q.fitRadius=fit.front?fit.front.r*1.07:Math.max(fit.r*1.10,b?Math.hypot(b.w,b.h)*.51:0,
         ...(q.asset.pondGlide||[]).map(frame=>frame.radius*1.10));
+      // Fish and dragons bend around a fixed leading-body reference, not
+      // the animated bounding box. Tail swings no longer translate or resize
+      // the head relative to its simulated ink ball.
+      if(q.species==='fish'||q.species==='dragon'){
+        const c=q.creature,a=fit.front||fit,dx=a.x-c.x,dy=a.y-c.y,cs=Math.cos(c.heading),sn=Math.sin(c.heading);
+        q.stableAnchor={x:dx*cs+dy*sn,y:-dx*sn+dy*cs};
+      }
       q.circleReady=true;
     }
     return q;
@@ -348,9 +361,11 @@ export class HeadFirstPainter extends LivingPainter {
     // curled tail becomes shorter without enlarging the head, fins or body.
     const fit=geometry.front||geometry;
     q.geometry=geometry;
-    if(fit.r>q.fitRadius)q.fitRadius=fit.r*1.04;
+    if(!q.stableAnchor&&fit.r>q.fitRadius)q.fitRadius=fit.r*1.04;
     q.scale=r*.97/q.fitRadius;
-    q.anchor={x:fit.x,y:fit.y};q.coreRadius=q.renderRadius=q.shownRadius=r;
+    const c=q.creature,a=q.stableAnchor;
+    q.anchor=a?{x:c.x+a.x*Math.cos(c.heading)-a.y*Math.sin(c.heading),y:c.y+a.x*Math.sin(c.heading)+a.y*Math.cos(c.heading)}:{x:fit.x,y:fit.y};
+    q.coreRadius=q.renderRadius=q.shownRadius=r;
     q.bubble=false;q.x=e.x;q.y=e.y;
   }
   update(dt,arena,camera,viewport){
@@ -398,14 +413,15 @@ export class HeadFirstPainter extends LivingPainter {
   }
   visualPadding(e){
     if(e.morphGhost){const f=e.morphGhost;return e.r*Math.max(-f.left,-f.top,f.left+f.width,f.top+f.height);}
-    if(e.form?.species==='dragon')return e.r*4+4;
+    if(e.form?.species==='dragon'||e.species==='dragon')return e.r*4+4;
+    if(e.form?.species==='fish'||e.species==='fish')return e.r*1.5+4;
     return e.r*1.08+4;
   }
   raster(q,e,camera,viewport){
     // The collision disc encloses only the dragon's front. Include its entire
     // painted silhouette in the tile, then clip to the visible water.
     const c=q.creature,k=q.scale,pad=12/camera.scale;
-    const bounds=q.geometry.front?q.geometry.bounds:null,a=q.anchor;
+    const bounds=q.geometry.front||q.stableAnchor?q.geometry.bounds:null,a=q.anchor;
     const x=Math.max(e.x+(bounds?(bounds.minX-a.x)*k:-e.r)-pad,camera.x-pad);
     const y=Math.max(e.y+(bounds?(bounds.minY-a.y)*k:-e.r)-pad,camera.y-pad);
     const right=Math.min(e.x+(bounds?(bounds.maxX-a.x)*k:e.r)+pad,camera.x+viewport.width/camera.scale+pad);
@@ -429,7 +445,7 @@ export class HeadFirstPainter extends LivingPainter {
     ctx.save();
     if(small&&glide&&e.id!=='human'&&c.dragonBend<.045&&c.time>=(c.bentUntil||0)){
       const phase=((c.wavePhase/TAU)%1+1)%1,pos=phase*glide.length,index=Math.floor(pos),fraction=pos-index;
-      ctx.translate(q.anchor.x,q.anchor.y);ctx.rotate(c.heading);
+      ctx.translate(c.x,c.y);ctx.rotate(c.heading);
       // Blend neighbouring cached phases in an isolated tile at fixed scale.
       // Nearest-frame playback at the dragon's slow wave frequency was jerky.
       const a=glide[index],b=glide[(index+1)%glide.length];
@@ -474,7 +490,11 @@ export class HeadFirstPainter extends LivingPainter {
   atlasTransform(q,e,sprite){
     const b=sprite.atlas.bounds,c=q.creature;
     const scale=q.scale;
-    const x=b.x+b.w/2,y=b.y+b.h/2;
+    let x=b.x+b.w/2,y=b.y+b.h/2;
+    if(q.stableAnchor&&q.calibration){
+      const a=c.mapPoint(q.calibration.anchorS,q.calibration.anchorT),dx=q.anchor.x-a.x,dy=q.anchor.y-a.y;
+      x=dx*Math.cos(c.heading)+dy*Math.sin(c.heading);y=-dx*Math.sin(c.heading)+dy*Math.cos(c.heading);
+    }
     const mirror=q.species==='shrimp'?c.facing*Math.max(.08,c.presentationWidth):1;
     const theta=q.species==='shrimp'?c.inclination*c.facing:c.heading;
     return {x,y,scale,mirror,theta};
@@ -499,7 +519,7 @@ export class HeadFirstPainter extends LivingPainter {
       const map=p=>{const point=c.mapPoint(p.s,p.t);return{x:(point.x-a.x)*k,y:(point.y-a.y)*k,w:p.w,r:(p.r||0)*c.length/c.sourceCurve.length*k,s:p.s};};
       samples=q.calibration.bodySamples.map(map);sections=q.calibration.bodySections.map(map);
     }
-    const bound=q.geometry.front?(q.geometry.r+Math.hypot(q.geometry.x-a.x,q.geometry.y-a.y))*k:e.r;
+    const bound=q.geometry.front||q.stableAnchor?(q.geometry.r+Math.hypot(q.geometry.x-a.x,q.geometry.y-a.y))*k:e.r;
     e.livingBody={species:q.species,coreRadius:e.r,samples,sections,bound,
       area:(q.calibration.sourceArea||0)*(c.length/c.sourceCurve.length*k)**2,revision:++this.bodyRevision};
   }
