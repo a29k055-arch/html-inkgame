@@ -137,7 +137,7 @@ const extraWords={
   detail:['无拖尾和粒子，保留清晰画面。','柔和边缘光效，无拖尾。','手机推荐：短墨尾、少量墨粒与柔光。','推荐电脑：流体墨尾、适量粒子。','完整流体墨尾及粒子。'],
   fullscreen:'全屏游玩',fullscreenDetail:'浏览器支持时，进入或继续游戏自动尝试全屏；暂停或返回目录可恢复浏览器界面。iPhone 若无法全屏，请通过 Safari「添加到主屏幕」并以网页 App 打开。',
   resetSettingsQuestion:'确定恢复默认设置？',resetSettingsWarning:'将所有设置恢复为当前设备的默认值，游戏记录会保留。',resetSettingsConfirm:'确认恢复',
-  resolution:'分辨率',fps:'帧率上限',unlimited:'无上限',rim:'显示自身体型圈',opacity:'体型圈透明度',
+  resolution:'渲染精度',resolutionDetail:'按设备推荐像素密度缩放整个画面；100% 为推荐，较高精度更清晰但耗费更多性能。',cameraHeight:'摄像机位置',cameraHeightDetail:'100% 为默认高度，数值越高视野越远。成长自动抬升和手动查看地图仍独立生效。',fps:'帧率上限',unlimited:'无上限',rim:'显示自身体型圈',opacity:'体型圈透明度',
   controlsGuide:["点击＋摇杆模式下，轻点前往，双击加速。长按后拖动可转向，松手即停。隐藏摇杆也能操作。","点击模式下，松手后会游到最后指向的位置。摇杆模式下，拖得越远游得越快。也可用 WASD 或方向键移动。","按住 Shift、空格或右下角按钮喷墨。化身为鱼或龙时，同一按键改为向前吐泡。","点右下角道具或按数字键 1、2、3 使用。化身鲤鱼时，把摇杆拉出外圈或连按两次同一方向键并按住，即可冲刺。"],
   cameraGuide:["点击或拖动小地图，查看池中其他位置。","双击或连续轻点两下小地图，让镜头重新跟随自己。","允许手动缩放时，滚轮或在水面双指捏合可调节视野。放大时镜头会回到自己。"],
   method:'移动方式',moves:['点击＋摇杆','点击','摇杆'],showStick:'显示摇杆',layout:'界面布局',
@@ -150,7 +150,7 @@ const extraWords={
   detail:['軌跡・粒子エフェクトなし。画面の鮮明さは維持。','柔らかな輪郭、軌跡なし。','スマートフォン向け。短い墨の軌跡に、淡い光と細かな墨の粒が残ります。','PC推奨：流体の墨と適度な粒子。','すべての墨・粒子エフェクト。'],
   fullscreen:'全画面プレイ',fullscreenDetail:'ブラウザが対応している場合、開始・再開時に全画面に切り替わります。一時停止や一覧に戻ると解除されます。iPhoneで非対応の場合、Safariで「ホーム画面に追加」し、Webアプリとして開いてください。',
   resetSettingsQuestion:'設定を初期化しますか？',resetSettingsWarning:'端末に合った初期設定に戻ります。プレイ記録は維持されます。',resetSettingsConfirm:'初期化する',
-  resolution:'解像度',fps:'最大フレームレート',unlimited:'無制限',rim:'自分の大きさの輪を表示',opacity:'輪の不透明度',
+  resolution:'レンダリング精度',resolutionDetail:'端末の推奨ピクセル密度を基準に、画面全体の描画精度を調整します。100%が推奨値です。',cameraHeight:'カメラの高さ',cameraHeightDetail:'100%が標準。数値を上げると視野が広がります。成長による自動ズームやミニマップ操作はそのまま使えます。',fps:'最大フレームレート',unlimited:'無制限',rim:'自分の大きさの輪を表示',opacity:'輪の不透明度',
   controlsGuide:["「タップ＋スティック」では、タップで移動、ダブルタップでダッシュ。長押ししたまま指を動かすと向きが変わり、指を離すと止まります。スティックは非表示でも使えます。","「タップ」では指を離した場所まで泳ぎます。「スティック」では大きく倒すほど速く泳げます。WASDキーや矢印キーでも移動できます。","Shiftキー、スペースキー、または右下のボタンを長押しすると墨を吐きます。コイや龍の姿では、同じ操作で前方に泡を吐きます。","右下のアイテムをタップするか、数字キーの1〜3で使えます。コイの姿では、スティックを外まで引くか、同じ方向キーを2回押してそのまま押し続けるとダッシュできます。"],
   cameraGuide:["ミニマップをタップしたり、押したまま動かしたりすると、その場所を見渡せます。","ミニマップをダブルクリック、またはすばやく2回タップすると、カメラが自分を追いかけます。","手動ズームをオンにすると、ホイールや水面でのピンチ操作で拡大・縮小できます。拡大すると自分の位置に戻ります。"],
   method:'移動方法',moves:['タップ＋スティック','タップ','スティック'],showStick:'スティックを表示',layout:'画面レイアウト',
@@ -163,7 +163,7 @@ const extraWords={
   detail:['No trails or particles. Retains crisp artwork.','Soft glow, no trail.','Recommended for phones: short fluid trails, sparse ink particles and a soft glow.','Recommended for PCs: fluid trail and moderate particles.','Full fluid trail and particle effects.'],
   fullscreen:'Fullscreen play',fullscreenDetail:'When supported by your browser, the game attempts fullscreen on entry or resume. Pause or return to the level list to restore browser controls. If fullscreen is unavailable on iPhone, use Safari’s Add to Home Screen and open as a web app.',
   resetSettingsQuestion:'Restore default settings?',resetSettingsWarning:'Restore all settings to the defaults for this device. Your game records will be kept.',resetSettingsConfirm:'Restore defaults',
-  resolution:'Resolution',fps:'Frame rate limit',unlimited:'Unlimited',rim:'Show player size ring',opacity:'Ring opacity',
+  resolution:'Render precision',resolutionDetail:'Scale the full scene relative to the recommended device pixel density. 100% is recommended; higher values need more performance.',cameraHeight:'Camera height',cameraHeightDetail:'100% is the default; higher values show more of the pond. Growth zoom and manual map inspection remain independent.',fps:'Frame rate limit',unlimited:'Unlimited',rim:'Show player size ring',opacity:'Ring opacity',
   controlsGuide:["In Tap + joystick, tap to swim, double-tap to dash, or hold and drag to steer. Release a hold to stop. The joystick works even when hidden.","In Tap mode, swim to the point where you release. In Joystick mode, drag farther to swim faster. WASD and arrow keys work in all modes.","Hold Shift, Space or the lower-right button to jet ink. As a carp or dragon, the same control blows bubbles ahead.","Tap an item at the bottom right or press 1, 2 or 3 to use it. As a carp, drag past the joystick rim or tap a direction key twice and hold the second press to dash."],
   cameraGuide:["Click, tap or drag on the minimap to inspect the pond.","Double-click or double-tap the minimap to follow your swimmer again.","With manual zoom enabled, scroll or pinch on the water to change the view. Zoom in to return to your swimmer."],
   method:'Movement',moves:['Tap + joystick','Tap','Joystick'],showStick:'Show joystick',layout:'Interface layout',
@@ -191,7 +191,7 @@ function extraPrefs(){
  for(const [id,values] of [['quality',l.quality],['movement',l.moves],['camera-mode',l.modes]])Array.from($(id).options).forEach((o,i)=>o.textContent=values[i]);
  $('quality-detail').textContent=l.detail[cfg.quality-1];
  for(const [id,key] of [
-   ['quality-label','effect'],['resolution-label','resolution'],['fps-label','fps'],['fps-unlimited','unlimited'],
+   ['quality-label','effect'],['resolution-label','resolution'],['resolution-detail','resolutionDetail'],['camera-height-label','cameraHeight'],['camera-height-detail','cameraHeightDetail'],['fps-label','fps'],['fps-unlimited','unlimited'],
    ['fullscreen-label','fullscreen'],['fullscreen-detail','fullscreenDetail'],['reset-settings-title','resetSettingsQuestion'],
    ['reset-settings-warning','resetSettingsWarning'],['confirmResetSettings','resetSettingsConfirm'],
    ['rim-label','rim'],['rim-opacity-label','opacity'],['movement-label','method'],['show-stick-label','showStick'],['layout-label','layout'],
@@ -208,6 +208,7 @@ function extraPrefs(){
  $('show-stick-row').hidden=cfg.movement==='tap';
  $('show-stick').checked=cfg.movement==='stick'?cfg.showStick:cfg.showHybridStick;
  $('resolution').value=cfg.resolution;$('fps').value=cfg.fps;$('show-rim').checked=cfg.showRim;
+ $('camera-height').value=cfg.cameraHeight;$('camera-height-value').textContent=cfg.cameraHeight+'%';
  $('fullscreen').checked=cfg.fullscreen;
  $('rim-opacity').value=Math.round(cfg.rimOpacity*100);$('rim-opacity').disabled=!cfg.showRim;
  $('rim-opacity-value').textContent=$('rim-opacity').value+'%';
@@ -221,6 +222,7 @@ function extraPrefs(){
 $('movement').onchange=e=>{cfg.movement=e.target.value;extraPrefs();persist();};
 $('show-stick').onchange=e=>{cfg[cfg.movement==='stick'?'showStick':'showHybridStick']=e.target.checked;persist();};
 $('camera-mode').onchange=e=>{cfg.cameraMode=e.target.value;persist();};
+$('camera-height').oninput=e=>{cfg.cameraHeight=Number(e.target.value);$('camera-height-value').textContent=cfg.cameraHeight+'%';persist();};
 $('manual-zoom').onchange=e=>{cfg.manualZoom=e.target.checked;persist();};
 $('controls').onchange=e=>{cfg.controls=e.target.value;extraPrefs();persist();};
 for(const id of ['resolution','fps'])$(id).onchange=e=>{cfg[id]=Number(e.target.value);persist();};

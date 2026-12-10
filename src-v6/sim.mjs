@@ -1,6 +1,7 @@
 // Deterministic pond physics. All positions and radii use painting coordinates.
 import {resolveLivingRig} from '../src-v5/game/living-rigs.js';
 import {START_MASS,openingSpan} from './levels-scale.mjs';
+import {rivalIntent,wildlifeHeading} from './rival-ai.mjs';
 import {createFoodField,visibleFood,removeFood,regrowFood,MAX_FIELD_RADIUS,looseFoodRadius} from './food-field.mjs';
 import {createPaintingProgress,updatePaintingProgress} from './painting-progress.mjs';
 
@@ -543,11 +544,15 @@ function magnet(w,obj,dt,kind) {
 }
 function drift(w,dt) {
   for(const e of w.enemies) {
-    if(e.huntSpeed){
+    if(e.huntSpeed||e.aiSpeed){
       // Hunters compete for their own shoal. Reconsider prey about three
       // times a second, then ease into the new heading at simulation rate.
       // Never chase the player, the opening pair or another bay's reserves.
       if(w.time>=(e.nextHunt??0)){
+        if(e.personality){
+          const motion=rivalIntent(w,e);
+          e.nextHunt=w.time+motion.delay;e.chaseX=motion.x;e.chaseY=motion.y;e.intent=motion.intent;
+        }else{
         e.nextHunt=w.time+.32;
         let best=Infinity;
         e.chaseX=e.chaseY=0;
@@ -559,6 +564,7 @@ function drift(w,dt) {
           best=d2;
           const scale=e.huntSpeed/Math.max(1,Math.sqrt(d2));
           e.chaseX=dx*scale;e.chaseY=dy*scale;
+        }
         }
       }
       const steer=1-Math.exp(-dt*3);
@@ -685,8 +691,9 @@ function enemyContacts(w,dt,next) {
       c.wildA=a;c.wildB=b;c.transferred=0;
       // A hunting rival feeds even on its own species within its school.
       // Ordinary spike/spike and whirl/whirl encounters still cancel ink.
-      const hunting=(a.huntSpeed||b.huntSpeed) && a.school===b.school &&
-        (a.huntSpeed?a.mass>b.mass:b.mass>a.mass);
+      const predator=a.mass>b.mass?a:b;
+      const hunting=(predator.huntSpeed||(predator.aiSpeed&&predator.personality!=='drift')) &&
+        (a.school===b.school||['competitor','expert','aggressive'].includes(predator.personality));
       if(a.type===b.type&&!hunting){
         let loss=Math.min(a.mass,b.mass,c.base*.10*dt);
         // If both equal bodies would annihilate, keep one drawable remnant
@@ -894,7 +901,9 @@ function swimItem(w,item,dt){
     const wave=Math.sin(m.phase+m.age*.60);
     const speed=shrimp?6+24*Math.pow(Math.max(0,wave),2):34+5*wave;
     const theta=m.course+(shrimp?.045:.15)*Math.sin(m.phase+m.age*.46);
-    item.vx=speed*Math.cos(theta);item.vy=speed*Math.sin(theta);
+    const wanted=wildlifeHeading(w,item,speed*Math.cos(theta),speed*Math.sin(theta));
+    const ease=1-Math.exp(-dt*5);
+    item.vx+=(wanted.x-item.vx)*ease;item.vy+=(wanted.y-item.vy)*ease;
     item.x+=item.vx*dt;item.y+=item.vy*dt;
     return;
   }
@@ -904,8 +913,17 @@ function swimItem(w,item,dt){
   const x=m.originX+m.range*(Math.sin(m.phase)-Math.sin(m.start));
   const y=m.originY+m.range*(fish?.42:.18)*(Math.sin(m.phase+(fish?Math.PI/2:0))-Math.sin(m.start+(fish?Math.PI/2:0)));
   const nx=clamp(x,12,w.width-12),ny=clamp(y,12,w.height-12);
-  item.vx=(nx-item.x)/dt;item.vy=(ny-item.y)/dt;
-  item.x=nx;item.y=ny;
+  if(w.tutorial){item.vx=(nx-item.x)/dt;item.vy=(ny-item.y)/dt;item.x=nx;item.y=ny;return;}
+  const dx=nx-item.x,dy=ny-item.y,dist=Math.hypot(dx,dy);
+  const straight=wildlifeHeading(w,item,dx/dt,dy/dt);
+  if(dist/dt<(fish?29:26)&&Math.abs(straight.x-dx/dt)+Math.abs(straight.y-dy/dt)<1e-6){
+    item.vx=dx/dt;item.vy=dy/dt;item.x=nx;item.y=ny;return;
+  }
+  const speed=Math.min(fish?29:26,dist/Math.max(dt,.08));
+  const wanted=wildlifeHeading(w,item,dx*speed/Math.max(.001,dist),dy*speed/Math.max(.001,dist));
+  const ease=1-Math.exp(-dt*6);
+  item.vx+=(wanted.x-item.vx)*ease;item.vy+=(wanted.y-item.vy)*ease;
+  item.x=clamp(item.x+item.vx*dt,12,w.width-12);item.y=clamp(item.y+item.vy*dt,12,w.height-12);
 }
 function itemStep(w,dt) {
   if(w.spawnItems && w.time>=w.nextItem) {

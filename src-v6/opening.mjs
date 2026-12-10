@@ -36,7 +36,7 @@ function timeoutSignal(ms){
  const controller=new AbortController();setTimeout(()=>controller.abort(),ms);return controller.signal;
 }
 async function loadResources(report,prepare){
- const full=qualityLevel(coverSettings().quality??defaultQuality())>=4;
+ const full=true;
  const files=bootImages(full),lengths=new Map(),loaded=new Map(),unknownSizes=new Set(files);
  let rigBytes=0,rigExpected=full?resourceBytes:0,rigFiles=0,rigTotal=0,extraFiles=0,current='',extraBytes=0,lastReported=-Infinity;
  const started=performance.now();

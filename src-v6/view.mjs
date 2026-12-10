@@ -1,5 +1,6 @@
 import {constrainPlayerPoint} from './sim.mjs';
 import {openingSpan} from './levels-scale.mjs';
+import {cameraHeight} from './preferences.mjs';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const cameraMass=p=>p.mass>0?p.mass:(p.r/2)**2;
 // Cubic Bézier with control points (⅓,0) and (⅔,1). Its x-coordinate is time.
@@ -13,6 +14,7 @@ export function createCamera(canvas,meter=null) {
   let motion=null,cachedWidth=0,cachedHeight=0,top=0;
   let growthScale=1,manualZoom=false,mode='auto',allowZoom=true;
   let stageScale=1,homeRadius=1,manualMass=0;
+  let baseHeight=100,activeHeight=100;
   function ranges(w) {
     const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
     if(width!==cachedWidth||height!==cachedHeight){
@@ -21,12 +23,13 @@ export function createCamera(canvas,meter=null) {
     }
     const overview=Math.min((width-12)/w.width,(height-top-9)/w.height);
     // Keep the closer framing after every change of mass, including a restart.
-    return {width,height,overview,initial:Math.max(overview,Math.min(width,height)/openingSpan(homeRadius))};
+    return {width,height,overview,initial:Math.max(overview,Math.min(width,height)/openingSpan(homeRadius)*100/activeHeight)};
   }
   function travel(duration,hold=0){
     motion={from:{...camera},elapsed:0,duration,hold};
   }
   function update(w,dt=0) {
+    if(!manualZoom&&!inspected&&activeHeight!==baseHeight){activeHeight=baseHeight;travel(.35);}
     const {width,height,initial,overview}=ranges(w),p=w.player;
     const transformed=p.form==='dragon';
     if(transformed!==dragon){
@@ -115,13 +118,15 @@ export function createCamera(canvas,meter=null) {
     travel(Math.max(.01,duration*.86),duration*.14);return camera;
   }
   function reset(w){
+    activeHeight=baseHeight;
     cachedWidth=cachedHeight=0;inspected=motion=null;dragon=w.player.form==='dragon';
     homeRadius=w.player.mass>0?2*Math.sqrt(w.player.mass):w.player.r;
     stageScale=0;
     growthScale=1;manualZoom=false;zoomRatio=1;offsetX=offsetY=0;return update(w);
   }
   return {update,zoom,inspect,follow,introduce,reset,
-    configure(next,manual=true){
+    configure(next,manual=true,height=100){
+      baseHeight=cameraHeight(height);
       const chosen=next==='staged'?'staged':'auto';
       if(mode!==chosen||allowZoom!==manual){
         mode=chosen;allowZoom=manual;manualZoom=false;zoomRatio=1;

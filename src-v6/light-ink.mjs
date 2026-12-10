@@ -118,7 +118,7 @@ export function lightInk(canvas,world,ground,settings){
   const c=canvas.getContext('2d');
   const renderer={ctx:c,ground,fallback:true,light:true,fluid:{},camera:{x:0,y:0,scale:1},
     resize(){this.viewW=canvas.clientWidth||innerWidth;this.viewH=canvas.clientHeight||innerHeight;
-      const d=Math.min(devicePixelRatio||1,settings.resolution/Math.min(this.viewW,this.viewH));canvas.width=Math.round(this.viewW*d);canvas.height=Math.round(this.viewH*d);c.setTransform(d,0,0,d,0,0);},
+      const d=settings.density;canvas.width=Math.round(this.viewW*d);canvas.height=Math.round(this.viewH*d);c.setTransform(d,0,0,d,0,0);},
     visible(e,r){const cam=this.camera;return e.x+r>=cam.x&&e.x-r<=cam.x+this.viewW/cam.scale&&e.y+r>=cam.y&&e.y-r<=cam.y+this.viewH/cam.scale;},
     beginWorldClip(){const cam=this.camera;c.save();c.beginPath();c.rect(-cam.x*cam.scale,-cam.y*cam.scale,world.width*cam.scale,world.height*cam.scale);c.clip();},
     endWorldClip(){c.restore();},dispose(){},

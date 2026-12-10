@@ -5,7 +5,7 @@ import {preloadPlants,drawPlant,plantExtent} from './plants.mjs';
 import {canEat,magnetReach} from './sim.mjs';
 import {createEnemyArt} from './enemy-art.mjs';
 import {createGround,createPondInk} from './pond-ink.mjs';
-import {defaultQuality,qualityLevel,profile} from './preferences.mjs';
+import {defaultQuality,qualityLevel,profile,renderPrecision,renderDensity} from './preferences.mjs';
 import {lightInk,simpleAnimals,prepareLightDragon} from './light-ink.mjs';
 import {applyBankSqueeze,drawBankChords,drawSpiritEyes,updateBankSqueeze} from './spirit-eyes.mjs';
 
@@ -55,7 +55,7 @@ class PondPainter extends HeadFirstPainter {
   visualPadding(e){return e.type==='spike'||e.type==='hole'?e.r*1.36+6:super.visualPadding(e);}
   draw(c,e,...args){
     if(e.type!=='spike'&&e.type!=='hole')return super.draw(c,e,...args);
-    this.enemyArt.draw(c,e,this.pond.time,this.camera.scale*Math.min(window.devicePixelRatio||1,2),canEat(this.pond.player,e),this.detail||2);
+    this.enemyArt.draw(c,e,this.pond.time,this.camera.scale*(this.density??Math.min(window.devicePixelRatio||1,2)),canEat(this.pond.player,e),this.detail||2);
   }
 }
 
@@ -243,23 +243,22 @@ function drawFocus(c,focus,cam,w,h,t) {
 
 export function createRenderer(canvas) {
   const enemyArt=createEnemyArt(),effects=new PondEffects();
-  let quality=defaultQuality(),resolution=1080,showRim=true,rimOpacity=1,fieldQuality=0,ink=null,npcs=null,assets=null,world=null,ground=null;
+  let quality=defaultQuality(),resolution=100,showRim=true,rimOpacity=1,fieldQuality=0,ink=null,npcs=null,assets=null,world=null,ground=null;
   let previousTime=-1,hero=null,proxies=new WeakMap(),preparation=null,forceFallback=false;
   let basic,transfers=[],transferCursor=0,fieldResolution=0,frameInterval=1000/60;
-  const renderProfile=()=>({...profile(quality),resolution,paint:resolution===720?1280:2560,wetContact:quality===5,showRim,rimOpacity});
+  const renderProfile=()=>({...profile(quality),resolution,density:renderDensity(resolution),paint:Math.round(2560*resolution/100),wetContact:quality===5,showRim,rimOpacity});
   const prepare=()=>{
     basic??=Promise.all([preloadPlants(),enemyArt.ready]);
-    if(quality<4)return Promise.all([basic,prepareLightDragon(LIVING_RIGS.dragon)]);
-    if(!preparation)preparation=Promise.all([preloadLivingCreatures(),basic,enemyArt.prepareFull()])
+    if(!preparation)preparation=Promise.all([preloadLivingCreatures(),basic,prepareLightDragon(LIVING_RIGS.dragon)])
       .then(async ([loaded])=>{await prepareDragonGlide(loaded);assets=loaded;})
       .catch(e=>{preparation=null;throw e;});
-    return preparation;
+    return quality>=4?Promise.all([preparation,enemyArt.prepareFull()]):preparation;
   };
   function sizeOutput(renderer,settings){
     renderer.frameInterval=frameInterval;
     const resize=renderer.resize.bind(renderer);
     function fitOutput(){
-      const d=Math.min(devicePixelRatio||1,settings.resolution/Math.min(renderer.viewW,renderer.viewH));
+      const d=settings.density;
       const width=Math.round(renderer.viewW*d),height=Math.round(renderer.viewH*d);
       if(canvas.width!==width)canvas.width=width;
       if(canvas.height!==height)canvas.height=height;
@@ -277,14 +276,16 @@ export function createRenderer(canvas) {
     const settings=renderProfile();
     ground=createGround(w,url,settings);
     if(settings.fluid&&(quality===3||assets)){
-      npcs=quality>=4?new PondPainter(assets,enemyArt):simpleAnimals(enemyArt,settings);
+      npcs=assets?new PondPainter(assets,enemyArt):simpleAnimals(enemyArt,settings);
       npcs.quality=settings.fluid;npcs.detail=settings.aura;
       ink=createPondInk(canvas,w,ground,npcs,settings.fluid,forceFallback,quality===3);
       sizeOutput(ink.renderer,settings);
     }else{
-      npcs=simpleAnimals(enemyArt,settings);ink=lightInk(canvas,w,ground,settings);
+      npcs=assets?new PondPainter(assets,enemyArt):simpleAnimals(enemyArt,settings);
+      npcs.quality='performance';npcs.detail=settings.aura;
+      ink=lightInk(canvas,w,ground,settings);ink.renderer.dispose=()=>npcs.dispose?.();
     }
-    npcs.pond=w;fieldQuality=quality;fieldResolution=resolution;
+    npcs.pond=w;npcs.density=settings.density;npcs.effectLevel=quality;fieldQuality=quality;fieldResolution=resolution;
   }
   function syncHero(p) {
     const species=p.form==='ink'?null:p.form;
@@ -330,7 +331,7 @@ export function createRenderer(canvas) {
     for(const f of w.detachedFlowers||[])plants.push({...f,renderSize:f.r*2.45,kind:'flower'});
     const hw=canvas.clientWidth/(2*view.scale)+12,hh=canvas.clientHeight/(2*view.scale)+12;
     const bounds={left:view.x-hw,top:view.y-hh,right:view.x+hw,bottom:view.y+hh,
-      pixelScale:view.scale*Math.min(devicePixelRatio||1,resolution/Math.min(canvas.clientWidth,canvas.clientHeight))};
+      pixelScale:view.scale*renderDensity(resolution)};
     ground.bounds=bounds;
     const foods=[];
     for(const d of w.drops){
@@ -341,7 +342,7 @@ export function createRenderer(canvas) {
       waves:[],speed:()=>w.speed,magnetField:{active:hero.effects.magnet,reach:w.player.r+magnetReach(w.player)}};
   }
   function render(w,view,options={}) {
-    if(world!==w||fieldQuality!==quality||fieldResolution!==resolution||(ink?.renderer.light&&quality>=4&&assets))enter(w,options.artwork);
+    if(world!==w||fieldQuality!==quality||fieldResolution!==resolution||(assets&&!(npcs instanceof PondPainter)))enter(w,options.artwork);
     const renderer=ink.renderer;
     if(renderer.viewW!==innerWidth||renderer.viewH!==innerHeight)renderer.resize();
     // The dye lives in the pond. Zooming changes how it is sampled on screen;
@@ -381,7 +382,7 @@ export function createRenderer(canvas) {
       c.drawImage(im,-cam.x*cam.scale,-cam.y*cam.scale,w.width*cam.scale,w.height*cam.scale);c.restore();
     }
     Object.assign(window.bokuMetrics??={},{
-      quality,resolution,backend:renderer.light?'Light Canvas':renderer.fallback?'V5 Canvas':'V5 LivingInkFluid',heroPreset:renderer.trail.presetKey,
+      quality,resolution,renderDensity:settings.density,renderPixels:[canvas.width,canvas.height],backend:renderer.light?'Light Canvas':renderer.fallback?'V5 Canvas':'V5 LivingInkFluid',heroPreset:renderer.trail.presetKey,
       pigmentMarks:ground.pigmentCount,inkBudget:renderer.fluid.quality,inkUnderLoad:!!renderer.inkUnderLoad,
       heroTrailMode:renderer.fallback?'none':quality===3?'short-gpu':'gpu-cloud',livingInk:renderer.fluid.livingInkMetrics,
       artwork:im.currentSrc||im.src,living:npcs.metrics,renderedFrames:(window.bokuMetrics?.renderedFrames||0)+1
@@ -390,7 +391,7 @@ export function createRenderer(canvas) {
   function setDisplay(prefs){
     frameInterval=1000/([30,45,60].includes(Number(prefs.fps))?Number(prefs.fps):60);
     if(ink)ink.renderer.frameInterval=frameInterval;
-    resolution=Number(prefs.resolution)===720?720:1080;showRim=prefs.showRim!==false;rimOpacity=clamp(Number(prefs.rimOpacity??1),0,1);setQuality(prefs.quality);
+    resolution=renderPrecision(prefs.resolution);showRim=prefs.showRim!==false;rimOpacity=clamp(Number(prefs.rimOpacity??1),0,1);setQuality(prefs.quality);
   }
   function setQuality(value){
     const next=qualityLevel(value);

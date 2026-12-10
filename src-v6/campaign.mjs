@@ -73,7 +73,7 @@ export const CAMPAIGN=[
     '橋のそばで三体の敵が獲物を追う。追いかけている隙に岸を渡るか、カメに変身して赤い輪を回り込もう。',
     'Three hunters feed by the bridge. Cross while they chase smaller motes, or use the turtle shell to edge around red rings.'),
   pond(38.8,82,224,135,.83,'eddy',6,
-    '每片回流里都有猎手争食。先争下一个河湾，借变身转战两岸，最后吸收角落的大敌。',
-    'どの渦でも敵が獲物を奪い合う。まず一つの入り江で育ち、変身しながら両岸を渡って四隅の強敵に挑もう。',
-    'Hunters compete in every eddy. Win a bay, use your forms to switch banks, then take on the corner giants.')
+    '九种性格的墨团在回流中争食：有的追击、有的避险、有的抢夺猎物。先争下一个河湾，借变身转战两岸。',
+    '九つの性格を持つ墨玉が渦の中で競い合う。追うもの、逃げるもの、獲物を横取りするものを見極め、両岸を渡ろう。',
+    'Nine rival personalities compete in the eddies: hunters, cautious swimmers and rivals that steal prey. Win a bay, then switch banks using your forms.')
 ];

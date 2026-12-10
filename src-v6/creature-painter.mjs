@@ -373,7 +373,8 @@ export class HeadFirstPainter extends LivingPainter {
       // V5 base update and V6 override formerly used two separate clocks and
       // synchronised the same rig twice. One pose advance per visible frame
       // keeps steering, body samples and raster on the same animation clock.
-      if(q.visible&&q.age>0){
+      const cadence=this.effectLevel<=3&&e.id!=='human'?1/30:0;
+      if(q.visible&&q.age>0&&(q.age>=cadence-1e-5)){
         const c=q.creature,speed=Math.hypot(e.vx||0,e.vy||0);
         const limit=Math.max(1,arena.speed?.(e,false)||100,speed);
         c.setInput((e.vx||0)/limit,(e.vy||0)/limit);
@@ -415,7 +416,7 @@ export class HeadFirstPainter extends LivingPainter {
     const dragon=q.species==='dragon';
     const cap=dragon?(small?512:viewport.mobile?768:1024):(viewport.mobile?1024:1536);
     const pixelArea=dragon?(small?115000:viewport.mobile?340000:690000):1250000;
-    const pixels=Math.min(camera.scale*Math.min(globalThis.devicePixelRatio||1,2),cap/Math.max(w,h),Math.sqrt(pixelArea/(w*h)));
+    const pixels=Math.min(camera.scale*(this.density??Math.min(globalThis.devicePixelRatio||1,2)),cap/Math.max(w,h),Math.sqrt(pixelArea/(w*h)));
     const bucket=n=>Math.ceil(n*pixels/96)*96;
     const bw=bucket(w),bh=bucket(h);
     q.tile??=document.createElement('canvas');
@@ -453,13 +454,13 @@ export class HeadFirstPainter extends LivingPainter {
     // reserving live skinning for a close-up avoids frequent GPU readbacks.
     // Hysteresis suppresses a visible live/atlas alternation near the threshold.
     const small=span<=(q.atlasSmall?92:68);q.atlasSmall=small;
-    if(!small||e.id==='human'||e.controller?.type==='human')return null;
+    if(!small||e.id==='human'||e.controller?.type==='human'||q.creature.time<(q.creature.bentUntil||0))return null;
     const frame=super.atlasFrame(q,e);
     if(frame)return frame;
     // A high-DPI overview can slightly exceed the baked texture density.
     // Accept at most 1.6x enlargement of the original antialiased painting.
     const size=atlas.frames[0].canvas;
-    const density=Math.min(globalThis.devicePixelRatio||1,2);
+    const density=this.density??Math.min(globalThis.devicePixelRatio||1,2);
     if(atlas.bounds.w*pixelScale*density>size.width*1.6||
        atlas.bounds.h*pixelScale*density>size.height*1.6)return null;
     if(q.atlasPhase===undefined){

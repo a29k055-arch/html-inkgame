@@ -392,7 +392,7 @@ async function exercise(endpoint,mobile) {
     assert.equal(await js(coverDoc+'.querySelectorAll("[role=tab]").length'),5);
     await click('#settings-tab-display',true);
     assert.equal(await js(coverDoc+'.querySelector("#fps").value'),'60');
-    assert.equal(await js(coverDoc+'.querySelector("#resolution").value'),'1080');
+     assert.equal(await js(coverDoc+'.querySelector("#resolution").value'),'100');
     assert.equal(await js(coverDoc+'.querySelector("#show-rim").checked'),true);
     await click('#settings-tab-camera',true);
     assert.equal(await js(coverDoc+'.querySelector("#camera-mode").value'),'auto');
@@ -634,10 +634,10 @@ async function exercise(endpoint,mobile) {
       assert.equal(await js(coverDoc+'.querySelector("#resetData").hidden'),true);
       assert.equal(await js(coverDoc+'.querySelector("#unlockPaintings").hidden'),true);
       await click('#settings-tab-display',true);
-      await js(`(()=>{const d=${coverDoc};for(const [id,value] of [['quality','3'],['resolution','720'],['fps','45']]){const el=d.getElementById(id);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));}})()`);
+       await js(`(()=>{const d=${coverDoc};for(const [id,value] of [['quality','3'],['resolution','75'],['fps','45']]){const el=d.getElementById(id);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));}})()`);
       await click('#closeSettings',true);
       await click('#resume');
-      await until(()=>js('window.bokuMetrics?.quality===3 && window.bokuMetrics?.resolution===720'),'independent effect quality and resolution applied');
+       await until(()=>js('window.bokuMetrics?.quality===3 && window.bokuMetrics?.resolution===75 && window.bokuMetrics?.renderDensity===1.5'),'independent effect quality and render precision applied');
       assert.ok(await js('["short-gpu","none"].includes(window.bokuMetrics.heroTrailMode)'));
       await click('#pause');await waitVisible('#options');
     }

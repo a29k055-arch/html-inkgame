@@ -5,6 +5,7 @@ import {HeadFirstPainter,steerCreature} from '../src-v6/creature-painter.mjs';
 import {LIVING_VARIANTS} from '../src-v5/game/living-rigs.js';
 import {makeLevel} from '../src-v6/levels.mjs';
 import {visibleFood} from '../src-v6/food-field.mjs';
+import {RIVAL_PROFILES,rivalIntent,wildlifeHeading} from '../src-v6/rival-ai.mjs';
 import {createWorld,stepWorld,useItem,spawnItem,spawnEnemy,spawnDrop,radius,playerRadius,DRAGON_RADIUS,canEat,magnetReach,sendDragonFromBank} from '../src-v6/sim.mjs';
 const tick=(w,input={},seconds=1)=>{for(let i=0;i<Math.round(seconds*60);i++)stepWorld(w,input,1/60);};
 const base=(extra={})=>createWorld({width:1600,height:900,player:{x:500,y:400,mass:100},tutorial:true,spawnItems:false,...extra});
@@ -125,16 +126,18 @@ test('dragon straightens at speed and lets the tail follow a corner for both pla
     }
   }
 });
-test('distant turning creatures keep their original animated frames while close turns use joints',()=>{
+test('distant straight swimmers use animated frames, turns use the articulated rig',()=>{
   const painter=Object.create(HeadFirstPainter.prototype);
   painter.clock=.54;painter.camera={scale:.28};
   const canvas={width:180,height:70},frames=Array.from({length:48},()=>({canvas}));
   const q={species:'fish',scale:.64,visible:true,asset:{npcAtlas:{bounds:{w:320,h:90},seconds:2,frames}},
-    creature:{time:.4,bentUntil:.9}};
+    creature:{time:1,bentUntil:.9}};
   const e={id:'distant-fish'};
   const a=painter.atlasFrame(q,e);assert.ok(a&&a.fraction>0);
   painter.clock+=1/60;
   const b=painter.atlasFrame(q,e);assert.ok(b.index+b.fraction>a.index+a.fraction);
+  q.creature.bentUntil=1.5;assert.equal(painter.atlasFrame(q,e),null);
+  q.creature.bentUntil=.9;
   painter.camera.scale=2;
   assert.equal(painter.atlasFrame(q,e),null);
 });
@@ -721,5 +724,21 @@ test('walls do not attract stationary swimmers and preserve outward or tangentia
   tick(w,{},2);near(w.player.x,x);near(w.player.y,y);
   near(w.player.vx,0);near(w.player.vy,0);
  }
+});
+test('wildlife steer toward a free gap without solid collision or position teleport',()=>{
+  const item={x:300,y:400,r:30};
+  const w={width:1000,height:800,enemies:[{x:380,y:400,r:45}]};
+  const wanted=wildlifeHeading(w,item,30,0);
+  assert.ok(Math.abs(wanted.y)>10,'An animal steers around the opponent in front');
+  near(Math.hypot(wanted.x,wanted.y),30);
+  assert.deepEqual(wildlifeHeading({...w,enemies:[]},item,30,0),{x:30,y:0});
+});
+test('nine rival personalities include pursuit, risk avoidance and passive drift',()=>{
+  assert.equal(Object.keys(RIVAL_PROFILES).length,9);
+  const e={id:'hunter',x:300,y:400,r:30,mass:100,huntSpeed:50,school:1,vx:20,vy:0};
+  const w={time:20,player:{x:950,y:700,r:10,mass:20},enemies:[e,{x:380,y:400,r:15,mass:30,school:1},{x:260,y:400,r:70,mass:500,school:1}]};
+  e.personality='flee';assert.equal(rivalIntent(w,e).intent,'flee');
+  e.personality='drift';assert.equal(rivalIntent(w,e).intent,'drift');
+  e.personality='aggressive';assert.equal(rivalIntent(w,e).intent,'hunt');
 });
 console.log(JSON.stringify(counts,null,2));

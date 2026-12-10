@@ -345,9 +345,28 @@ export function makeLevel(id, seed=1) {
     }
   }
   // Apply drag after the directional currents and hunting speeds are set.
+  if(hunters){
+    const primary=enemies.filter(e=>e.huntSpeed);
+    const order=['competitor','aggressive','expert','opportunist','balanced','conservative','flee','novice','drift'];
+    primary.forEach((e,i)=>{e.personality=order[i%order.length];});
+    // The high-conflict scrolls mix all nine personalities in the same pond.
+    // Preserve the opening pair, fixed gate encounters and objective giants.
+    if(index>=8){
+      const candidates=movers.filter(e=>!e.huntSpeed&&!e.bankMajor);
+      const remaining=order.slice(primary.length);
+      for(let i=0;i<Math.min(candidates.length,remaining.length);i++){
+        const e=candidates[i];e.personality=remaining[i];e.aiSpeed=(24+index*1.8)*1.16;
+      }
+      // Distinct profiles remain available on more than one shore.
+      for(let i=remaining.length;i<Math.min(candidates.length,remaining.length+hunters);i++){
+        const e=candidates[i];e.personality=order[(i+index)%order.length];e.aiSpeed=(23+index*1.5)*1.1;
+      }
+    }
+  }
   for(const e of enemies)if(e.type==='hole'){
     e.vx*=.60;e.vy*=.60;
     if(e.huntSpeed)e.huntSpeed*=.60;
+    if(e.aiSpeed)e.aiSpeed*=.60;
   }
   const forms=['fish','shrimp','turtle'];
   cfg.items.push({id:'near-form',type:forms[index%3],...atOffset(first,85,70),vx:0,vy:0});

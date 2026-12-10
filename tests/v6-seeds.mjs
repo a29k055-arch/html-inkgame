@@ -55,6 +55,7 @@ for(const level of LEVELS){
   }else{
     const hunters=sample.enemies.filter(e=>e.huntSpeed);
     assert.equal(hunters.length,plan.hunters);
+    if(level.index>=8)assert.equal(new Set(sample.enemies.map(e=>e.personality).filter(Boolean)).size,9);
     assert.ok(hunters.every(e=>e.huntSpeed>=
       (e.id==='opening-turn'?25:24+level.index*1.8)*(e.type==='hole'?.60:1)*1.29),'active rivals chase faster');
   }

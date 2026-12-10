@@ -11,8 +11,11 @@ export const touchHints=layout=>layout==='mobile'||isTouchDevice()||
   /iPhone|iPad|iPod|Android/i.test(globalThis.navigator?.userAgent||'')||
   (globalThis.navigator?.platform==='MacIntel'&&globalThis.navigator?.maxTouchPoints>1);
 export function defaultQuality(){
-  return isTouchDevice()?3:4;
+  return touchHints('auto')?3:4;
 }
+export const renderPrecision=value=>[50,75,100,125].includes(Number(value))?Number(value):Number(value)===720?75:100;
+export const renderDensity=(value,dpr=globalThis.devicePixelRatio||1)=>Math.min(3,Math.max(.5,Math.min(2,Math.max(1,dpr))*renderPrecision(value)/100));
+export const cameraHeight=value=>Number.isFinite(Number(value))&&value!==null?Math.max(70,Math.min(160,Math.round(Number(value)/5)*5)):100;
 export const qualityLevel=value=>QUALITY_LEVELS[Number(value)]?Number(value):defaultQuality();
 export const profile=value=>QUALITY_LEVELS[qualityLevel(value)];
 export const homeQuality=value=>Number(value)>=5?'high':Number(value)>=4?'balanced':'performance';
@@ -27,8 +30,8 @@ export function defaultLanguage(){
 export function defaultPreferences(){
   return {
     bgmVolume:.28,volume:.3,bgmMuted:false,sfxMuted:false,bgmTrack:'shuffle',sfxStyle:'water',
-    quality:defaultQuality(),resolution:1080,fps:60,showRim:true,rimOpacity:1,fullscreen:isTouchDevice(),
-    movement:'hybrid',showHybridStick:false,showStick:true,cameraMode:'auto',manualZoom:true,controls:'auto',
+    quality:defaultQuality(),resolution:100,fps:60,showRim:true,rimOpacity:1,fullscreen:isTouchDevice(),
+    movement:'hybrid',showHybridStick:false,showStick:true,cameraMode:'auto',cameraHeight:100,manualZoom:true,controls:'auto',
     homeVisual:'paper',backgroundPolicy:'fixed',language:defaultLanguage(),migratedMute:true
   };
 }
@@ -36,7 +39,8 @@ export function normalizePreferences(initial={}){
   const cfg={...defaultPreferences(),...initial};
   const clamp=(value,fallback)=>Number.isFinite(Number(value))&&value!==null?Math.max(0,Math.min(1,Number(value))):fallback;
   cfg.quality=qualityLevel(cfg.quality);
-  cfg.resolution=[720,1080].includes(Number(cfg.resolution))?Number(cfg.resolution):1080;
+  cfg.resolution=renderPrecision(cfg.resolution);
+  cfg.cameraHeight=cameraHeight(cfg.cameraHeight);
   cfg.fps=[0,30,45,60].includes(Number(cfg.fps))&&cfg.fps!==null?Number(cfg.fps):60;
   cfg.showRim=cfg.showRim!==false;
   cfg.rimOpacity=clamp(cfg.rimOpacity,1);

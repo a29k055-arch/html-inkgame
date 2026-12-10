@@ -60,7 +60,7 @@ opening=connectOpening({
     sound.configure(prefs);if(prefs.quality){quality=prefs.quality;draw.setDisplay(prefs);}fps=[0,30,45,60].includes(Number(prefs.fps))?Number(prefs.fps):60;nextPaint=0;
     fullScreenPreference=prefs.fullscreen??matchMedia("(pointer:coarse)").matches;
     if(!fullScreenPreference)fullscreen.leave();
-    movement=prefs.movement||"hybrid";input.setMode(movement,movement==='stick'?prefs.showStick:prefs.showHybridStick);camera.configure(prefs.cameraMode||"auto",prefs.manualZoom!==false);
+    movement=prefs.movement||"hybrid";input.setMode(movement,movement==='stick'?prefs.showStick:prefs.showHybridStick);camera.configure(prefs.cameraMode||"auto",prefs.manualZoom!==false,prefs.cameraHeight);
     document.body.dataset.controls=prefs.controls||'auto';
     document.body.classList.toggle('mobile',touchHints(prefs.controls));
   },

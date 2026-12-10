@@ -52,7 +52,8 @@
  <section id="settings-display" class="settings-page" role="tabpanel" aria-labelledby="settings-tab-display" hidden>
   <label><span id="quality-label"></span><select id="quality"><option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option></select></label>
   <p id="quality-detail" class="preference-note"></p>
-  <label><span id="resolution-label"></span><select id="resolution"><option value="720">720p</option><option value="1080">1080p</option></select></label>
+  <label><span id="resolution-label"></span><select id="resolution"><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option><option value="125">125%</option></select></label>
+  <p id="resolution-detail" class="preference-note"></p>
   <label><span id="fps-label"></span><select id="fps"><option value="30">30 FPS</option><option value="45">45 FPS</option><option value="60">60 FPS</option><option value="0" id="fps-unlimited"></option></select></label>
   <label><span id="fullscreen-label"></span><input id="fullscreen" type="checkbox"></label>
   <p id="fullscreen-detail" class="preference-note"></p>
@@ -67,6 +68,8 @@
  </section>
  <section id="settings-camera" class="settings-page" role="tabpanel" aria-labelledby="settings-tab-camera" hidden>
   <label><span id="camera-label"></span><select id="camera-mode"><option value="auto"></option><option value="staged"></option></select></label>
+  <label><span id="camera-height-label"></span><input id="camera-height" type="range" min="70" max="160" step="5"><output id="camera-height-value">100%</output></label>
+  <p id="camera-height-detail" class="preference-note"></p>
   <label><span id="manual-label"></span><input id="manual-zoom" type="checkbox"></label>
   <p id="camera-detail" class="preference-note"></p>
  <ul id="camera-guide" class="settings-guide"></ul>

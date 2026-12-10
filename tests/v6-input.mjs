@@ -3,7 +3,7 @@ import {createCamera,createMinimap} from '../src-v6/view.mjs';
 // Deterministic pointer ownership regression. The browser/device UI pass is reported separately.
 import assert from 'node:assert/strict';
 import {createInput} from '../src-v6/input.mjs';
-import {defaultPreferences,normalizePreferences} from '../src-v6/preferences.mjs';
+import {defaultPreferences,normalizePreferences,renderDensity} from '../src-v6/preferences.mjs';
 import {makeLevel} from '../src-v6/levels.mjs';
 import {createWorld,stepWorld} from '../src-v6/sim.mjs';
 
@@ -26,6 +26,28 @@ import {createWorld,stepWorld} from '../src-v6/sim.mjs';
   assert.ok(Math.abs(projection()/initial-.90)<.001);
 }
 
+{
+  assert.equal(defaultPreferences().fps,60);
+  assert.equal(normalizePreferences({resolution:720}).resolution,75);
+  assert.equal(normalizePreferences({resolution:1080}).resolution,100);
+  assert.deepEqual([50,75,100,125].map(v=>renderDensity(v,2)),[1,1.5,2,2.5]);
+  const lens=createCamera({clientWidth:390,clientHeight:844});
+  const w={width:6000,height:6000,player:{x:3000,y:3000,mass:216,r:2*Math.sqrt(216)},largest:500};
+  const defaultScale=lens.reset(w).scale;
+  lens.configure('auto',true,125);
+  for(let i=0;i<60;i++)lens.update(w,1/60);
+  assert.ok(Math.abs(lens.update(w).scale/defaultScale-.8)<.001);
+  const start=lens.update(w).scale;
+  w.player.mass*=2;w.player.r*=Math.sqrt(2);
+  for(let i=0;i<200;i++)lens.update(w,1/60);
+  assert.ok(Math.abs(lens.update(w).scale/start-1/Math.sqrt(2))<.001);
+  lens.inspect(w,4500,4500);for(let i=0;i<60;i++)lens.update(w,1/60);
+  const inspectScale=lens.update(w).scale;
+  lens.configure('auto',true,80);for(let i=0;i<60;i++)lens.update(w,1/60);
+  assert.equal(lens.update(w).scale,inspectScale);assert.equal(lens.update(w).x,4500);
+  lens.follow();for(let i=0;i<60;i++)lens.update(w,1/60);
+  assert.ok(lens.update(w).scale>inspectScale);
+}
 class Surface extends EventTarget {
   style = {};
   classList = {add(){}, remove(){}};
