@@ -1,50 +1,91 @@
-// Nine V6 pond personalities adapted from the archived seven AI profiles,
-// competitor and passive drifter. They keep the V6 feeding rules and budget.
+import {visibleFood} from './food-field.mjs';
+
+// The seven V4/V5 temperaments, competitive swimmer and passive drifter,
+// scored against V6's continuous feeding, actual rim distances and islands.
 export const RIVAL_PROFILES=Object.freeze({
-  aggressive:{reaction:.32,hunt:1.8,risk:.90,lead:.25},
-  conservative:{reaction:.48,hunt:.85,risk:.26,lead:.1},
-  flee:{reaction:.30,hunt:.65,risk:.09,lead:.1},
-  opportunist:{reaction:.37,hunt:1.4,risk:.55,lead:.45},
-  expert:{reaction:.20,hunt:1.65,risk:.65,lead:.85},
-  balanced:{reaction:.52,hunt:1.1,risk:.5,lead:.3},
-  novice:{reaction:.95,hunt:.8,risk:.68,lead:0},
-  competitor:{reaction:.22,hunt:1.9,risk:.4,lead:.7},
-  drift:{reaction:.9,hunt:0,risk:0,lead:0}
+  aggressive:{reaction:.32,hunt:1.7,food:.7,risk:.90,lead:.25},
+  conservative:{reaction:.48,hunt:.25,food:1.4,risk:.25,lead:.1},
+  flee:{reaction:.30,hunt:.08,food:1.1,risk:.12,lead:.1},
+  opportunist:{reaction:.37,hunt:1.1,food:.9,risk:.55,lead:.45},
+  expert:{reaction:.20,hunt:1.45,food:1.2,risk:.70,lead:.96},
+  balanced:{reaction:.52,hunt:.85,food:1.1,risk:.5,lead:.3},
+  novice:{reaction:.95,hunt:.55,food:.85,risk:.65,lead:0},
+  competitor:{reaction:.22,hunt:1.9,food:2.6,risk:.35,lead:.7},
+  drift:{reaction:.9,hunt:0,food:0,risk:0,lead:0}
 });
 const hypot=Math.hypot;
-const protectedRival=e=>e.bankMajor||e.major||e.cornerBoss||e.id==='first-blue'||e.id==='second-blue';
+const protectedRival=e=>(e.bankMajor&&!e.personality)||e.major||e.cornerBoss||e.id==='first-blue'||e.id==='second-blue';
+
+// Flee along a clear arc, not straight into the next predator or the bank.
+function evade(w,e,danger,threats,speed){
+  const angle=Math.atan2(e.y-danger.y,e.x-danger.x);
+  let best=-Infinity,heading=angle;
+  for(const turn of [0,.55,-.55,1.1,-1.1,1.65,-1.65,2.2,-2.2]){
+    const a=angle+turn,x=e.x+Math.cos(a)*speed,y=e.y+Math.sin(a)*speed;
+    const bank=Math.min(x,y,w.width-x,w.height-y)-e.r;
+    let score=-Math.abs(turn)*12+Math.min(0,bank)*4;
+    for(const t of threats)score-=Math.max(0,e.r+t.r+speed*2-hypot(x-t.x,y-t.y));
+    for(const l of w.leaves??[])score-=Math.max(0,e.r+l.r-hypot(x-l.x,y-l.y))*2;
+    if(score>best){best=score;heading=a;}
+  }
+  return {x:Math.cos(heading)*speed,y:Math.sin(heading)*speed};
+}
+
 export function rivalIntent(w,e,speed=e.huntSpeed||e.aiSpeed){
-  const p=RIVAL_PROFILES[e.personality]||RIVAL_PROFILES.balanced;
-  const nearby=w.enemies.filter(o=>o!==e&&o.mass>0&&hypot(o.x-e.x,o.y-e.y)<Math.max(360,e.r*4.5));
-  const hero=w.player;
-  let threatX=0,threatY=0,danger=0;
-  for(const o of [...nearby,hero]){
-    if(o.mass<=e.mass*1.06)continue;
-    const dx=e.x-o.x,dy=e.y-o.y,d=hypot(dx,dy)||.01,reach=e.r+o.r+110;
-    const risk=Math.max(0,1-d/reach);
-    if(risk>0){threatX+=dx/d*risk;threatY+=dy/d*risk;danger=Math.max(danger,risk);}
+  const role=e.personality,p=RIVAL_PROFILES[role]||RIVAL_PROFILES.balanced;
+  const delay=p.reaction,hero=w.player,arena=e.arena;
+  if(role==='drift')return {x:e.vx,y:e.vy,delay,intent:'drift'};
+  const sight=arena?.sight??360,grace=arena?.grace??12;
+  const threats=[];
+  let danger=null,nearest=18+speed*(1.5-p.risk*1.45);
+  let target=null,score=0,intent='search';
+  for(let i=0;i<=w.enemies.length;i++){
+    const o=i===w.enemies.length?hero:w.enemies[i];
+    if(o===e||o.mass<=0)continue;
+    const gap=hypot(e.x-o.x,e.y-o.y)-e.r-o.r;
+    if(gap>sight)continue;
+    if(o.mass>e.mass*1.04){
+      // Reckless hunters ignore ordinary hazards but yield to a larger
+      // swimmer. Skittish and cautious rivals turn much earlier.
+      if(role==='aggressive'&&o!==hero&&!o.personality&&!o.major&&!o.cornerBoss)continue;
+      threats.push(o);
+      if(gap<nearest){danger=o;nearest=gap;}
+      continue;
+    }
+    if(p.hunt<.15||o.mass>=e.mass*.995||e.mass>=e.feedingLimit)continue;
+    if(o===hero){
+      if(w.time<grace||p.hunt<.8||o.mass<e.mass*.12||w.time<e.breakUntil)continue;
+    }else if(protectedRival(o)||(!o.personality&&o.school===undefined))continue;
+    // Opportunists steal a target already being chased. A competitive
+    // swimmer prefers a sustained chase; an aggressive one seeks the player.
+    const stolen=role==='opportunist'&&w.enemies.some(h=>h!==e&&h.intent==='hunt'&&h.targetId===o.id);
+    const focus=o===hero?(role==='aggressive'?3.4:2.4):stolen?2.3:1;
+    const locked=e.targetId&&e.targetId===o.id;
+    const lock=locked?(gap<=0?3:w.time-e.chaseSince>2.4?.45:1.35):1;
+    const value=p.hunt*focus*lock*(1+o.mass/e.mass)/(1+Math.max(0,gap)/speed*.65);
+    if(value>score){target=o;score=value;intent='hunt';}
   }
-  if(p.hunt===0)return {x:e.vx*.94,y:e.vy*.94,delay:p.reaction,intent:'drift'};
-  if((e.personality==='flee'&&danger>.05)||(danger>p.risk+0.09)){
-    const k=speed/Math.max(.001,hypot(threatX,threatY));
-    return {x:threatX*k,y:threatY*k,delay:p.reaction,intent:'flee'};
+  if(danger)return {...evade(w,e,danger,threats,speed),delay,intent:'flee'};
+  // Use the field's spatial index; never scan every flake on the painting.
+  if(score<p.food*.42&&w.foodField){
+    const reach=e.r+140;
+    for(const f of visibleFood(w.foodField,e.x-reach,e.y-reach,e.x+reach,e.y+reach)){
+      const d=hypot(e.x-f.x,e.y-f.y);
+      const value=p.food*(.20+.09*f.mass)/(1+Math.max(0,d-e.r)/95);
+      if(value>score){target=f;score=value;intent='forage';}
+    }
   }
-  let target=null,score=Infinity;
-  const pool=w.enemies.filter(o=>o!==e&&o.mass>0&&o.mass<e.mass*.995&&!protectedRival(o)&&(o.school===e.school||((e.personality==='competitor'||e.personality==='expert'||e.personality==='aggressive')&&hypot(o.x-e.x,o.y-e.y)<320)));
-  // The opening catch is always available. Strong late rivals may also
-  // pursue the player, but only after the first seconds of exploration.
-  if(w.time>12&&hero.mass<e.mass*.96&&hypot(hero.x-e.x,hero.y-e.y)<Math.max(190,e.r+hero.r+115)&&['aggressive','expert','competitor'].includes(e.personality))pool.push(hero);
-  for(const o of pool){
-    const d=hypot(o.x-e.x,o.y-e.y);
-    const s=(d+20)/Math.pow(Math.max(1,o.mass/e.mass*10),p.hunt*.35);
-    if(s<score){score=s;target=o;}
+  if(!target){
+    const a=Math.atan2(e.vy,e.vx)+.23;
+    return {x:Math.cos(a)*speed*.72,y:Math.sin(a)*speed*.72,delay,intent};
   }
-  if(!target)return {x:e.vx*.90,y:e.vy*.90,delay:p.reaction,intent:'search'};
-  const lead=Math.min(1,hypot(target.x-e.x,target.y-e.y)/Math.max(1,speed))*p.lead;
+  const d=hypot(target.x-e.x,target.y-e.y);
+  const lead=Math.min(1,Math.max(0,d-e.r-target.r)/speed)*p.lead;
   let dx=target.x-e.x+(target.vx||0)*lead,dy=target.y-e.y+(target.vy||0)*lead;
-  if(e.personality==='novice'){dx+=Math.sin(w.time*1.7+e.x*.02)*25;dy+=Math.cos(w.time*1.3+e.y*.02)*25;}
-  const k=speed/Math.max(1,hypot(dx,dy));
-  return {x:dx*k,y:dy*k,delay:p.reaction,intent:'hunt'};
+  if(role==='novice'){dx+=Math.sin(w.time*1.7+e.x*.02)*25;dy+=Math.cos(w.time*1.3+e.y*.02)*25;}
+  // Slow down inside the prey rather than repeatedly shooting past its rim.
+  const k=speed/Math.max(speed*delay,hypot(dx,dy));
+  return {x:dx*k,y:dy*k,delay,intent,targetId:target.id};
 }
 
 // Evaluate a fan of possible headings over a short look-ahead. There is no

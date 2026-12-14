@@ -1,3 +1,5 @@
+import {coverSettings} from './opening-save.mjs';
+
 // Fullscreen is requested only from a player gesture. Some iPhone/browser
 // combinations do not implement document fullscreen; play remains available.
 export function createFullscreen(doc=document){
@@ -32,6 +34,7 @@ export function needsHomeGuide(ua,standalone){
 }
 export function showHomeScreenGuide(lang){
   if(!needsHomeGuide(navigator.userAgent,navigator.standalone||matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches))return;
+  if(coverSettings().fullscreen===false)return;
   const supported=['zh','ja','en'];
   if(!lang){
     try{lang=JSON.parse(localStorage.getItem('boku.v6.pond.progress.1')||'{}')?.lang;}catch{}

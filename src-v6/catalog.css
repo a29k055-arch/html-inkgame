@@ -59,6 +59,12 @@ html[lang=en] #slips .slip-completion {font-size:clamp(7px,1.35dvh,13px);}
 #slips .bamboo-level[data-locked=true]::before {filter:saturate(.18) brightness(.86);}
 #slips [data-locked=true] .bamboo-level-name,#slips [data-locked=true] .bamboo-level-no {color:#635c52;}
 #slips .bamboo-level[data-locked=false] .bamboo-level-name {font-weight:650;}
+#slips .slip-arena {
+  position:absolute;top:56%;left:50%;transform:translate(-50%,-50%) rotate(-4deg);
+  display:grid;place-items:center;width:1.7em;height:1.7em;pointer-events:none;
+  background:#9d3427;color:#fff0cd;border-radius:12%;box-shadow:inset 0 0 0 1px #8b2a20,inset 0 0 0 2px #f4d298;
+  font-size:clamp(11px,2.1dvh,22px);font-weight:650;letter-spacing:0;line-height:1;
+}
 #slips .slip-lock {position:absolute;left:50%;bottom:25%;transform:translateX(-50%);width:clamp(13px,2.5dvh,21px);height:clamp(10px,1.9dvh,17px);background:#564d43;border-radius:2px;pointer-events:none;}
 #slips .slip-lock::before {content:'';position:absolute;box-sizing:border-box;left:17%;bottom:75%;width:66%;height:85%;border:2px solid #564d43;border-bottom:0;border-radius:8px 8px 0 0;}
 #slips .slip-lock::after {content:'';position:absolute;inset:26% 43%;border-radius:3px;background:#ede5d7;}
@@ -76,9 +82,13 @@ html[lang=en] #slips .slip-completion {font-size:clamp(7px,1.35dvh,13px);}
 #library .catalog-turn {
   position:absolute;z-index:4;bottom:max(12px,env(safe-area-inset-bottom));
   border:none;color:#fff7de;background:#4d3829dc;border-radius:50%;width:42px;height:42px;
-  font:26px/1 Georgia,serif;touch-action:manipulation;
+  appearance:none;padding:0;display:grid;place-items:center;touch-action:manipulation;
 }
-#prev {left:12px;}#next {right:12px;}
+#library .catalog-turn svg {
+  display:block;width:22px;height:22px;pointer-events:none;
+  fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;
+}
+#prev {left:max(12px,env(safe-area-inset-left));}#next {right:max(12px,env(safe-area-inset-right));}
 #library[data-view=preview] #slips {opacity:0;pointer-events:none;}
 #library[data-view=preview] .catalog-turn {display:none;}
 #catalog-preview {

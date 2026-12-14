@@ -9,6 +9,7 @@ const copy = {
   en:{index:'Choose a painting',tutorial:'Tutorial',tutorialInfo:'Find your ink drop, then try swimming, absorbing, meeting rivals, using items and jetting ink.',enter:'Enter painting',back:'Back to the scroll',locked:'Complete the previous painting to unlock.',upcoming:'Coming soon',painting:'Painting',done:'Completed',preview:'Painting preview'}
 };
 const numbered=(entry)=>String(entry.index+1).padStart(2,'0');
+const arenaMark={zh:['争','对抗关'],ja:['戦','対戦ステージ'],en:['VS','Versus stage']};
 const availability={
   zh:{back:'返回',home:'返回主页',ready:'可进入',requires:n=>'通关画卷 '+n+' 后开启'},
   ja:{back:'戻る',home:'タイトルに戻る',ready:'プレイ可',requires:n=>'ステージ '+n+' をクリアすると解放されます'},
@@ -49,6 +50,9 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
     if(entry.kind==='future')button.dataset.upcoming='true';
     else button.dataset.kind=entry.kind;
     button.dataset.index=entry.index;
+    if(entry.arena){
+      const seal=document.createElement('span');seal.className='slip-arena';seal.setAttribute('aria-hidden','true');button.append(seal);
+    }
     const badge=document.createElement('span');badge.className='slip-completion';badge.hidden=true;button.append(badge);
     const lock=document.createElement('span');lock.className='slip-lock';lock.hidden=true;
     lock.setAttribute('aria-hidden','true');button.append(lock);
@@ -88,6 +92,7 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
       button.dataset.complete=String(complete);
       letterSlat(title,entry,lang);
       no.textContent=numberedEntry?numbered(entry):'';
+      if(entry.arena)button.querySelector('.slip-arena').textContent=arenaMark[lang][0];
       const badge=button.querySelector('.slip-completion');
       badge.hidden=!complete&&entry!==next;badge.textContent=complete?c.done:availability[lang].ready;
       button.querySelector('.slip-lock').hidden=!locked||upcoming;
@@ -96,7 +101,7 @@ export function createCatalogue({progress,paintings,unlocked,finished,onEnter}) 
         if(!pending){pending=document.createElement('span');pending.className='bamboo-future';button.append(pending);}
         pending.textContent=c.upcoming;
       }
-      button.setAttribute('aria-label',[numberedEntry?c.painting+' '+numbered(entry):'',label,upcoming?c.upcoming:locked?availability[lang].requires(numbered(LEVELS[entry.index-1])):complete?c.done:availability[lang].ready].filter(Boolean).join(' · '));
+      button.setAttribute('aria-label',[numberedEntry?c.painting+' '+numbered(entry):'',label,entry.arena&&arenaMark[lang][1],upcoming?c.upcoming:locked?availability[lang].requires(numbered(LEVELS[entry.index-1])):complete?c.done:availability[lang].ready].filter(Boolean).join(' · '));
     });
     if(current==null)return;
     const entry=entries[current],locked=!unlocked(entry);

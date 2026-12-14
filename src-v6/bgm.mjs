@@ -1,3 +1,4 @@
+import {audioDefaults} from './preferences.mjs';
 const recordings = [
   {id:'liushui', titles:{zh:'流水 · 古琴',ja:'流水・古琴',en:'Liu Shui (Flowing Water) — guqin'}, author:'Charlie Huang'},
   {id:'kongzi', titles:{zh:'孔子读易 · 古琴',ja:'孔子読易・古琴',en:'Kongzi Duyi — guqin'}, author:'Charlie Huang'},
@@ -16,7 +17,7 @@ const clampVolume = value => Math.max(0,Math.min(1,Number(value)||0));
 // A single media element avoids a synth loop and loading/decoding the entire playlist.
 export class BgmAudio {
   constructor(){
-    this.audio=null;this.volume=.28;this.muted=false;this.unlocked=false;
+    this.audio=null;this.volume=audioDefaults.bgmVolume;this.muted=audioDefaults.bgmMuted;this.unlocked=false;
     this.selection='shuffle';this.currentId=null;this.context=null;this.gain=null;
   }
   choose(){

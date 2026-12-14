@@ -1,5 +1,5 @@
 import {getRigIcon} from './rig-icons.mjs';
-import {dragonYawRate} from './dragon-turn.mjs';
+import {dragonYawRate,playerYawRate} from './dragon-turn.mjs';
 const sprites=new Map(),spriteCircles=new WeakMap();
 function rigImage(id){
   if(!sprites.has(id)){const im=new Image();im.decoding='async';im.src=getRigIcon(id);sprites.set(id,im);}
@@ -86,23 +86,26 @@ export function simpleAnimals(art,quality){
     let state=orientations.get(e);if(!state||state.species!==species){state={angle:desired,time,species,turnRate:0,neck:0,body:0,tail:0};orientations.set(e,state);}
     const delta=Math.atan2(Math.sin(desired-state.angle),Math.cos(desired-state.angle));
     const dt=Math.max(0,Math.min(.1,time-state.time));
+    const controlled=e.id==='human'&&(dragon||species==='fish');
+    const playerRate=controlled?playerYawRate(species,delta,dt):0;
     if(dragon){
       const steps=Math.ceil(dt*120);
       for(let i=0;i<steps;i++){
         const h=dt/steps,error=Math.atan2(Math.sin(desired-state.angle),Math.cos(desired-state.angle));
-        state.turnRate=dragonYawRate(error,state.turnRate,h);
+        state.turnRate=controlled?playerRate:dragonYawRate(error,state.turnRate,h);
         state.angle+=state.turnRate*h;
         state.neck+=(state.turnRate/4.2-state.neck)*(-Math.expm1(-h*12));
         state.body+=(state.neck-state.body)*(-Math.expm1(-h*6));
         state.tail+=(state.body-state.tail)*(-Math.expm1(-h*4));
       }
-    }else state.angle+=delta*(1-Math.exp(-dt*(species==='turtle'?4:species==='fish'?9:12)));
+    }else if(controlled)state.angle+=playerRate*dt;
+    else state.angle+=delta*(1-Math.exp(-dt*(species==='turtle'?4:species==='fish'?9:12)));
     state.time=time;
     const angle=state.angle;
     if(dragon){
       c.rotate(angle);swimDragon(c,im,fit,scale,time,state,this.camera.scale,whole.strips);c.restore();return;
     }
-    c.rotate(angle+Math.sin(time*4)*.035);
+    c.rotate(controlled?angle:angle+Math.sin(time*4)*.035);
     if(species==='shrimp'&&Math.cos(angle)<0)c.scale(1,-1);
     c.drawImage(im,-fit.x*scale,-fit.y*scale,length,h);c.restore();
   }

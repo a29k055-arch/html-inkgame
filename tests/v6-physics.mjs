@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import './v6-arrivals.mjs';
+import './v6-arena.mjs';
 import {readFileSync} from 'node:fs';
 import {InkCreature,projectPoint} from '../previews/creature-rig/runtime/ink-creature.mjs';
 import {HeadFirstPainter,steerCreature} from '../src-v6/creature-painter.mjs';
@@ -210,6 +212,7 @@ test('all ten V5 appearances persist from the swimming pickup into the active pl
    const rigAtArrival=item.rigId;
    tick(w,{},1/60);assert.equal(w.player.inventory[0],item);
    assert.ok(useItem(w,0));assert.equal(w.player.activeItem.rigId,rigAtArrival);
+   tick(w,{},7);assert.equal(w.player.form,'ink');
   }
   const tutorial=base({seed:93});
   assert.equal(spawnItem(tutorial,{type}).rigId,rigs[0]);
@@ -359,16 +362,25 @@ test('bubbles have zero mass and recoil; transformations release-gated',()=>{
  tick(w,{action:true},11.2);assert.equal(w.player.form,'ink');near(w.player.mass,100);
  tick(w,{},.1);tick(w,{action:true},.5);assert.ok(w.player.mass<100);
 });
-test('shrimp and dragon pull blue enemies slowly, edible motes faster, ignore reds',()=>{
+test('shrimp pulls edible rivals harder; motes stay faster and red enemies are untouched',()=>{
  for(const form of ['shrimp','dragon']){
  const w=base();activate(w,form);const reach=w.player.r+80;
  const b=spawnEnemy(w,{type:'hole',mass:20,x:500,y:400-reach});
  const red=spawnEnemy(w,{type:'hole',mass:110,x:500,y:400+reach});
  const d=spawnDrop(w,{mass:2,x:500+reach,y:400});
- tick(w,{},.3);assert.ok(b.y>400-reach);near(red.y,400+reach);
- assert.ok(b.y-(400-reach)<7,'Edible rival must creep toward the player, even during a strong magnet');
-   assert.ok(500+reach-d.x>(b.y-(400-reach))*10,'Floating ink is drawn in much faster than rivals');
- if(form==='dragon'){tick(w,{},19.5);assert.equal(w.player.form,'dragon');tick(w,{},.4);assert.equal(w.player.form,'ink');}
+ tick(w,{},.1);assert.ok(500+reach-d.x>(b.y-(400-reach))*5,'In open water ink moves much faster than rivals');
+ tick(w,{},.2);assert.ok(b.y>400-reach);near(red.y,400+reach);
+ const pull=b.y-(400-reach);
+ assert.ok(form==='shrimp'?pull>13:pull<7,'Only shrimp gains stronger rival pull');
+ assert.ok(!w.drops.includes(d),'Loose ink reaches the player before the rival');
+ if(form==='dragon'){tick(w,{},6.5);assert.equal(w.player.form,'dragon');tick(w,{},.4);assert.equal(w.player.form,'ink');}
+ }
+ for(const type of ['spike','hole']){
+   const pull=mass=>{
+     const w=base();activate(w,'shrimp');const e=spawnEnemy(w,{type,mass,x:635,y:400});
+     tick(w,{},.5);return 635-e.x;
+   };
+   assert.ok(pull(12)>pull(75)*1.8);near(pull(100),0);near(pull(130),0);
  }
 });
 test('turtle and larger dragon protect both sides; turtle voluntary ink spends',()=>{
@@ -430,7 +442,7 @@ test('fish reverts in place between rivals and contact damage resumes',()=>{
  tick(w,{},.6);
  assert.ok(Math.abs(w.player.x-600)<2.5);near(w.player.r,17);
  const x=w.player.x;
- tick(w,{},8.6);
+  tick(w,{},3.6);
  assert.equal(w.player.form,'ink');near(w.player.x,x,.1);
  assert.ok(w.player.mass<100);near(w.player.r,radius(w.player.mass));
  for(const e of w.enemies)assert.ok(Math.hypot(e.x-w.player.x,e.y-w.player.y)<e.r+w.player.r);
@@ -547,7 +559,7 @@ test('transformed inertia preserves gradual turns and turtle coasts longest',()=
  const ink=sample('ink'),fish=sample('fish'),turtle=sample('turtle');
  assert.ok(fish.coast>ink.coast && fish.coast<ink.coast*1.4);
  assert.ok(turtle.coast>fish.coast&&turtle.entry<ink.entry);
- const t=base();activate(t,'turtle');near(t.player.formTime,12);
+ const t=base();activate(t,'turtle');near(t.player.formTime,7);
  const w=base();activate(w,'fish');tick(w,{x:1},1);
  tick(w,{x:-1},1/60);
  assert.ok(w.player.vx>0&&Math.abs(w.player.angle)<.1,'Animal cannot instantaneously reverse');
@@ -600,13 +612,32 @@ test('damage maintains fresh timestamps and item capacity reports a throttled cu
  tick(q,{},1);assert.equal(q.events.filter(e=>e.type==='inventoryFull').length,1);
  assert.deepEqual(q.events.filter(e=>e.type==='pickup').map(e=>e.slot),[1,2,3]);
 });
-test('form durations are unchanged and a stationary turtle never snaps its heading',()=>{
- for(const [type,duration] of [['fish',12],['shrimp',12],['turtle',12],['dragon',20]]){
-  const w=base();activate(w,type);near(w.player.formTime,duration);
+test('all forms last seven seconds and a stationary turtle never snaps its heading',()=>{
+ for(const type of ['fish','shrimp','turtle','dragon']){
+  const w=base();activate(w,type);near(w.player.formTime,7);
+  tick(w,{},419/60);assert.equal(w.player.form,type);tick(w,{},1/60);assert.equal(w.player.form,'ink');
  }
  const w=base();activate(w,'turtle');tick(w,{y:1},1/60);
  assert.ok(w.player.angle>0&&w.player.angle<.03);
  tick(w,{y:1},.45);assert.ok(w.player.angle>.3&&w.player.angle<.85);
+});
+test('item lock spans all three slots for two play seconds; same form stacks, switching replaces',()=>{
+ for(const type of ['fish','shrimp','turtle','dragon']){
+  const w=base(),p=w.player,other=type==='turtle'?'fish':'turtle';
+  p.inventory=[{type:other},{type,id:'first'},{type,id:'again'}];
+  assert.ok(useItem(w,1));near(p.itemLock,2);near(p.formTime,7);
+  p.inventory.push({type:'shrimp'});
+  const items=p.inventory.slice(),first=p.activeItem;
+  for(let i=0;i<120;i++){
+    for(const k of [0,1,2])assert.equal(useItem(w,k),false);
+    tick(w,{},1/60);
+  }
+  assert.deepEqual(p.inventory,items);near(p.itemLock,0);near(p.formTime,5);
+  assert.ok(useItem(w,1));near(p.formTime,12);assert.equal(p.activeItem,first);
+  assert.equal(useItem(w,0),false);tick(w,{},2);
+  assert.ok(useItem(w,0));assert.equal(p.form,other);near(p.formTime,7);
+  assert.equal(p.inventory.length,1);near(p.itemLock,2);
+ }
 });
 test('carp preserves sprint speed while easing small stick deflections',()=>{
  const sample=x=>{const w=base({width:4000,height:2000});activate(w,'fish');tick(w,{x},2);return w.player.vx;};

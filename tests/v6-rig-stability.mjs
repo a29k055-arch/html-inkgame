@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import {orientedEnvelope,HeadFirstPainter} from '../src-v6/creature-painter.mjs';
+import {readFileSync} from 'node:fs';
+import {InkCreature} from '../previews/creature-rig/runtime/ink-creature.mjs';
+import {orientedEnvelope,HeadFirstPainter,steerCreature} from '../src-v6/creature-painter.mjs';
 import {updateBankSqueeze,eyeReach} from '../src-v6/spirit-eyes.mjs';
-import {createWorld,spawnLeaf,spawnItem} from '../src-v6/sim.mjs';
+import {createWorld,spawnLeaf,spawnItem,stepWorld,useItem} from '../src-v6/sim.mjs';
 
 const near=(a,b,tolerance=1e-9)=>assert.ok(Math.abs(a-b)<=tolerance,`${a} != ${b}`);
 // The asymmetric appendages must not move the entire sprite when the same
@@ -65,6 +67,46 @@ for(const species of ['fish','dragon']){
   }
 }
 console.log('Fish and dragon head anchor remains invariant through 480 envelope changes.');
+
+// Reproduce the renderer's clock: a 45 Hz display sees alternating one- and
+// two-tick advances; faster displays may see the same simulation time twice.
+for(const species of ['fish','dragon'])for(const fps of [30,45,60,120]){
+  const rig=JSON.parse(readFileSync(new URL('../previews/creature-rig/'+species+'_04/rig.json',import.meta.url)));
+  const w=createWorld({tutorial:true,spawnItems:false,width:5000,height:5000,player:{x:2500,y:2500,mass:216}});
+  const p=w.player,c=new InkCreature(rig,{length:100,speed:0}),e={id:'human',aim:{x:1,y:0}};
+  p.inventory.push({type:species});assert.ok(useItem(w,0));
+  c.v5PlayerDetail=species==='dragon';steerCreature(c,e);
+  for(let i=0;i<fps*2;i++){
+    const before=w.time,target=i<fps?Math.PI-.01:-Math.PI/2;
+    stepWorld(w,{x:Math.cos(target),y:Math.sin(target)},1/fps);
+    e.aim={x:Math.cos(p.angle),y:Math.sin(p.angle)};
+    if(w.time>before){c.setInput(e.aim.x,e.aim.y);c.update(w.time-before);}
+    near(c.heading,p.angle);near(c.x,0);near(c.y,0);
+    if(i===Math.floor(.12*fps)){
+      assert.ok(c.heading>.25);
+      near(c.angleAt(c.time-.2),0);
+    }
+  }
+}
+console.log('Fish/dragon rig heading follows the simulation across the angle seam at 30/45/60/120 Hz.');
+
+// Overview frames use the live wave phase, but read no vertices from the
+// full-resolution mesh. A bend switches back to live geometry immediately.
+{
+  const painter=new HeadFirstPainter({assets:{}}),e={id:'fish-1',r:30,x:100,y:100};
+  const frames=Array.from({length:48},()=>({canvas:{width:100,height:60},body:[],sections:[]}));
+  const atlas={bounds:{x:-50,y:-30,w:100,h:60},frames,seconds:1};
+  let skins=0;
+  const c={pose:[],layers:[],x:0,y:0,heading:0,wavePhase:Math.PI/3,time:1,
+    length:100,sourceCurve:{length:100},mesh:{activeIndices:[0]},
+    mapPoint:()=>({x:0,y:0}),mapMesh(){skins++;return [{x:0,y:0}];}};
+  const q={species:'fish',asset:{npcAtlas:atlas},stableAnchor:{x:-20,y:0},fitRadius:60,
+    creature:c,calibration:{bodySamples:[],bodySections:[]}};
+  painter.configure(q,e);painter.syncBody(q,e);
+  near(q.bodyPose,8);assert.equal(skins,0);
+  c.bentUntil=1.2;painter.configure(q,e);painter.syncBody(q,e);
+  assert.equal(q.bodyPose,c.pose);assert.equal(skins,1);
+}
 
 const pond={width:1000,height:700};
 for(const fps of [30,45,60,120]){

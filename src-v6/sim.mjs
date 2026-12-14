@@ -2,7 +2,7 @@
 import {resolveLivingRig} from '../src-v5/game/living-rigs.js';
 import {START_MASS,openingSpan} from './levels-scale.mjs';
 import {rivalIntent,wildlifeHeading} from './rival-ai.mjs';
-import {smoothYawRate} from './dragon-turn.mjs';
+import {directedTurn,smoothYawRate} from './dragon-turn.mjs';
 import {createFoodField,visibleFood,removeFood,regrowFood,MAX_FIELD_RADIUS,looseFoodRadius} from './food-field.mjs';
 import {createPaintingProgress,updatePaintingProgress} from './painting-progress.mjs';
 
@@ -14,7 +14,8 @@ export const radius = mass => 2 * Math.sqrt(Math.max(0, mass));
 // The dragon keeps the head and body size of the original 1,750-ink form.
 export const DRAGON_RADIUS = radius(1750) * 1.16;
 export const playerRadius = (mass,form) => form==='dragon'?DRAGON_RADIUS:radius(mass)*(form==='fish'?.85:1);
-const forms = { fish: 12, shrimp: 12, turtle: 12, dragon: 20 };
+export const FORM_SECONDS=7, ITEM_LOCK_SECONDS=2;
+const forms = new Set(['fish','shrimp','turtle','dragon']);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const touching = (a, b, tolerance = 0) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= (a.r + b.r + tolerance) ** 2;
@@ -266,7 +267,7 @@ export function createWorld(config = {}) {
     emissionRng:(rigSeed^0x2ef54bc1)>>>0,
     travel:0, recordedMove:false};
   const p = w.player = body(w,{x:w.width/2,y:w.height/2,mass:START_MASS,...config.player},'player');
-  p.form='ink'; p.formTime=0; p.activeItem=null; p.emitting=false; p.inventory=[];
+  p.form='ink'; p.formTime=0; p.itemLock=0; p.activeItem=null; p.emitting=false; p.inventory=[];
   syncPlayer(p);
   w.startRadius=p.r;
   if(!w.tutorial && config.spawnItems!==false) w.stalemate={milestone:p.mass,paintMilestone:0,lastGain:0,checkAt:1,retryAt:0};
@@ -364,7 +365,7 @@ function changeForm(w,item) {
   const p=w.player;
   p.turnVelocity=0;
   p.activeItem=item;
-  p.form=item?.type ?? 'ink'; p.formTime=forms[p.form] ?? 0;
+  p.form=item?.type ?? 'ink'; p.formTime=item?FORM_SECONDS:0;
   syncPlayer(p);
   bounded(w,p);
   p.emitting=false;
@@ -372,18 +373,24 @@ function changeForm(w,item) {
   event(w,'form',{form:p.form,id:item?.id ?? null});
 }
 export function useItem(w,index) {
-  if(w.status!=='playing' || !Number.isInteger(index) || !w.player.inventory[index]) return false;
+  if(w.status!=='playing' || w.player.itemLock>0 || !Number.isInteger(index) || !w.player.inventory[index]) return false;
   const item=w.player.inventory[index];
-  if(!Object.hasOwn(forms,item.type)) return false;
+  if(!forms.has(item.type)) return false;
   w.player.inventory.splice(index,1);
+  w.player.itemLock=ITEM_LOCK_SECONDS;
   // If a dragon is awakened on its pickup frame, its only painted body is now
   // the incoming player form. Retire the collected copy still fading in place.
   if(item.type==='dragon')w.departingItems=w.departingItems.filter(other=>other!==item);
-  changeForm(w,item);
+  if(w.player.form===item.type && w.player.formTime>0){
+    // Extend this exact body; don't restart its steering, skin or current jet.
+    w.player.formTime+=FORM_SECONDS;
+    event(w,'form',{form:item.type,id:item.id,extended:true});
+  }else changeForm(w,item);
   return true;
 }
 function playerStep(w,input,dt) {
   const p=w.player;
+  if(p.itemLock>0)p.itemLock=p.itemLock<=dt+EPSILON?0:p.itemLock-dt;
   if(input.brake)p.vx=p.vy=0;
   w.held=!!input.action;
   if(!w.held) w.waitRelease=false;
@@ -401,7 +408,10 @@ function playerStep(w,input,dt) {
   const turnToward=target=>{
     const error=Math.atan2(Math.sin(target-p.angle),Math.cos(target-p.angle));
     if(smoothTurn){
-      p.turnVelocity=smoothYawRate(error,p.turnVelocity||0,dt,turnRate, p.form==='fish'?12:9,18,p.form==='fish'?75:52);
+      // Brake the yaw close to the requested bearing instead of crossing it
+      // and steering back. The maximum turn and acceleration stay unchanged.
+      const fish=p.form==='fish';
+      p.turnVelocity=smoothYawRate(error,p.turnVelocity||0,dt,turnRate,fish?14:11,fish?47:36,fish?75:52);
       p.angle+=p.turnVelocity*dt;
     }else p.angle+=clamp(error*(1-Math.exp(-dt*(p.form==='turtle'?3.1:7.2))),-turnRate*dt,turnRate*dt);
   };
@@ -452,18 +462,19 @@ function playerStep(w,input,dt) {
   }
   // A fast swimmer brakes into a corner. This reduces turning radius and
   // overshoot without sacrificing the straight-line benefit of its form.
-  if(strength>.015&&(p.form==='fish'||p.form==='turtle')){
+  if(strength>.015&&(smoothTurn||p.form==='turtle')){
     const alignment=Math.max(0,Math.cos(requested-p.angle));
-    speed*=.38+.62*alignment;
+    const braking=p.form==='dragon'?.46:.62;
+    speed*=1-braking*(1-alignment);
   }
   const dx=Math.cos(p.angle),dy=Math.sin(p.angle);
   if(speed===0){
     // With no thrust, water drag acts on the actual velocity vector. Releasing a
     // stick mid-turn must keep that tangent, just like releasing the keyboard.
     const releasedSprint=p.form==='fish'&&p.fishSprint>0;
-    const drag=releasedSprint?0:Math.exp(-(p.form==='ink'?4.8:p.form==='fish'?3.8:p.form==='turtle'?1.35:1.8)*dt);
+    const drag=releasedSprint?0:Math.exp(-(p.form==='ink'?4.8:p.form==='fish'?3.8:p.form==='dragon'?3:p.form==='turtle'?1.35:1.8)*dt);
     p.vx*=drag;p.vy*=drag;
-    if(currentSpeed>.1){
+    if(currentSpeed*drag>.1){
       const bearing=Math.atan2(p.vy,p.vx);
       if(animal){
         if(smoothTurn)turnToward(bearing);
@@ -474,14 +485,14 @@ function playerStep(w,input,dt) {
     // A long stroke follows the carp's gradual heading. Small stick
     // deflections instead brake toward the requested point without forcing
     // a wide U-turn beside an obstacle.
-    const ease=1-Math.exp(-dt*10.5);
+    const ease=1-Math.exp(-dt*13.5);
     const steering=clamp((strength-.28)/.42,0,1);
-    const headGap=Math.atan2(Math.sin(p.angle-requested),Math.cos(p.angle-requested));
-    const bearing=requested+headGap*steering;
+    const gap=Math.atan2(Math.sin(requested-p.angle),Math.cos(requested-p.angle));
+    const bearing=p.angle+directedTurn(gap,p.turnVelocity)*(1-steering);
     p.vx+=(Math.cos(bearing)*speed-p.vx)*ease;
     p.vy+=(Math.sin(bearing)*speed-p.vy)*ease;
   }else if(animal){
-    const ease=1-Math.exp(-dt*(p.form==='turtle'?3.5:7.5));
+    const ease=1-Math.exp(-dt*(p.form==='turtle'?3.5:p.form==='dragon'?10.5:7.5));
     p.vx+=(dx*speed-p.vx)*ease;p.vy+=(dy*speed-p.vy)*ease;
   }else if(input.keyboard){
     const ease=1-Math.exp(-dt*9);
@@ -544,7 +555,8 @@ function magnet(w,obj,dt,kind) {
   if(!d || d>=reach) return;
   // Fine ink is light enough to be drawn in rapidly. A rival is still a
   // body in the pond: larger edible opponents respond more sluggishly.
-  const strength=kind==='drop'?410:20*(1-.6*Math.sqrt(obj.mass/p.mass));
+  const ratio=obj.mass/p.mass;
+  const strength=kind==='drop'?410:(p.form==='shrimp'?56+32*(1-ratio):20)*(1-.6*Math.sqrt(ratio));
   const speed=strength*(p.form==='dragon'?1.25:1)*(.5+.5*(1-d/reach));
   const travel=Math.min(speed*dt,d);
   obj.x+=(p.x-obj.x)*travel/d; obj.y+=(p.y-obj.y)*travel/d;
@@ -553,12 +565,14 @@ function magnet(w,obj,dt,kind) {
 function drift(w,dt) {
   for(const e of w.enemies) {
     if(e.huntSpeed||e.aiSpeed){
-      // Hunters compete for their own shoal. Reconsider prey about three
-      // times a second, then ease into the new heading at simulation rate.
-      // Never chase the player, the opening pair or another bay's reserves.
+      // Decide at each profile's reaction rate; steer at simulation rate.
+      // A failed charge leaves a window to get clear or counterattack.
       if(w.time>=(e.nextHunt??0)){
         if(e.personality){
+          if(e.targetId===w.player.id&&w.time-e.chaseSince>3.2)e.breakUntil=w.time+1.8;
           const motion=rivalIntent(w,e);
+          if(motion.targetId!==e.targetId)e.chaseSince=w.time;
+          e.targetId=motion.targetId;
           e.nextHunt=w.time+motion.delay;e.chaseX=motion.x;e.chaseY=motion.y;e.intent=motion.intent;
         }else{
         e.nextHunt=w.time+.32;
@@ -575,8 +589,16 @@ function drift(w,dt) {
         }
         }
       }
-      const steer=1-Math.exp(-dt*3);
+      const steer=1-Math.exp(-dt*(e.arena?7:3));
       e.vx+=(e.chaseX-e.vx)*steer;e.vy+=(e.chaseY-e.vy)*steer;
+      // During the opening race turn aside before touching the player.
+      // The player can still initiate either a capture or a risky contact.
+      if(e.arena&&w.time<e.arena.grace&&e.mass>=w.player.mass){
+        const dx=e.x-w.player.x,dy=e.y-w.player.y,d=Math.hypot(dx,dy);
+        const closing=-(e.vx*dx+e.vy*dy)/Math.max(d,EPSILON);
+        const excess=closing-(d-e.r-w.player.r-12)*6;
+        if(d>EPSILON&&excess>0){e.vx+=dx*excess/d;e.vy+=dy*excess/d;}
+      }
     }else if(e.turnRate){
       // Rotate the velocity, never the position. Jets and leaf rebounds
       // therefore bend an orbit instead of snapping it back onto a track.
@@ -692,15 +714,20 @@ function enemyContacts(w,dt,next) {
       if(Math.max(a.beforeY,a.y)+extent<Math.min(b.beforeY,b.y)||
          Math.max(b.beforeY,b.y)+extent<Math.min(a.beforeY,a.y))continue;
       if(!rimContact(a,b))continue;
+      // A passing hunter cannot consume either of the player's two opening
+      // catches. Once the grace period ends, normal contact rules resume.
+      if(w.time<(a.nurseryUntil??0)||w.time<(b.nurseryUntil??0))continue;
       // Saturation caps feeding, never the motion of a passing school.
       if(a.feedingLimit&&Math.max(a.mass,b.mass)>=a.feedingLimit)continue;
       const c=contact(w,a,b,next);
       if(!c.noted){c.noted=true;event(w,'enemyContact',{a:a.type,b:b.type,aId:a.id,bId:b.id});}
       c.wildA=a;c.wildB=b;c.transferred=0;
-      // A hunting rival feeds even on its own species within its school.
-      // Ordinary spike/spike and whirl/whirl encounters still cancel ink.
+      // A chase can cross schools. Incidental contacts keep the ordinary
+      // spike/spike and whirl/whirl cancellation rule.
       const predator=a.mass>b.mass?a:b;
-      const hunting=(predator.huntSpeed||(predator.aiSpeed&&predator.personality!=='drift')) &&
+      const prey=predator===a?b:a;
+      const hunting=predator.arena?predator.intent==='hunt'&&predator.targetId===prey.id:
+        (predator.huntSpeed||(predator.aiSpeed&&predator.personality!=='drift')) &&
         (a.school===b.school||['competitor','expert','aggressive'].includes(predator.personality));
       if(a.type===b.type&&!hunting){
         let loss=Math.min(a.mass,b.mass,c.base*.10*dt);
@@ -711,7 +738,8 @@ function enemyContacts(w,dt,next) {
         }
         a.mass-=loss;b.mass-=loss;c.transferred=loss;
       }else if(a.mass!==b.mass){
-        const transfer=Math.min(a.mass,b.mass,c.base*(hunting?.32:.19)*dt);
+        const rate=hunting?(predator.arena?.66:.32):.19;
+        const transfer=Math.min(a.mass,b.mass,c.base*rate*dt);
         const sign=a.mass>b.mass?1:-1;
         a.mass+=sign*transfer;b.mass-=sign*transfer;c.transferred=transfer;
       }
@@ -848,23 +876,28 @@ function playerContacts(w,dt,next) {
   bounded(w,p);
   w.enemies=w.enemies.filter(e=>e.mass>EPSILON);
 }
+// A player pressed into a corner can extend .32 radii past the bank.
+function bankOffset(w,r){
+  return Math.max(r*1.35,r+w.player.r*.32+90);
+}
 function enterItem(w){
   const roll=random(w);
   const type=roll<.35?'fish':roll<.67?'shrimp':'turtle';
-  const side=type==='shrimp'?(random(w)<.5?1:3):Math.floor(random(w)*4);
-  const vertical=side%2===0;
-  const target=w.player;
-  const x=vertical?clamp(target.x+(random(w)-.5)*520,25,w.width-25):(side===1?-14:w.width+14);
-  const y=vertical?(side===0?-14:w.height+14):clamp(target.y+(random(w)-.5)*420,25,w.height-25);
-  const tx=clamp(target.x+(random(w)-.5)*160,30,w.width-30);
-  const ty=clamp(target.y+(random(w)-.5)*160,30,w.height-30);
-  let angle=Math.atan2(ty-y,tx-x);
-  if(type==='shrimp'){
-    const pitch=clamp(Math.atan2(ty-y,Math.abs(tx-x)),-.27,.27);
-    angle=side===1?pitch:Math.PI-pitch;
-  }
-  const speed=type==='fish'?38:type==='shrimp'?30:23;
-  spawnItem(w,{x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,angle,type,arriving:true});
+  // The whole rig starts beyond the painting, even at overview zoom. A
+  // turtle bounds both smaller species, including their current growth.
+  const outside=bankOffset(w,animalRadius(w,'turtle',turtleBaseRadius(w,17)));
+  const p=w.player,preferX=.75+.5*random(w);
+  const vertical=type!=='shrimp'&&Math.min(p.y,w.height-p.y)<Math.min(p.x,w.width-p.x)*preferX;
+  const tx=clamp(p.x+(random(w)-.5)*220,30,w.width-30);
+  const ty=clamp(p.y+(random(w)-.5)*220,30,w.height-30);
+  const depth=vertical?Math.min(ty,w.height-ty):Math.min(tx,w.width-tx);
+  const offset=(random(w)-.5)*Math.min(350,(depth+outside)*.4);
+  const x=vertical?clamp(tx+offset,25,w.width-25):(tx<w.width/2?-outside:w.width+outside);
+  const y=vertical?(ty<w.height/2?-outside:w.height+outside):clamp(ty+offset,25,w.height-25);
+  const angle=Math.atan2(ty-y,tx-x),ux=Math.cos(angle),uy=Math.sin(angle);
+  const speed=Math.max(58,Math.hypot(tx-x,ty-y)/8);
+  spawnItem(w,{x,y,vx:ux*speed,vy:uy*speed,angle,type,arriving:true,
+    crossing:{x:tx,y:ty,ux,uy,angle,speed,entering:true}});
 }
 // The nose enters from the nearest shore. Initial travel starts entirely
 // beyond the painting, including the horns in front of the rig's head.
@@ -873,13 +906,13 @@ export function sendDragonFromBank(w,target,options={}){
   const px=clamp(target.x,25,w.width-25),py=clamp(target.y,25,w.height-25);
   const margins=[px,w.width-px,py,w.height-py];
   const side=margins.indexOf(Math.min(...margins));
-  const outside=wildDragonRadius(w)*1.35;
+  const r=wildDragonRadius(w),outside=options.rescue?bankOffset(w,r):r*1.35;
   const x=side===0?-outside:side===1?w.width+outside:px;
   const y=side===2?-outside:side===3?w.height+outside:py;
   const angle=Math.atan2(py-y,px-x),speed=options.rescue?87:75;
   return spawnItem(w,{type:'dragon',id:options.id,rigId:options.rigId,
     x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,angle,arriving:true,rescue:!!options.rescue,
-    route:{x:px,y:py,speed,entering:true}});
+    route:{x:px,y:py,speed,entering:true,approach:options.rescue?Math.hypot(px-x,py-y)/8:0}});
 }
 function swimDragon(w,item,dt){
   const route=item.route;
@@ -889,30 +922,53 @@ function swimDragon(w,item,dt){
     // instead of despawning at a bank or turning in tiny circles.
     const u=item.x/w.width<.5?.63+.22*random(w):.15+.22*random(w);
     const v=item.y/w.height<.5?.60+.25*random(w):.15+.25*random(w);
-    route.x=w.width*u;route.y=w.height*v;
+    route.x=w.width*u;route.y=w.height*v;route.approach=0;
   }
   const heading=Math.atan2(route.y-item.y,route.x-item.x);
   const difference=Math.atan2(Math.sin(heading-item.angle),Math.cos(heading-item.angle));
   item.angle+=clamp(difference,-1.85*dt,1.85*dt);
-  item.vx=Math.cos(item.angle)*route.speed;item.vy=Math.sin(item.angle)*route.speed;
+  const speed=Math.max(route.speed,Math.min(route.approach??0,distance(route,item)*.35));
+  item.vx=Math.cos(item.angle)*speed;item.vy=Math.sin(item.angle)*speed;
   item.x+=item.vx*dt;item.y+=item.vy*dt;
 }
 // Resident fish patrol a small loop around their authored location. Shrimp
 // spend most of each cycle resting, then swim in a short, shallow side stroke.
 function swimItem(w,item,dt){
   if(item.route){swimDragon(w,item,dt);return;}
-  const m=item.swim;
-  if(!m){item.x+=item.vx*dt;item.y+=item.vy*dt;return;}
-  m.age+=dt;
+  const lane=item.crossing,m=item.swim;
+  if(!m&&!lane){item.x+=item.vx*dt;item.y+=item.vy*dt;return;}
+  if(m)m.age+=dt;
   if(item.arriving){
     const shrimp=item.type==='shrimp';
-    const wave=Math.sin(m.phase+m.age*.60);
-    const speed=shrimp?6+24*Math.pow(Math.max(0,wave),2):34+5*wave;
-    const theta=m.course+(shrimp?.045:.15)*Math.sin(m.phase+m.age*.46);
-    const wanted=wildlifeHeading(w,item,speed*Math.cos(theta),speed*Math.sin(theta));
+    const wave=m?Math.sin(m.phase+m.age*.60):0;
+    let speed=shrimp?6+24*Math.pow(Math.max(0,wave),2):m?34+5*wave:23;
+    let theta=m?m.course+(shrimp?.045:.15)*Math.sin(m.phase+m.age*.46):lane.angle;
+    if(lane){
+      // Ride a current across large paintings, slowing around the original
+      // crossing point. The course stays put if the player swims away.
+      const {ux,uy}=lane,dx=lane.x-item.x,dy=lane.y-item.y;
+      const along=dx*ux+dy*uy,across=dy*ux-dx*uy;
+      speed=Math.max(speed,Math.min(lane.speed,Math.abs(along)*.4));
+      theta+=clamp(Math.atan2(across,Math.max(100,along)),-.45,.45);
+    }
+    let wanted={x:speed*Math.cos(theta),y:speed*Math.sin(theta)};
+    if(m)wanted=wildlifeHeading(w,item,wanted.x,wanted.y);
+    if(lane&&m){
+      // Steer around silhouettes without turning back out of the inlet.
+      const {ux,uy}=lane;
+      const turn=clamp(Math.atan2(wanted.y*ux-wanted.x*uy,wanted.x*ux+wanted.y*uy),-1.05,1.05);
+      const forward=speed*Math.cos(turn),side=speed*Math.sin(turn);
+      wanted={x:ux*forward-uy*side,y:uy*forward+ux*side};
+    }
     const ease=1-Math.exp(-dt*5);
     item.vx+=(wanted.x-item.vx)*ease;item.vy+=(wanted.y-item.vy)*ease;
     item.x+=item.vx*dt;item.y+=item.vy*dt;
+    if(lane?.entering){
+      // Stop protecting an entrant if it has passed its target, even when
+      // avoidance took it round the outside of a densely occupied corner.
+      const inside=item.x>=0&&item.x<=w.width&&item.y>=0&&item.y<=w.height;
+      if(inside||(lane.x-item.x)*lane.ux+(lane.y-item.y)*lane.uy<=0)lane.entering=false;
+    }
     return;
   }
   const fish=item.type==='fish';
@@ -949,7 +1005,7 @@ function itemStep(w,dt) {
   for(const item of w.items) {
     swimItem(w,item,dt);
     if(Math.abs(item.vx)+Math.abs(item.vy)>.01) item.angle=Math.atan2(item.vy,item.vx);
-    if(!item.route?.entering && touching(w.player,item)){
+    if(!item.route?.entering && !item.crossing?.entering && touching(w.player,item)){
       if(w.player.inventory.length>=3)cue(w,'inventoryFull',{id:item.id,form:item.type},'inventoryFull',2.5);
       else{
         w.player.inventory.push(item);item.picked=true;item.pickedAt=w.time;
@@ -958,8 +1014,11 @@ function itemStep(w,dt) {
       }
     }
   }
-  w.items=w.items.filter(i=>!i.picked && (i.type==='dragon'||
-    (i.x>=-32 && i.y>=-32 && i.x<=w.width+32 && i.y<=w.height+32)));
+  w.items=w.items.filter(i=>{
+    const pad=i.crossing?i.r*1.35+32:32;
+    return !i.picked && (i.type==='dragon'||i.crossing?.entering||
+      (i.x>=-pad && i.y>=-pad && i.x<=w.width+pad && i.y<=w.height+pad));
+  });
 }
 // Small drips of floating ink should not postpone help indefinitely. Measure
 // real growth from the previous high-water mark, never from a damage dip.

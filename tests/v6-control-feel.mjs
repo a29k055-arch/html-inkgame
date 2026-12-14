@@ -42,6 +42,45 @@ assert.ok(smallJet.paid>=17&&smallJet.paid<=22);
 assert.ok(largeJet.paid>=22&&largeJet.paid<=28);
 assert.ok(largeJet.paid>smallJet.paid&&largeJet.paid<smallJet.paid*1.5);
 
+function active(form){
+  const w=createWorld({tutorial:true,spawnItems:false,width:5000,height:5000,
+    player:{x:2500,y:2500,mass:START_MASS}});
+  w.player.inventory.push({type:form});
+  assert.ok(useItem(w,0));return w;
+}
+// A 90-degree stroke should settle without a visible counter-steer; steering
+// still has finite acceleration and travelling mass cannot reverse instantly.
+for(const species of ['fish','dragon']){
+  const w=active(species),p=w.player;
+  stepWorld(w,{x:1},.5);
+  for(let i=0;i<60;i++){
+    stepWorld(w,{y:1},1/60);
+    if(i===0)assert.ok(p.vx>p.vy&&p.angle>0&&p.angle<.025);
+    assert.ok(p.angle<=Math.PI/2+.002,species+' overshot the target by more than 0.12 degrees');
+    if(i>=30)assert.ok(Math.abs(Math.PI/2-p.angle)<.018,species+' should settle within half a second');
+  }
+}
+// Noise on a half-deflected stick must not route thrust alternately around
+// opposite sides of the same U-turn.
+for(const sign of [-1,1]){
+  const w=active('fish'),p=w.player;
+  for(let i=0;i<10;i++){
+    const target=p.angle+sign*(Math.PI+(i%2?.125:-.125));
+    stepWorld(w,{x:.5*Math.cos(target),y:.5*Math.sin(target)},1/60);
+    assert.ok(sign*(p.vy*Math.cos(p.angle)-p.vx*Math.sin(p.angle))>0);
+  }
+}
+// Sprint cancellation zeros velocity. Its signed zero components do not
+// define a new heading.
+{
+  const w=active('fish'),p=w.player;
+  stepWorld(w,{y:-1,fishSprint:1},.2);
+  const before=p.angle;
+  stepWorld(w,{},1/60);
+  assert.equal(Math.hypot(p.vx,p.vy),0);
+  assert.equal(p.angle,before);assert.equal(p.turnVelocity,0);
+}
+
 const gap=[];
 for(const seed of [1,19,263,401])for(const r of [45,80,125])for(const [x,y] of [
   [850,550],[r,r],[1700-r,r],[r,1100-r],[1700-r,1100-r]]){

@@ -1,5 +1,6 @@
 import { WaterPickupAudio, waterDrop } from '../src-v5/reveal/pickup-audio.js';
 import { BgmAudio } from './bgm.mjs';
+import { audioDefaults } from './preferences.mjs';
 
 const intervals={food:240,enemy:210,item:300,drop:360,damage:850,win:1500};
 const priority={food:0,enemy:3,item:2,drop:1,damage:4,win:5};
@@ -13,7 +14,7 @@ const cueType=event=>{
 
 export function createInkSound() {
   const water = new WaterPickupAudio(), music = new BgmAudio();
-  let prefs = {volume:.3,bgmVolume:.28,bgmTrack:'shuffle',bgmMuted:false,sfxMuted:false};
+  const prefs = {...audioDefaults};
   let enabled = true;
   let lastPlayed=-Infinity;
   const lastByType=Object.fromEntries(Object.keys(intervals).map(type=>[type,-Infinity]));

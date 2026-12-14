@@ -318,7 +318,7 @@ async function enterCatalogue(s,{capture,checkLoad=false}={}) {
   await until(()=>js(`!document.querySelector('#pond-app')?.inert && Boolean(document.querySelector('#library')?.getClientRects().length) && (document.querySelector('#v6-opening')?.hidden || !document.querySelector('#v6-opening')?.getClientRects().length)`),'PLAY entered the bamboo catalogue',45000);
   return {title:cover.title,menu:cover.primary,receivedMb,resourceExample};
 }
-async function exercise(endpoint,mobile) {
+async function exercise(endpoint,mobile,skillFixture=false) {
   const s=await session(endpoint);
   const {rpc,js,q,click,problems,close,loaded}=s;
   s.setTouch(mobile);
@@ -337,6 +337,8 @@ async function exercise(endpoint,mobile) {
       if(!mobile)await rpc('Input.dispatchMouseEvent',{type:'mouseMoved',x,y,buttons:0});
       if(mobile){
         await touch('touchStart',[{x,y,id:1}]);await touch('touchMove',[{x:x+stroke,y,id:1}]);
+        // Let the compositor deliver the drag before deciding to lift and retry.
+        await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
       }else{
         await rpc('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1});
         await rpc('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+stroke,y,buttons:1});
@@ -366,13 +368,15 @@ async function exercise(endpoint,mobile) {
       // This exercises Safari detection and real touch dismissal in Chromium.
       // It does not claim to emulate the WebKit rendering engine.
       await rpc('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'});
+    }
+    if(mobile&&skillFixture){
       // Real secondary pointer, not a scripted click. Use production input,
       // skill binding and inventory alongside the normal packaged-game test.
       await rpc('Page.navigate',{url:base+'__qa__/device.html'});
       await until(()=>js("location.pathname.endsWith('device.html') && !!document.querySelector('canvas')"),'multitouch fixture');
       await js(`(async()=>{
         const {createInput,bindSkillSlot}=await import(new URL('src-v6/input.mjs',document.baseURI));
-        const {createWorld,useItem}=await import(new URL('src-v6/sim.mjs',document.baseURI));
+        const {createWorld,useItem,stepWorld}=await import(new URL('src-v6/sim.mjs',document.baseURI));
         document.body.innerHTML='<div id="field" style="touch-action:none"><canvas style="position:fixed;inset:0;width:100vw;height:100vh;touch-action:none"></canvas><button id="action" style="position:fixed;right:12px;bottom:12px">Jet</button><div id="inventory" style="position:fixed;right:20px;bottom:100px"><button id="slot" style="width:65px;height:65px;touch-action:none">Skill</button></div><div id="joystick" hidden><i id="stick"></i></div></div>';
         const w=createWorld({tutorial:true,spawnItems:false,player:{x:500,y:500,mass:216}});
         w.player.inventory.push({type:'fish'},{type:'dragon'});
@@ -381,6 +385,7 @@ async function exercise(endpoint,mobile) {
         input.setMode('stick');bindSkillSlot(q('slot'),()=>{useItem(w,0);input.blockAction();});
         window.__skillTouch=()=>({control:input.read(),form:w.player.form,items:w.player.inventory.length});
         window.__hybrid=()=>input.setMode('hybrid',false);
+        window.__advance=seconds=>{for(let i=0;i<seconds*60;i++)stepWorld(w,{},1/60)};
       })()`);
       const point={x:70,y:320,id:1},moving={x:147,y:320,id:1},skill={x:338,y:711,id:2};
       await touch('touchStart',[point]);await touch('touchMove',[moving]);
@@ -393,10 +398,14 @@ async function exercise(endpoint,mobile) {
       const ended=await js('window.__skillTouch()');assert.equal(ended.items,1,'No compatibility click consumes a second item');
       assert.equal(ended.control.x,0);
       await js('window.__hybrid()');await touch('touchStart',[point]);await touch('touchMove',[moving]);
+      await touch('touchStart',[moving,skill]);const locked=await js('window.__skillTouch()');
+      assert.equal(locked.form,'fish');assert.equal(locked.items,1);assert.ok(locked.control.x>.9);
+      await touch('touchEnd',[]);await js('window.__advance(2)');
+      await touch('touchStart',[point]);await touch('touchMove',[moving]);
       await touch('touchStart',[moving,skill]);const hybrid=await js('window.__skillTouch()');
       assert.equal(hybrid.form,'dragon');assert.equal(hybrid.items,0);assert.ok(hybrid.control.x>.9,'Hybrid control keeps its steering finger too');
       await touch('touchEnd',[]);console.log('Real two-finger skill and independent steering passed in stick and hybrid modes.');
-      if(touchOnly){assert.deepEqual(problems,[]);return {multitouch:'passed'};}
+      assert.deepEqual(problems,[]);return {multitouch:'passed'};
     }
     await watchLoading(rpc);
     await rpc('Page.navigate',{url:base+(mobile?'v6/':'v6.html')});
@@ -431,6 +440,9 @@ async function exercise(endpoint,mobile) {
     assert.equal(await js(coverDoc+'.querySelectorAll("#camera-mode option").length'),2);
     await click('#settings-tab-audio',true);
     assert.ok(await js(coverDoc+'.querySelector("#bgmTrack option[value=none]")!==null'));
+    assert.equal(await js(coverDoc+'.querySelector("#bgmMute").getAttribute("aria-pressed")'),'true');
+    assert.equal(await js(coverDoc+'.querySelector("#sfxMute").getAttribute("aria-pressed")'),'false');
+    assert.equal(await js(coverDoc+'.querySelector("#fullscreen").checked'),mobile);
     await click('#settings-tab-general',true);
     await click('#select-trigger-language',true);
     assert.equal(await js(coverDoc+'.querySelector("#select-trigger-language").getAttribute("aria-expanded")'),'true');
@@ -479,11 +491,13 @@ async function exercise(endpoint,mobile) {
     }else{
       assert.equal(Number(await js(coverDoc+'.querySelector("#quality").value')),3);
       await js(`(()=>{const e=${coverDoc}.querySelector('#movement');e.value='stick';e.dispatchEvent(new Event('change',{bubbles:true}));const q=${coverDoc}.querySelector('#quality');q.value='2';q.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      assert.equal(await js(coverDoc+'.querySelector("#show-stick").checked'),true,'Stick-only mode displays the joystick');
     }
     await click('#closeSettings',true);
     await click('#grindBtn',true);
     await waitVisible('#library');
     assert.equal(await js('document.querySelectorAll("#slips .bamboo-level").length'),slatCount);
+    assert.equal(await js('document.querySelectorAll("#slips .slip-arena").length'),9);
     assert.equal(await js('document.querySelectorAll("#library .catalog-roller").length'),0);
     const glyphRows=await js(`['tutorial','trial'].map(kind=>Array.from(document.querySelectorAll(
       '#slips [data-kind='+kind+'] .slip-glyphs > span'),cell=>{
@@ -779,12 +793,15 @@ async function endToNextPainting(endpoint) {
   }finally {await close();}
 }
 try{
-  if(touchOnly){console.log(await withBrowser(endpoint=>exercise(endpoint,true)));}
-  else{
+  // A synthetic multi-touch sequence must not leave device state behind in
+  // the real cover-to-pond run. Each scenario gets a fresh browser profile.
+  if(touchOnly||!process.argv.includes('--mobile-only'))console.log(await withBrowser(endpoint=>exercise(endpoint,true,true)));
+  if(process.argv.includes('--mobile-only'))console.log(await withBrowser(endpoint=>exercise(endpoint,true,false)));
+  else if(!touchOnly){
   const cases=[];
   for(const mobile of [false,true]){
     console.log('Exercising '+(mobile?'touch':'mouse')+' from the shipped cover.');
-    const report=await withBrowser(endpoint=>exercise(endpoint,mobile));
+    const report=await withBrowser(endpoint=>exercise(endpoint,mobile,false));
     cases.push(report);console.log(JSON.stringify(report));
   }
   // Profile geometry, pixel density and explicit CPU slowdown. The runner

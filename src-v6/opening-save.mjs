@@ -2,11 +2,18 @@
 import {POND_ARTWORKS} from './artworks.mjs';
 const progressKey='boku.v6.pond.progress.1',settingsKey='boku.v6.cover.settings.1';
 export const galleryIDs=POND_ARTWORKS.map(a=>a.galleryId);
-function read(key){try{return JSON.parse(localStorage.getItem(key)||'{}')||{};}catch{return {};}}
+function read(key){
+ try{
+   const data=JSON.parse(localStorage.getItem(key)||'{}');
+   if(data&&typeof data==='object'&&!Array.isArray(data))return data;
+ }catch{}
+ return {};
+}
 export function coverSettings(){
  const prefs=read(settingsKey);
  if(!prefs.migratedMute && read(progressKey).sound===false){
-   Object.assign(prefs,{bgmMuted:true,sfxMuted:true,migratedMute:true});updateSettings(prefs);
+   for(const key of ['bgmMuted','sfxMuted'])if(typeof prefs[key]!=='boolean')prefs[key]=true;
+   prefs.migratedMute=true;updateSettings(prefs);
  }
  return prefs;
 }

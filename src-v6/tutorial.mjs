@@ -26,7 +26,7 @@ const hints={
   turtleUse:line('点右下角的「无敌」，化身乌龟，准备靠近红圈。','右下の「無敵」をタップして、カメに変身しましょう。','Tap Shield to become a turtle before approaching the red rim.'),
   turtleTry:line('用龟壳碰一下红圈，观察自己的墨量。','甲羅で赤い輪に触れて、自分の墨の量を見てみましょう。','Brush the red rim with your shell. Watch your ink bar.'),
   dragonTake:line('最后一只游来的是龙。碰到它的身体，将它收进道具格。','最後は龍です。泳いでくる龍の体に触れましょう。','The last creature is a dragon. Touch its body to collect it.'),
-  dragonUse:line('点右下角的「化龙」。龙形态持续二十秒。','右下の「龍化」をタップしましょう。20秒間、龍の姿で泳げます。','Tap Dragon at the bottom right. The transformation lasts twenty seconds.'),
+  dragonUse:line('点右下角的「化龙」。龙形态持续 7 秒。','右下の「龍化」をタップしましょう。7秒間、龍の姿で泳げます。','Tap Dragon at the bottom right. The transformation lasts 7 seconds.'),
   dragonTry:line('靠近红圈，让散墨被吸过来，同时试着向前吐泡。','赤い輪に触れてみましょう。墨の粒が寄ってきたら、前に泡を吐いてみてください。','Approach the red rim. As ink drifts toward you, blow bubbles ahead.'),
   jet:line('面向右边，按住喷墨键，用喷出的墨推开身后的刺球。','右を向いて墨を吐くボタンを長押しし、後ろのトゲ玉を押してみましょう。','Face right and hold the ink button. Use the jet to push the ball behind you.'),
   store:line('游进荷叶，在叶面上按住喷墨键。','ハスの葉に乗って、墨を吐くボタンを長押ししましょう。','Swim onto the lotus leaf and hold the ink button.'),
@@ -231,7 +231,7 @@ function formTrial(t,w,f,events){
 }
 function recoverExercise(t,w){
   clearExercise(w);
-  Object.assign(w.player,{form:'ink',formTime:0,activeItem:null,inventory:[]});
+  Object.assign(w.player,{form:'ink',formTime:0,itemLock:0,activeItem:null,inventory:[]});
   resetBody(w);w.status='playing';w.waitRelease=w.held;
   const k=t.key;
   if(t.index===0){

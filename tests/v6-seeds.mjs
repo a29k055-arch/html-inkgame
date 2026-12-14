@@ -55,16 +55,17 @@ for(const level of LEVELS){
   }else{
     const hunters=sample.enemies.filter(e=>e.huntSpeed);
     assert.equal(hunters.length,plan.hunters);
-    if(level.index>=8)assert.equal(new Set(sample.enemies.map(e=>e.personality).filter(Boolean)).size,9);
-    assert.ok(hunters.every(e=>e.huntSpeed>=
-      (e.id==='opening-turn'?25:24+level.index*1.8)*(e.type==='hole'?.60:1)*1.29),'active rivals chase faster');
+    assert.equal(new Set(sample.enemies.map(e=>e.personality).filter(Boolean)).size,9);
+    assert.ok(hunters.every(e=>e.huntSpeed>=plan.pace*.93),'both species keep pace with the player');
   }
   for(let seed=0;seed<4;seed++){
     const cfg=makeLevel(level,seed),p=cfg.player;
     const pair=cfg.enemies.filter(e=>e.mass<p.mass);
     for(const [width,height] of [[320,568],[568,320],[390,844],[844,390],[1440,900]]){
       const camera=createCamera({clientWidth:width,clientHeight:height}).reset(cfg);
-      for(const e of pair){
+      const lane=cfg.enemies.filter(e=>e.id==='opening-turn'||e.id==='opening-prize');
+      if(level.arena)assert.equal(lane.filter(e=>e.personality).length,2);
+      for(const e of level.arena?[...pair,...lane]:pair){
         const marginX=width/2-(Math.abs(e.x-camera.x)+radius(e.mass))*camera.scale;
         const marginY=height/2-(Math.abs(e.y-camera.y)+radius(e.mass))*camera.scale;
         assert.ok(marginX>0&&marginY>0,cfg.id+' clipped opening catch: '+e.id+' @ '+width+'×'+height);
@@ -75,7 +76,7 @@ for(const level of LEVELS){
 const firstTide=makeLevel('level-1',0).enemies.slice(0,2);
 assert.ok(firstTide[0].vy*firstTide[1].vy<0);
 const race=makeLevel('level-2',0);
-assert.equal(race.enemies.filter(e=>e.huntSpeed).length,2);
+assert.equal(race.enemies.filter(e=>e.huntSpeed).length,3);
 assert.ok(race.enemies.some(e=>e.huntSpeed&&dist(e,race.player)<140));
 const third=createWorld(makeLevel('level-3',0));
 const twins=third.enemies.filter(e=>e.id.startsWith('twin-gate-'));
@@ -84,7 +85,7 @@ assert.equal(twins.length,2);
 for(let i=0;i<6;i++)stepWorld(third,{},1);
 assert.ok(twins.every((e,i)=>e.mass<original[i]),'the two spikes should meet and lose ink');
 const fourth=makeLevel('level-4',0);
-assert.equal(fourth.enemies.filter(e=>e.huntSpeed).length,2);
+assert.equal(fourth.enemies.filter(e=>e.huntSpeed).length,4);
 assert.ok(fourth.enemies[0].turnRate*fourth.enemies[1].turnRate<0);
 // Check the strategies in motion, not just the text on the catalogue.
 const quiet=makeLevel('level-3').enemies;

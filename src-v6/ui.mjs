@@ -8,11 +8,13 @@ import {LEVELS, TUTORIALS, TRIAL} from './levels.mjs';
 import {StartTransition, START_TRANSITIONS} from '../src-v5/ink/start-transitions.js';
 import {fadeLessonScene} from './lesson-scenes.mjs';
 import {bindSkillSlot} from './input.mjs';
+import {ITEM_LOCK_SECONDS} from './sim.mjs';
 
 const artwork = n => new URL('./art/paintings/' + n + '.webp',import.meta.url).href;
 export const paintings = POND_ARTWORKS.map(a=>artwork(a.id));
 const icons = Object.fromEntries(['fish','shrimp','turtle','dragon'].map(n=>[n,new URL('./art/'+n+'-icon.webp',import.meta.url).href]));
 const translations = {
+  itemLock:['道具冷却，还剩 {n} 秒','アイテム再使用まであと{n}秒','Items ready in {n} s'],
   skillfish:['加速','加速','Speed'],skillshrimp:['磁吸','引き寄せ','Magnet'],
   skillturtle:['无敌','無敵','Shield'],skilldragon:['化龙','龍化','Dragon'],
   growGoal:['吸收蓝圈敌人，壮大墨滴','水色の敵を吸収して大きくなろう','Grow by absorbing blue rivals'],
@@ -171,7 +173,7 @@ export function createUI(actions={}) {
   }
   function hud(data){
     lastData=data;
-    const {mass=0,maxMass=0,scaleMax=1,items=[],form,formRemaining=0,actionHeld=false}=data;
+    const {mass=0,maxMass=0,scaleMax=1,items=[],itemLock=0,form,formRemaining=0,actionHeld=false}=data;
     const pct=n=>Math.max(0,Math.min(100,100*n/Math.max(1,scaleMax)))+'%';
     setHudText('mass-value',String(Math.round(mass)));setHudText('rival-value',String(Math.round(maxMass)));
     const bar=$('revealProgress'),marker=$('mass-marker'),ratio=Math.min(1,mass/Math.max(1,scaleMax));
@@ -208,7 +210,9 @@ export function createUI(actions={}) {
     setHudText('paint-value',Math.floor((data.painted||0)*100)+'%');
     $('action').dataset.held=String(Boolean(actionHeld));
     $('active-form').hidden=!icons[form]||formRemaining<=0;
-    if(!$('active-form').hidden){setHudText('form-name',text(form));setHudText('form-time',Math.ceil(formRemaining)+' s');}
+    // Avoid one extra displayed second at tick boundaries (e.g. 12.000000000000007).
+    if(!$('active-form').hidden){setHudText('form-name',text(form));setHudText('form-time',Math.max(1,Math.ceil(formRemaining-1e-7))+' s');}
+    const lockSeconds=Math.max(1,Math.ceil(itemLock-1e-7));
     // Read positions only on a change of inventory. A used item may come
     // from any slot, so track the collected animal rather than its species.
     const changed=previousItems.length!==items.length||previousItems.some((v,i)=>v!==items[i]);
@@ -218,11 +222,20 @@ export function createUI(actions={}) {
       const item=items[i],type=typeof item==='string'?item:item?.type;
       el.hidden=!icons[type];
       const ability=icons[type]?text('skill'+type):'';
-      const label=text('slot',{n:i+1})+' · '+(icons[type]?text('use',{name:text(type)})+' · '+ability:text('empty'));
+      const locked=!!icons[type]&&itemLock>0;
+      el.disabled=!icons[type]||locked;
+      if(locked){
+        el.dataset.wait=String(lockSeconds);
+        el.style.setProperty('--lock-angle',360*itemLock/ITEM_LOCK_SECONDS+'deg');
+      }else if(el.hasAttribute('data-wait')){
+        delete el.dataset.wait;el.style.removeProperty('--lock-angle');
+      }
+      const label=text('slot',{n:i+1})+' · '+(icons[type]?text('use',{name:text(type)})+' · '+ability:text('empty'))+
+        (locked?' · '+text('itemLock',{n:lockSeconds}):'');
       if(el.title!==label){el.title=label;el.setAttribute('aria-label',label);}
       const rig=item?.rigId||'';
       if(el.dataset.type!==(type||'')||el.dataset.rig!==rig){
-        el.dataset.type=type||'';el.dataset.rig=rig;el.replaceChildren();el.disabled=!icons[type];
+        el.dataset.type=type||'';el.dataset.rig=rig;el.replaceChildren();
         if(icons[type]){
           const img=new Image();img.alt='';img.draggable=false;img.src=getRigIcon(rig)||icons[type];
           el.append(img,document.createElement('span'));

@@ -13,7 +13,7 @@ const numeral=n=>n<10?numerals[n]:(n<20?'拾':numerals[Math.floor(n/10)]+'拾')+
 const roman=n=>{let out='';for(const [v,c] of [[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']])while(n>=v){out+=c;n-=v;}return out;};
 export const LEVELS = POND_ARTWORKS.map((_,index)=>{
   const n=index+1, title=words(numeral(n),numeral(n),roman(n));
-  return {id:'level-'+n,kind:'level',index,title,subtitle:CAMPAIGN[index].subtitle};
+  return {id:'level-'+n,kind:'level',index,title,arena:!!CAMPAIGN[index].arena,subtitle:CAMPAIGN[index].subtitle};
 });
 
 export const TUTORIALS = [
@@ -108,7 +108,7 @@ export function makeLevel(id, seed=1) {
   if (meta.kind==='trial') return arrangeBanks(scaleFood(makeTrial(seed,randomFor(seed),layoutFor(seed))),layoutFor(seed));
   if (meta.kind==='tutorial') return scaleFood(lessonWorld(meta,seed));
   const {index}=meta, rng=randomFor(seed);
-  const {area,count,start,pace:speed,moving:driftFraction,flow,hunters}=CAMPAIGN[index];
+  const {area,count,start,pace:speed,moving:driftFraction,flow,hunters,arena}=CAMPAIGN[index];
   const {width,height}=paintingSize(index,area);
   const scaledMass=m=>Math.round(m*start/START_MASS);
   // Ordinary ponds share repeated Fibonacci mass bands. Keep the two
@@ -140,7 +140,7 @@ export function makeLevel(id, seed=1) {
   const reach=Math.round(2*Math.sqrt(start)*1.96+18);
   const first=add('first-blue','spike',scaledMass(101),atOffset(cfg.player,reach,6));
   const tide=flow==='tide',eddy=flow==='eddy',pass=flow==='pass';
-  const secondOffset=tide?[-reach,-6]:eddy?[-65,90]:pass?[18,-94]:[22,95];
+  const secondOffset=tide?[-reach,-6]:eddy?[-65,90]:pass&&!arena?[18,-94]:[22,95];
   const second=add('second-blue','hole',scaledMass(104),atOffset(cfg.player,...secondOffset));
   if(tide){
     first.vy=11;second.vy=-18;
@@ -151,14 +151,16 @@ export function makeLevel(id, seed=1) {
   }else if(!pass){
     first.vy=-7;second.vx=-8;
   }
-  const turn=tide?[36,Math.max(90,reach+5)]:pass?[-88,68]:[-90,-85];
+  // Keep a contested lane above both protected blue starters. Even in
+  // portrait the first pursuit is visible without panning or zooming out.
+  const lane=-Math.ceil(Math.sqrt(start)*4.45+4)-(tide?12:0);
+  const turn=arena?[-84,lane]:tide?[36,Math.max(90,reach+5)]:pass?[-88,68]:[-90,-85];
   const neighbour=add('opening-turn',pass?'spike':'hole',scaledMass(163),atOffset(cfg.player,...turn));
-  // A slow forager gives the player time to claim either opening meal.
-  // It competes only for its side catch. Neither blue starter can be stolen.
-  const homeHunt=index===1||index===3;
-  if(homeHunt){
-    Object.assign(neighbour,{school:6,bankMajor:true,huntSpeed:36});
-    add('opening-prize','spike',scaledMass(122),atOffset(cfg.player,-252,-145),{school:6});
+  if(arena){
+    first.nurseryUntil=second.nurseryUntil=6;
+    neighbour.school=6;
+    add('opening-prize','spike',scaledMass(122),atOffset(cfg.player,62,lane),{school:6,vx:-18});
+    add('opening-challenger','hole',scaledMass(213),atOffset(cfg.player,-340,-195),{school:6});
   }
   leaf('near-leaf',.18,.59,72,15);
   if(index===1) leaf('crossing-leaf',.43+165/width,.50,77,14);
@@ -330,13 +332,8 @@ export function makeLevel(id, seed=1) {
     const angle=rng()*Math.PI*2, v=(e.bankMajor?.035+.015*rng():.10+.12*rng())*speed;
     e.vx=Math.cos(angle)*v*(hunters?1.35:1);e.vy=Math.sin(angle)*v*(hunters?1.35:1);
   }
-  // Stagger hunting grounds across the six bays. The opening pair, gate
-  // sentries and marked objectives are never targets for the hunting AI.
-  const huntingOrder=[2,5,1,4,3,0];
   for(const e of movers){
-    if(e.bankMajor&&huntingOrder.indexOf(e.school)<hunters-Number(homeHunt)){
-      e.huntSpeed=(24+index*1.8)*1.30;e.homeRadius=0;
-    }else if(flow==='eddy'&&(e.vx||e.vy)){
+    if(flow==='eddy'&&(e.vx||e.vy)){
       e.turnRate=(e.school%2?-1:1)*(.12+.06*rng());
     }else if(flow==='tide'&&(e.vx||e.vy)){
       const v=(e.school%2?-1:1)*(13+18*rng())*(hunters?1.35:1);
@@ -344,32 +341,32 @@ export function makeLevel(id, seed=1) {
       e.homeRadius=Math.min(width,height)*.17;
     }
   }
-  // Apply drag after the directional currents and hunting speeds are set.
-  if(hunters){
-    const primary=enemies.filter(e=>e.huntSpeed);
-    const order=['competitor','aggressive','expert','opportunist','balanced','conservative','flee','novice','drift'];
-    primary.forEach((e,i)=>{e.personality=order[i%order.length];});
-    // The high-conflict scrolls mix all nine personalities in the same pond.
-    // Preserve the opening pair, fixed gate encounters and objective giants.
-    if(index>=8){
-      const candidates=movers.filter(e=>!e.huntSpeed&&!e.bankMajor);
-      const remaining=order.slice(primary.length);
-      for(let i=0;i<Math.min(candidates.length,remaining.length);i++){
-        const e=candidates[i];e.personality=remaining[i];e.aiSpeed=(24+index*1.8)*1.16;
-      }
-      // Distinct profiles remain available on more than one shore.
-      for(let i=remaining.length;i<Math.min(candidates.length,remaining.length+hunters);i++){
-        const e=candidates[i];e.personality=order[(i+index)%order.length];e.aiSpeed=(23+index*1.5)*1.1;
-      }
+  for(const e of enemies)if(e.type==='hole'){e.vx*=.60;e.vy*=.60;}
+  if(arena){
+    const leaders=[arena.lead,arena.challenger];
+    const roster=['aggressive','competitor','expert','opportunist','balanced','conservative','flee','novice'];
+    const order=[...leaders,...roster.filter(name=>!leaders.includes(name))];
+    const primary=[neighbour,enemies.find(e=>e.id==='opening-challenger')];
+    // Place one hunter in each additional bay. Let the remaining bank
+    // reserves drift normally; small rivals are free to cross schools.
+    for(const school of [2,1,4,3,5,0].slice(0,hunters-2)){
+      primary.push(movers.find(e=>e.bankMajor&&e.school===school));
     }
-  }
-  for(const e of enemies)if(e.type==='hole'){
-    e.vx*=.60;e.vy*=.60;
-    if(e.huntSpeed)e.huntSpeed*=.60;
-    if(e.aiSpeed)e.aiSpeed*=.60;
+    const field=[...primary,...movers.filter(e=>!e.bankMajor)].slice(0,6+hunters*2);
+    const pace=speed*arena.tempo;
+    field.forEach((e,i)=>{
+      e.personality=order[i%order.length];
+      e.arena=arena;
+      e.homeRadius=0;
+      if(i<hunters)e.huntSpeed=pace;
+      else e.aiSpeed=pace*(e.personality==='novice'?.64:.84);
+    });
+    // Passive plankton keeps its heading; like every other profile it is
+    // present on every arena, not just named on the last scroll.
+    Object.assign(enemies.find(e=>e.id==='opening-prize'),{personality:'drift',aiSpeed:18,arena});
   }
   const forms=['fish','shrimp','turtle'];
-  cfg.items.push({id:'near-form',type:forms[index%3],...atOffset(first,85,70),vx:0,vy:0});
+  cfg.items.push({id:'near-form',type:forms[index%3],...atOffset(cfg.player,230,175),swimRange:34,vx:0,vy:0});
   cfg.items.push({id:'far-form',type:forms[(index+1)%forms.length],...point(.67,.69),vx:-4,vy:1});
   cfg.items.push({id:'crossing-form',type:index===2?'fish':index===3?'shrimp':'turtle',...point(.48,.50),vx:0,vy:2});
   // Two gentle trails through the middle give both shore crossings something

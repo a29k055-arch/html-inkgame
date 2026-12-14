@@ -1,7 +1,7 @@
 import {batchDragonLayers} from './dragon-draw.mjs';
 import {LivingPainter,denseDragonMesh,livingSpecies,LIVING_RIGS} from '../src-v5/ink/living-painter.js';
 import {makeCurve,sampleCurve,sampleSmoothFrame} from '../previews/creature-rig/runtime/ink-creature.mjs';
-import {dragonYawRate,smoothYawRate} from './dragon-turn.mjs';
+import {dragonYawRate,playerYawRate,smoothYawRate} from './dragon-turn.mjs';
 
 const TAU=2*Math.PI;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -99,6 +99,7 @@ function cachePoseMeshes(c){
 function skinFish(c){
   const native=c.mapMesh.bind(c),data=new WeakMap();
   const source=c.sourceCurve,skull=sampleSmoothFrame(source,.105);
+  const sample={};
   let targetCurve=null,frame;
   function headFrame(){
     if(targetCurve!==c.targetCurve){
@@ -114,10 +115,15 @@ function skinFish(c){
     return {s,long:dx*f.tx+dy*f.ty,cross:-dx*f.ty+dy*f.tx,hx:x-skull.x,hy:y-skull.y,weight:1-smooth((s-.18)/.10)};
   }
   function map(v,out={}){
-    const k=c.length/source.length,p=sampleSmoothFrame(c.targetCurve,v.s);
-    let x=p.x+(v.long*p.tx-v.cross*p.ty)*k,y=p.y+(v.long*p.ty+v.cross*p.tx)*k;
+    const k=c.length/source.length;
+    let x,y;
+    if(v.weight<1){
+      const p=sampleSmoothFrame(c.targetCurve,v.s,sample);
+      x=p.x+(v.long*p.tx-v.cross*p.ty)*k;y=p.y+(v.long*p.ty+v.cross*p.tx)*k;
+    }
     if(v.weight){
       const f=headFrame(),rx=f.x+(f.cs*v.hx-f.sn*v.hy)*k,ry=f.y+(f.sn*v.hx+f.cs*v.hy)*k;
+      if(v.weight===1){out.x=rx;out.y=ry;return out;}
       x+=(rx-x)*v.weight;y+=(ry-y)*v.weight;
     }
     out.x=x;out.y=y;return out;
@@ -266,27 +272,24 @@ export function steerCreature(c,actor) {
   c.reset(0,0,direction());
   c.update=function(dt){
     const count=Math.max(1,Math.ceil(dt*120)),step=dt/count;
+    const target=direction(),dragon=this.species==='dragon';
+    const controlled=actor.id==='human'&&(dragon||this.species==='fish');
+    const playerRate=controlled?playerYawRate(this.species,turnDelta(this.heading,target),dt):0;
     for(let i=0;step>0&&i<count;i++){
-      const previous=this.heading,oldRate=this.angularVelocity,target=direction();
+      const previous=this.heading,oldRate=this.angularVelocity;
       const localX=this.x,localY=this.y;
       nativeStep(step); // Preserve V5 fins, legs, wing phase and feeler forces.
       // World position is already advanced by the simulation. The local rig
       // only rotates and waves; it must not accumulate a second translation.
       this.x=localX;this.y=localY;
       const angle=turnDelta(previous,target);
-      const responsiveness=this.species==='turtle'?5:this.species==='fish'?10:8;
-      const limit=this.species==='turtle'?2.1:this.species==='fish'?7:4.6;
-      let turn=clamp(angle*(1-Math.exp(-responsiveness*step)),-limit*step,limit*step);
-      if(this.species==='dragon'){
-        this.dragonTurnRate=actor.id==='human'?
-          smoothYawRate(angle,oldRate,step,7,18,22,85):dragonYawRate(angle,oldRate,step);
-        turn=this.dragonTurnRate*step;
-      }else if(this.species==='fish'){
-        turn=smoothYawRate(angle,oldRate,step,actor.id==='human'?9:7,actor.id==='human'?20:12,35,180)*step;
-      }
-      this.heading=previous+turn;
-      this.angularVelocity=step>0?turn/step:0;
-      if(this.species==='dragon'){
+      if(controlled)this.angularVelocity=playerRate;
+      else if(dragon)this.angularVelocity=dragonYawRate(angle,oldRate,step);
+      else if(this.species==='fish')this.angularVelocity=smoothYawRate(angle,oldRate,step,7,12,39,180);
+      else this.angularVelocity=clamp(angle*(-Math.expm1(-5*step))/step,-2.1,2.1);
+      this.heading=previous+this.angularVelocity*step;
+      if(dragon){
+        this.dragonTurnRate=this.angularVelocity;
         const targetBend=Math.min(1,Math.abs(this.angularVelocity)/2.8);
         this.dragonBend+=(targetBend-this.dragonBend)*(1-Math.exp(-step*(targetBend>this.dragonBend?8:3.8)));
       }
@@ -356,15 +359,20 @@ export class HeadFirstPainter extends LivingPainter {
     return q;
   }
   configure(q,e){
-    const r=e.r,geometry=poseGeometry(q.creature);
+    const r=e.r,c=q.creature,a=q.stableAnchor;
     // Only a change in the simulated radius changes the scale. A naturally
     // curled tail becomes shorter without enlarging the head, fins or body.
-    const fit=geometry.front||geometry;
-    q.geometry=geometry;
-    if(!q.stableAnchor&&fit.r>q.fitRadius)q.fitRadius=fit.r*1.04;
+    // A calibrated head needs no vertex scan. In particular, an atlas fish
+    // should never skin its entire live mesh to draw a precomputed frame.
+    if(a){
+      const cs=Math.cos(c.heading),sn=Math.sin(c.heading);
+      q.anchor={x:c.x+a.x*cs-a.y*sn,y:c.y+a.x*sn+a.y*cs};
+    }else{
+      const geometry=q.geometry=poseGeometry(c),fit=geometry.front||geometry;
+      if(fit.r>q.fitRadius)q.fitRadius=fit.r*1.04;
+      q.anchor={x:fit.x,y:fit.y};
+    }
     q.scale=r*.97/q.fitRadius;
-    const c=q.creature,a=q.stableAnchor;
-    q.anchor=a?{x:c.x+a.x*Math.cos(c.heading)-a.y*Math.sin(c.heading),y:c.y+a.x*Math.sin(c.heading)+a.y*Math.cos(c.heading)}:{x:fit.x,y:fit.y};
     q.coreRadius=q.renderRadius=q.shownRadius=r;
     q.bubble=false;q.x=e.x;q.y=e.y;
   }
@@ -404,8 +412,7 @@ export class HeadFirstPainter extends LivingPainter {
         const k=Math.max(.0001,e.r*.97/q.fitRadius);
         q.creature.vx=(e.vx||0)/k;q.creature.vy=(e.vy||0)/k;
       }
-      this.configure(q,e);
-      if(q.visible)this.syncBody(q,e);
+      if(q.visible){this.configure(q,e);this.syncBody(q,e);}
     }
     this.metrics.loaded=this.records.size;
     this.metrics.tiles=[...this.records.values()].filter(q=>q.tile).length;
@@ -421,7 +428,7 @@ export class HeadFirstPainter extends LivingPainter {
     // The collision disc encloses only the dragon's front. Include its entire
     // painted silhouette in the tile, then clip to the visible water.
     const c=q.creature,k=q.scale,pad=12/camera.scale;
-    const bounds=q.geometry.front||q.stableAnchor?q.geometry.bounds:null,a=q.anchor;
+    const geometry=poseGeometry(c),bounds=geometry.front||q.stableAnchor?geometry.bounds:null,a=q.anchor;
     const x=Math.max(e.x+(bounds?(bounds.minX-a.x)*k:-e.r)-pad,camera.x-pad);
     const y=Math.max(e.y+(bounds?(bounds.minY-a.y)*k:-e.r)-pad,camera.y-pad);
     const right=Math.min(e.x+(bounds?(bounds.maxX-a.x)*k:e.r)+pad,camera.x+viewport.width/camera.scale+pad);
@@ -454,7 +461,7 @@ export class HeadFirstPainter extends LivingPainter {
     }else c.draw(ctx);
     ctx.restore();
     q.world={x,y,w:q.tile.width/pixels,h:q.tile.height/pixels};
-    q.rasterX=e.x;q.rasterY=e.y;q.renderAge=0;this.metrics.liveRasters++;
+    q.rasterX=e.x;q.rasterY=e.y;q.rasterPose=c.pose;q.renderAge=0;this.metrics.liveRasters++;
     return true;
   }
   atlasFrame(q,e){
@@ -471,8 +478,6 @@ export class HeadFirstPainter extends LivingPainter {
     // Hysteresis suppresses a visible live/atlas alternation near the threshold.
     const small=span<=(q.atlasSmall?92:68);q.atlasSmall=small;
     if(!small||e.id==='human'||e.controller?.type==='human'||q.creature.time<(q.creature.bentUntil||0))return null;
-    const frame=super.atlasFrame(q,e);
-    if(frame)return frame;
     // A high-DPI overview can slightly exceed the baked texture density.
     // Accept at most 1.6x enlargement of the original antialiased painting.
     const size=atlas.frames[0].canvas;
@@ -483,7 +488,10 @@ export class HeadFirstPainter extends LivingPainter {
       let seed=17;for(const ch of String(e.id||'living'))seed=(seed*31+ch.charCodeAt(0))>>>0;
       q.atlasPhase=seed/4294967296;
     }
-    const phase=(this.clock/atlas.seconds+q.atlasPhase)%1;
+    // The live rig changes its beat with drive. Continuing that same beat
+    // prevents a tail jump when the camera zooms or a turn begins.
+    const phase=q.species==='fish'&&Number.isFinite(q.creature.wavePhase)?
+      ((q.creature.wavePhase/TAU)%1+1)%1:(this.clock/atlas.seconds+q.atlasPhase)%1;
     const position=phase*atlas.frames.length,index=Math.floor(position);
     return {atlas,index,fraction:position-index,frame:atlas.frames[index],next:atlas.frames[(index+1)%atlas.frames.length]};
   }
@@ -507,9 +515,13 @@ export class HeadFirstPainter extends LivingPainter {
     if(q.bodyPose===pose&&q.bodyScale===q.scale&&q.bodyAngle===c.heading)return;
     q.bodyPose=pose;q.bodyScale=q.scale;q.bodyAngle=c.heading;
     const k=q.scale,a=q.anchor;
-    let samples,sections;
+    let samples,sections,bound=e.r;
     if(sprite){
       const {x,y,scale,mirror,theta}=this.atlasTransform(q,e,sprite),cs=Math.cos(theta),sn=Math.sin(theta);
+      if(q.stableAnchor){
+        const b=sprite.atlas.bounds;
+        bound=Math.hypot(Math.abs(x-b.x-b.w/2)+b.w/2,Math.abs(y-b.y-b.h/2)+b.h/2)*scale;
+      }
       const interpolate=(rows,next)=>rows.map((p,i)=>{
         const b=next[i]||p,t=sprite.fraction,dx=(p.x+(b.x-p.x)*t-x)*mirror,dy=p.y+(b.y-p.y)*t-y;
         return {x:(dx*cs-dy*sn)*scale,y:(dx*sn+dy*cs)*scale,w:p.w,r:(p.r+(b.r-p.r)*t)*scale,s:p.s};
@@ -518,8 +530,11 @@ export class HeadFirstPainter extends LivingPainter {
     }else{
       const map=p=>{const point=c.mapPoint(p.s,p.t);return{x:(point.x-a.x)*k,y:(point.y-a.y)*k,w:p.w,r:(p.r||0)*c.length/c.sourceCurve.length*k,s:p.s};};
       samples=q.calibration.bodySamples.map(map);sections=q.calibration.bodySections.map(map);
+      if(q.stableAnchor){
+        const g=poseGeometry(c);
+        bound=(g.r+Math.hypot(g.x-a.x,g.y-a.y))*k;
+      }
     }
-    const bound=q.geometry.front||q.stableAnchor?(q.geometry.r+Math.hypot(q.geometry.x-a.x,q.geometry.y-a.y))*k:e.r;
     e.livingBody={species:q.species,coreRadius:e.r,samples,sections,bound,
       area:(q.calibration.sourceArea||0)*(c.length/c.sourceCurve.length*k)**2,revision:++this.bodyRevision};
   }
@@ -555,7 +570,9 @@ export class HeadFirstPainter extends LivingPainter {
         ctx.drawImage(picture,b.x-x,b.y-y,b.w,b.h);
         q.lastDraw=this.clock;this.metrics.sharedFrames++;this.metrics.drawn++;
       }else{
-        if(q.tile&&q.lastDraw!==this.clock&&q.renderAge>=1/60-.001)q.renderAge=Math.max(q.renderAge,1/30);
+        // At 30 Hz animation cadence the in-between frame only translates
+        // the last tile. Re-uploading the identical mesh wastes a GPU pass.
+        if(q.tile&&q.rasterPose!==q.creature.pose&&q.renderAge>=1/60-.001)q.renderAge=Math.max(q.renderAge,1/30);
         super.draw(ctx,e,...args);
       }
     }finally{ctx.restore();}

@@ -35,7 +35,8 @@ export function makeTrial(seed,rng,variant=0){
   function item(type,pos,swimRange){
     cfg.items.push({id:'trial-'+type+'-'+cfg.items.length,type,...pos,swimRange});
   }
-  item('fish',inlet(175,90),34);item('shrimp',inlet(265,-190),40);item('turtle',inlet(340,165),36);
+  // Leave the opening catch clear, with three distinct short swims to a form.
+  item('fish',inlet(225,175),34);item('shrimp',inlet(265,-190),40);item('turtle',inlet(80,440),36);
   item('shrimp',point(.33,.26),40);item('fish',point(.62,.40),62);item('turtle',point(.72,.70),42);
 
   // Index occupied bounds while packing the pond. A rejected candidate only

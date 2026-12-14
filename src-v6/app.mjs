@@ -7,7 +7,7 @@ import {createUI,paintings} from './ui.mjs';
 import {createInput} from './input.mjs';
 import {createCamera,createMinimap} from './view.mjs';
 import {createInkSound} from './sound.mjs';
-import {defaultQuality,touchHints} from './preferences.mjs';
+import {defaultFullscreen,defaultQuality,touchHints} from './preferences.mjs';
 import {createFeedback} from './feedback.mjs';
 import {connectOpening} from './opening.mjs';
 import {createFullscreen} from './fullscreen.mjs';
@@ -23,16 +23,13 @@ let switching=false,ending=false,resultOpen=false,endedTime=0,accumulator=0,prev
 let readStamp=null,frameHandle=0;
 let eventOffset=0,scaleMax=1,lastHint='';
 let lastBloomPaintAt=0;
-let opening,quality=defaultQuality(),fps=60,movement="hybrid",nextPaint=0,paintElapsed=0,fullScreenPreference=matchMedia("(pointer:coarse)").matches;
+let opening,quality=defaultQuality(),fps=60,movement="hybrid",nextPaint=0,paintElapsed=0,fullScreenPreference=defaultFullscreen();
 const ui=createUI({
   onStart:(k,i)=>start(k,i),
   onRestart:()=>kind==='tutorial' ? start('tutorial',0,{replaySeed:tutorialEntrySeed}) : start(kind,index,{keepSeed:true}),
   onRetry:()=>start(kind,index,{keepSeed:world?.status!=='lost'}),
   onNextTutorial:()=>advanceTutorial(false),
-  onUseItem:slot=>{
-    if(!running())return;
-    if(useItem(world,slot)){input.blockAction();hudAt=0;refresh(true);}
-  },
+  onUseItem:activateSlot,
   onPause:paused=>{if(paused)fullscreen.leave();else fullscreen.enter(fullScreenPreference);feedback.suspend();input.reset();accumulator=0;previous=0;readStamp=null;paintElapsed=0;nextPaint=0;if(!paused)scheduleFrame();},
   onLanguage:lang=>{opening?.setLanguage(lang);lastHint='';hudAt=0;},
   onSound:enabled=>{sound.setEnabled(enabled);if(enabled)sound.unlock();},
@@ -58,7 +55,7 @@ opening=connectOpening({
   onSoundUnlock:()=>sound.unlock(),
   onPreferences:prefs=>{
     sound.configure(prefs);if(prefs.quality){quality=prefs.quality;draw.setDisplay(prefs);}fps=[0,30,45,60].includes(Number(prefs.fps))?Number(prefs.fps):60;nextPaint=0;
-    fullScreenPreference=prefs.fullscreen??matchMedia("(pointer:coarse)").matches;
+    fullScreenPreference=prefs.fullscreen??defaultFullscreen();
     if(!fullScreenPreference)fullscreen.leave();
     movement=prefs.movement||"hybrid";input.setMode(movement,movement==='stick'?prefs.showStick:prefs.showHybridStick);camera.configure(prefs.cameraMode||"auto",prefs.manualZoom!==false,prefs.cameraHeight);
     document.body.dataset.controls=prefs.controls||'auto';
@@ -71,6 +68,13 @@ opening=connectOpening({
   onSettings:()=>{showCatalogue();ui.openSettings();}
 });
 function running(){return Boolean(world&&!ui.paused&&(!switching||liveLessonChange)&&!ending&&!document.hidden&&(tutorial||world.status==='playing'));}
+function activateSlot(slot){
+  if(!running())return;
+  const before=world.player.form;
+  if(!useItem(world,slot))return;
+  if(before!==world.player.form)input.blockAction();
+  hudAt=0;refresh(true);
+}
 function newSeed(){
   const bits=new Uint32Array(1);crypto.getRandomValues(bits);return bits[0];
 }
@@ -123,7 +127,7 @@ function refresh(force=false){
   const p=world.player;
   if(Math.max(p.mass,world.largest)>scaleMax*.97)scaleMax=Math.ceil(Math.max(p.mass,world.largest)*1.22);
   const edibleMajor=!tutorial&&world.majorRemaining>0&&world.enemies.some(e=>isMajorEnemy(e)&&canEat(p,e));
-  ui.update({painted:world.painting?.fraction,paintedEnough:world.painting?.nearlyComplete,majors:world.majorRemaining,edibleMajor,won:world.status==='won',mass:p.mass,maxMass:world.largest,scaleMax,elapsed:world.time,items:p.inventory,form:p.form,formRemaining:p.formTime,actionHeld:p.emitting});
+  ui.update({painted:world.painting?.fraction,paintedEnough:world.painting?.nearlyComplete,majors:world.majorRemaining,edibleMajor,won:world.status==='won',mass:p.mass,maxMass:world.largest,scaleMax,elapsed:world.time,items:p.inventory,itemLock:p.itemLock,form:p.form,formRemaining:p.formTime,actionHeld:p.emitting});
   showLessonBeat(tutorial);
   const hint=tutorial?tutorialHint(tutorial,ui.lang,document.body.classList.contains('mobile'),movement):'';
   if(hint!==lastHint||force){lastHint=hint;ui.hint(hint);}
@@ -135,9 +139,10 @@ function paint(dt){
   minimap(world,view,canvas,draw.mapLayer);
 }
 function update(){
-  const control=input.read(STEP),lastForm=world.player.form;
+  const control=input.read(STEP),lastForm=world.player.form,wasLocked=world.player.itemLock>0;
   if(Math.abs(control.x)+Math.abs(control.y)>.02)camera.follow();
   stepWorld(world,control,STEP);
+  if(wasLocked&&!world.player.itemLock)hudAt=0;
   if(world.player.form!==lastForm)input.blockAction();
   const events=world.events.slice(eventOffset);eventOffset=world.events.length;
   if(ui.soundEnabled!==false)sound.events(events,world.player);
@@ -209,7 +214,7 @@ window.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!ending){e.preventDefault();ui.setPaused(!ui.paused);input.reset();}
   if(running()&&/^(Digit|Numpad)[1-3]$/.test(e.code)) {
     e.preventDefault();
-    if(useItem(world,Number(e.code.slice(-1))-1)){input.blockAction();hudAt=0;}
+    activateSlot(Number(e.code.slice(-1))-1);
   }
 });
 function unlockSound(){if(ui.soundEnabled!==false)sound.unlock();}

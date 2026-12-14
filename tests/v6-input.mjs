@@ -3,9 +3,42 @@ import {createCamera,createMinimap} from '../src-v6/view.mjs';
 // Deterministic pointer ownership regression. The browser/device UI pass is reported separately.
 import assert from 'node:assert/strict';
 import {createInput,bindSkillSlot} from '../src-v6/input.mjs';
-import {defaultPreferences,normalizePreferences,renderDensity} from '../src-v6/preferences.mjs';
+import {defaultFullscreen,defaultPreferences,normalizePreferences,renderDensity} from '../src-v6/preferences.mjs';
+import {coverSettings,updateSettings,resetPondSave} from '../src-v6/opening-save.mjs';
+import {BgmAudio} from '../src-v6/bgm.mjs';
 import {makeLevel} from '../src-v6/levels.mjs';
 import {createWorld,stepWorld} from '../src-v6/sim.mjs';
+
+{
+  for(const userAgent of ['iPhone','Android','iPad'])assert.equal(defaultFullscreen({userAgent},false),true);
+  assert.equal(defaultFullscreen({userAgent:'Macintosh',platform:'MacIntel',maxTouchPoints:5},false),true);
+  for(const userAgent of ['Windows NT','Macintosh','X11'])assert.equal(defaultFullscreen({userAgent},true),false);
+  assert.equal(defaultFullscreen({userAgentData:{mobile:true}},false),true);
+  const defaults=defaultPreferences();
+  assert.equal(defaults.bgmMuted,true);
+  assert.equal(defaults.sfxMuted,false);
+  const music=new BgmAudio();
+  music.unlock();assert.equal(music.audio,null,'First gesture must not stream the muted BGM');
+  const storage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),data=new Map();
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}});
+  try{
+    const read=()=>normalizePreferences(coverSettings());
+    assert.deepEqual(read(),defaults);
+    updateSettings({bgmMuted:null,sfxMuted:'false',fullscreen:0});
+    assert.deepEqual(read(),defaults);
+    data.set('boku.v6.pond.progress.1','{"sound":false}');
+    assert.ok(read().bgmMuted&&read().sfxMuted,'Honor old global mute');
+    updateSettings({bgmMuted:false,fullscreen:!defaults.fullscreen});
+    const prefs=read();
+    assert.equal(prefs.bgmMuted,false);assert.equal(prefs.sfxMuted,true);
+    assert.equal(prefs.fullscreen,!defaults.fullscreen);
+    updateSettings({...prefs,sfxMuted:false});
+    resetPondSave();
+    assert.deepEqual(read(),{...prefs,sfxMuted:false},'Clearing progress must preserve audio and fullscreen choices');
+  }finally{
+    if(storage)Object.defineProperty(globalThis,'localStorage',storage);else delete globalThis.localStorage;
+  }
+}
 
 {
   const ua='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';

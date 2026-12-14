@@ -1,6 +1,4 @@
 import {prefetchV5Resources,resourceBytes} from '../src-v5/reveal/resource-loader.js';
-import {defaultQuality,profile,qualityLevel} from './preferences.mjs';
-import {coverSettings} from './opening-save.mjs';
 import {plantURLs} from './plants.mjs';
 import {BGM_TRACKS} from './bgm.mjs';
 import {LIVING_VARIANTS} from '../src-v5/game/living-rigs.js';
