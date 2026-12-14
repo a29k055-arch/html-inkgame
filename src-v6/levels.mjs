@@ -51,6 +51,9 @@ function lessonWorld(meta,seed) {
   const cfg = {id:meta.id,kind:meta.kind,index:meta.index,seed,...paintingSize(0,1000*1542.5),speed:129,flowerMass:30,
     player:{x:405,y:330,mass:START_MASS,angle:0}, enemies:[],leaves:[],drops:[],items:[],tutorial:true,spawnItems:false};
   if (meta.index===0) {
+    // The first guided pass is deliberately forgiving: a straight stroke
+    // across the centre can finish the catch even with the stick held down.
+    cfg.sipDurationScale=.30;
     cfg.enemies=[
       {id:'first-blue',type:'spike',x:520,y:330,mass:Math.round(START_MASS*.94),vx:0,vy:0},
       {id:'red-compare',type:'hole',x:695,y:228,mass:rivalMass(175)}
@@ -100,6 +103,25 @@ function arrangeBanks(cfg,variant){
     if(body.cornerBoss)body.cornerSlot=(body.y<cfg.height/2?'n':'s')+(body.x<cfg.width/2?'w':'e');
   }
   cfg.player.angle=mirrorX?Math.PI:0;
+  // Give each non-hunter its own current or patrol rather than leaving
+  // stationary placeholders. The lesson does not use this layout pass.
+  for(const [i,e] of cfg.enemies.entries()){
+    e.vx=(e.vx??0)*.82;e.vy=(e.vy??0)*.82;
+    if(e.personality)continue;
+    const drift=Math.hypot(e.vx,e.vy);
+    const sheltered=e.cornerBoss||e.major||e.id.includes('gate')||cfg.kind==='trial';
+    e.phase=(i+variant*.37)*2.39996;
+    if(drift&&!e.id.startsWith('twin-gate')){
+      e.personality='drift';
+      e.patrol='current';
+      e.patrolSpeed=drift;
+    }else{
+      e.personality=sheltered?'conservative':e.type==='spike'?'flee':'balanced';
+      e.patrol=sheltered?'guard':'roam';
+      e.patrolSpeed=(sheltered?3:6)*(1+.2*Math.sin(e.phase));
+      e.homeRadius=sheltered?15:42;
+    }
+  }
   return cfg;
 }
 export function makeLevel(id, seed=1) {
@@ -123,9 +145,12 @@ export function makeLevel(id, seed=1) {
   };
   const variant=layoutFor(seed);
   const point = (u,v) => ({x:u*width, y:v*height});
-  // Keep a generous field of motes on the smaller opening paintings.
-  const foodSpacing=Math.min(79,Math.floor(Math.sqrt(area/2300)));
+  // A contested painting needs feeding lanes for the whole pack, not just
+  // the hero. Keep cells wide enough to contain the maximum current drift.
+  const standardSpacing=Math.min(79,Math.floor(Math.sqrt(area/2300)));
+  const foodSpacing=arena?Math.max(46,Math.round(standardSpacing*.75)):standardSpacing;
   const cfg = {id:meta.id,kind:'level',index,seed,width,height,speed:Math.round(speed*1.12),tutorial:false,spawnItems:true,flowerMass:30,foodSpacing,
+    arenaSupply:!!arena,
     player:{...point(.18,.46),mass:start,angle:0},enemies:[],leaves:[],drops:[],items:[]};
   const enemies=cfg.enemies;
   const add = (key,type,mass,p,extra={}) => {
@@ -159,7 +184,7 @@ export function makeLevel(id, seed=1) {
   if(arena){
     first.nurseryUntil=second.nurseryUntil=6;
     neighbour.school=6;
-    add('opening-prize','spike',scaledMass(122),atOffset(cfg.player,62,lane),{school:6,vx:-18});
+    add('opening-prize','spike',scaledMass(122),atOffset(cfg.player,62,lane),{school:6,vy:-16});
     add('opening-challenger','hole',scaledMass(213),atOffset(cfg.player,-340,-195),{school:6});
   }
   leaf('near-leaf',.18,.59,72,15);
@@ -361,14 +386,12 @@ export function makeLevel(id, seed=1) {
       if(i<hunters)e.huntSpeed=pace;
       else e.aiSpeed=pace*(e.personality==='novice'?.64:.84);
     });
-    // Passive plankton keeps its heading; like every other profile it is
-    // present on every arena, not just named on the last scroll.
-    Object.assign(enemies.find(e=>e.id==='opening-prize'),{personality:'drift',aiSpeed:18,arena});
+    // The opening quarry crosses the lane rather than charging its predator.
+    Object.assign(enemies.find(e=>e.id==='opening-prize'),{personality:'drift',aiSpeed:15,arena});
   }
   const forms=['fish','shrimp','turtle'];
   cfg.items.push({id:'near-form',type:forms[index%3],...atOffset(cfg.player,230,175),swimRange:34,vx:0,vy:0});
   cfg.items.push({id:'far-form',type:forms[(index+1)%forms.length],...point(.67,.69),vx:-4,vy:1});
-  cfg.items.push({id:'crossing-form',type:index===2?'fish':index===3?'shrimp':'turtle',...point(.48,.50),vx:0,vy:2});
   // Two gentle trails through the middle give both shore crossings something
   // to steer toward. Their ink budget is deliberately small.
   for(let j=0;j<13;j++) {

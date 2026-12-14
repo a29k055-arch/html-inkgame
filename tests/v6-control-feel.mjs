@@ -70,6 +70,40 @@ for(const sign of [-1,1]){
     assert.ok(sign*(p.vy*Math.cos(p.angle)-p.vx*Math.sin(p.angle))>0);
   }
 }
+// A turn changes the bearing, not the cruise/sprint magnitude. Full strokes
+// still start gradually, while centre jitter should not turn the animal at all.
+for(const species of ['fish','dragon']){
+  const w=active(species),p=w.player;
+  for(let i=0;i<30;i++)stepWorld(w,{y:i%2?.018:-.018},1/60);
+  assert.equal(p.angle,0);
+  for(const fishSprint of [0,1]){
+    stepWorld(w,{x:1,fishSprint},1);
+    const cruise=Math.hypot(p.vx,p.vy),initial=p.angle;
+    for(let i=0;i<60;i++){
+      stepWorld(w,{y:1,fishSprint},1/60);
+      assert.ok(Math.abs(Math.hypot(p.vx,p.vy)-cruise)<.02);
+      if(i===5)assert.ok(p.angle-initial>.2&&p.angle-initial<.33);
+    }
+  }
+}
+// A tap behind the swimmer should not produce a wide loop. At high mass
+// the position arrives before the turn: finish facing the tap without drift.
+for(const [species,mass,distance] of [['fish',216,30],['dragon',10000,80],['dragon',100000,30]]){
+  const w=createWorld({tutorial:true,spawnItems:false,width:5000,height:5000,player:{x:2500,y:2500,mass}}),p=w.player;
+  p.inventory.push({type:species});assert.ok(useItem(w,0));
+  const target=2500-distance;
+  let path=0,stopped=false;
+  for(let i=0;i<180;i++){
+    const x=p.x,y=p.y,dx=target-x,dy=2500-y,d=Math.hypot(dx,dy);
+    const strength=Math.min(1,d/Math.max(48,Math.min(105,p.r*1.2)));
+    if(d<=1.5)stopped=true;
+    stepWorld(w,stopped?{brake:true}:{x:strength*dx/d,y:strength*dy/d,waypointDistance:d},1/60);
+    const moved=Math.hypot(p.x-x,p.y-y);
+    if(stopped)assert.equal(moved,0);
+    path+=moved;
+  }
+  assert.ok(stopped&&path<distance*1.1&&Math.cos(p.angle)<-.999);
+}
 // Sprint cancellation zeros velocity. Its signed zero components do not
 // define a new heading.
 {

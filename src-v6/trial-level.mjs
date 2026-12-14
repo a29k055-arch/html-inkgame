@@ -25,7 +25,7 @@ export function makeTrial(seed,rng,variant=0){
   const start=point(.24,.46);
   const inlet=(x,y)=>({x:start.x+x,y:start.y+y});
   const cfg={id:TRIAL.id,kind:'trial',index:0,seed,width,height,speed:142,sipDurationScale:.58,foodSpacing:142,foodMassScale:.38,flowerMass:36,
-    player:{...start,mass:START_MASS,angle:0},tutorial:false,spawnItems:true,nextItem:8,itemInterval:13,
+    player:{...start,mass:START_MASS,angle:0},tutorial:false,spawnItems:true,
     enemies:[],leaves:[],items:[],drops:[]};
   function leaf(id,pos,r,stored,flowers){cfg.leaves.push({id,...pos,r,stored,flowers});}
   leaf('home-lotus',inlet(-275,320),146,20,1);
@@ -37,7 +37,6 @@ export function makeTrial(seed,rng,variant=0){
   }
   // Leave the opening catch clear, with three distinct short swims to a form.
   item('fish',inlet(225,175),34);item('shrimp',inlet(265,-190),40);item('turtle',inlet(80,440),36);
-  item('shrimp',point(.33,.26),40);item('fish',point(.62,.40),62);item('turtle',point(.72,.70),42);
 
   // Index occupied bounds while packing the pond. A rejected candidate only
   // visits bodies in its own neighbourhood, including giants spanning many cells.

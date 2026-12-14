@@ -7,7 +7,7 @@ import {defaultFullscreen,defaultPreferences,normalizePreferences,renderDensity}
 import {coverSettings,updateSettings,resetPondSave} from '../src-v6/opening-save.mjs';
 import {BgmAudio} from '../src-v6/bgm.mjs';
 import {makeLevel} from '../src-v6/levels.mjs';
-import {createWorld,stepWorld} from '../src-v6/sim.mjs';
+import {createWorld,stepWorld,useItem} from '../src-v6/sim.mjs';
 
 {
   for(const userAgent of ['iPhone','Android','iPad'])assert.equal(defaultFullscreen({userAgent},false),true);
@@ -304,16 +304,19 @@ for(const [width,height,hz] of [[1100,800,60],[390,844,30],[412,915,45],[844,390
   p.form='fish';p.x=0;scrollY=0;
   send(surface,'pointerdown',finger(74,100,0));send(surface,'pointerup',finger(74,100,0));
   assert.equal(tap.read().fishSprint,undefined,'One tap selects cruising speed');
+  assert.equal(tap.read().waypointDistance,100,'Tap guidance uses painting coordinates');
   send(surface,'pointerdown',finger(75,102,0));send(surface,'pointerup',finger(75,102,0));
   assert.equal(tap.read().fishSprint,1,'A double tap dashes to the chosen point');
   p.x=102;assert.deepEqual(tap.read(),rest);
   tap.setMode('stick');send(surface,'pointerdown',finger(76,0,0));
   send(surface,'pointermove',finger(76,64,0));assert.equal(tap.read().fishSprint,undefined);
+  assert.equal(tap.read().waypointDistance,undefined,'A stick is not a waypoint');
   send(surface,'pointermove',finger(76,80,0));assert.equal(tap.read().fishSprint,.5);
   send(surface,'pointermove',finger(76,96,0));assert.equal(tap.read().fishSprint,1);
   send(surface,'pointerup',finger(76,96,0));assert.deepEqual(tap.read(),rest);
   send(window,'keydown',{code:'KeyD'});send(window,'keydown',{code:'KeyD',repeat:true});
   assert.equal(tap.read().fishSprint,undefined,'OS key repeat cannot trigger a dash');
+  assert.equal(tap.read().waypointDistance,undefined,'Keyboard turns are free strokes');
   send(window,'keyup',{code:'KeyD'});send(window,'keydown',{code:'KeyD'});
   assert.equal(tap.read().fishSprint,1);
   send(window,'keyup',{code:'KeyD'});assert.equal(tap.read().fishSprint,undefined);
@@ -387,6 +390,28 @@ for(const [width,height,hz] of [[1100,800,60],[390,844,30],[412,915,45],[844,390
     const cruise=w.player.vx;
     press('pointerdown',94);press('pointerup',94);swim(30);
     assert.ok(w.player.vx>cruise*1.35,form+' accelerates on two taps');
+  }
+}
+
+// Close taps behind a transformed player used to send its centre around the
+// target in a wide orbit. Check the whole route, not just its end position.
+{
+  const surface=new Surface();let w;
+  const controls=createInput({canvas:surface,actionButton:new Surface(),joystick:new Surface(),stick:new Surface(),
+    active:()=>true,zoom:()=>{},targetAt:(x,y)=>({x,y}),getPlayer:()=>w.player});
+  for(const mode of ['tap','hybrid'])for(const [type,mass,d] of [['fish',216,30],['dragon',10000,80]]){
+    w=createWorld({tutorial:true,width:4000,height:4000,player:{x:2000,y:2000,mass,angle:0}});
+    const p=w.player;p.inventory.push({type});assert.ok(useItem(w,0));
+    controls.reset();controls.setMode(mode);
+    for(const event of ['pointerdown','pointerup'])send(surface,event,finger(99,p.x-d,p.y));
+    let travelled=0;
+    for(let i=0;i<180;i++){
+      const {x,y}=p;stepWorld(w,controls.read());
+      travelled+=Math.hypot(p.x-x,p.y-y);
+    }
+    assert.ok(Math.hypot(p.x-(2000-d),p.y-2000)<2,type+' reaches a close waypoint');
+    assert.ok(travelled<d*1.6,type+' should not orbit a nearby point');
+    assert.deepEqual(controls.read(),rest);
   }
 }
 

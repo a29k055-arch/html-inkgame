@@ -1,4 +1,4 @@
-import {spawnEnemy, spawnItem, spawnDrop, spawnLeaf, playerRadius, sendDragonFromBank} from './sim.mjs';
+import {spawnEnemy, spawnItem, spawnDrop, spawnLeaf, playerRadius, sendDragonFromBank, FORM_SECONDS, ITEM_LOCK_SECONDS} from './sim.mjs';
 import {introductions,results,LESSON_INTRO,LESSON_HOLD,LESSON_DISSOLVE} from './lesson-scenes.mjs';
 
 import {START_MASS,rivalMass} from './levels-scale.mjs';
@@ -6,28 +6,33 @@ import {START_MASS,rivalMass} from './levels-scale.mjs';
 const line=(zh,ja,en)=>({zh,ja,en});
 const forms=['fish','shrimp','turtle','dragon'];
 const hints={
-  flecks:line('游过前方的小墨点，看看上方的墨量怎样增加。','前に浮かぶ墨の粒を集めてみましょう。画面上の墨の量が増えます。','Swim through the ink flecks ahead and watch your ink count rise.'),
-  move:line('按住水面向右拖动，带着墨球游向淡蓝色的光。','水面を押したまま右に動かして、水色に光る相手に近づきましょう。','Hold the water and drag right. Swim toward the pale blue glow.'),
-  eat:line('小墨点让你长大了。再游到淡蓝圈边上，贴住它吸收墨量。','墨の粒を集めると大きくなります。次は水色の輪に近づいて、触れたまま墨を吸収しましょう。','The flecks helped you grow. Now swim up to the blue rival and stay in contact to absorb its ink.'),
-  grew:line('你吃下了第一颗墨球。','最初の相手を吸収できました。','You absorbed your first rival.'),
+  flecks:line('游过小墨点，收集散墨。','墨の粒に触れて集めましょう。','Swim through the flecks to collect ink.'),
+  eat:line('贴住淡蓝圈，松开方向，让墨慢慢吸进来。','水色の輪に重なったら、操作をやめて墨を吸収しましょう。','Release the controls inside the blue ring. Stay there to absorb the ink.'),
+  returnToBlue:line('还差一点！回到淡蓝圈里，停住吸完。','あと少し！ 水色の輪に戻り、吸い終わるまで待ちましょう。','Almost there! Return to the blue ring and stay until it disappears.'),
+  red:line('你比它小了。先收集墨点，等红圈变蓝。','相手が大きくなりました。輪が水色になるまで墨の粒を集めましょう。','You’re smaller now. Collect flecks until the ring turns blue.'),
   spike:line('游到右边，轻轻贴住红圈刺球，看看两边的墨量。','右に泳いで、赤い輪のトゲ玉に触れてみましょう。','Swim right and stay against the red spiked ball for a moment.'),
   hole:line('这次贴住红圈黑洞。观察墨从哪里流向哪里。','今度は赤い輪の黒い渦に触れて、墨がどちらに流れるか見てみましょう。','This time, touch the red whirl. Watch which way the ink flows.'),
-  spikePair:line('游近一点，看两颗刺球怎样碰到一起。','少し近づいて、2つのトゲ玉がぶつかる様子を見ましょう。','Approach the two spiked balls and watch them touch.'),
-  holePair:line('游近这两个黑洞。猜一猜，哪一个会变小？','2つの渦に近づきましょう。小さくなるのはどちらでしょう？','Approach the two whirls. Which one will shrink?'),
-  mixedPair:line('游近刺球和黑洞，留意较小的那一个。','トゲ玉と渦に近づいて、小さい方を見てみましょう。','Approach the spiked ball and the whirl. Keep an eye on the smaller one.'),
+  spikePair:line('向右游一小段，别碰到刺球。','トゲ玉に触れないよう、右に少し泳ぎましょう。','Swim a little to the right, staying clear of the spikes.'),
+  holePair:line('靠近两个漩涡，留一点距离。','2つの渦に少し近づきましょう。','Move closer to the two whirls, but keep a little distance.'),
+  mixedPair:line('游近刺球和漩涡，先别碰它们。','トゲ玉と渦に近づきましょう。まだ触れないでください。','Approach the spike and whirl without touching them.'),
+  watchPair:line('停下来，看看相碰后谁会变小。','ここで止まって、ぶつかるとどちらが小さくなるか見てみましょう。','Stop here. Which one shrinks when they touch?'),
+  watchRing:line('停下来，留意刺球的红圈。','ここで止まって、トゲ玉の赤い輪を見てみましょう。','Stop here and watch the red ring around the spike.'),
   intercept:line('刺球已经泛起淡蓝光，现在游过去吃掉它。','トゲ玉の輪が水色になりました。触れ続けて吸収しましょう。','The spiked ball now glows blue. Swim into it to absorb it.'),
   fishTake:line('游向鲤鱼，让墨球碰到它的身体。','コイの体に触れて、アイテムを手に入れましょう。','Swim up to the carp and touch its body to collect it.'),
-  fishUse:line('点右下角的「加速」，化身鲤鱼。','右下の「加速」をタップして、コイに変身しましょう。','Tap Speed at the bottom right to become a carp.'),
-  fishTry:line('朝刺球吐泡，把它推开，再游过空隙。','トゲ玉に泡を吐いて押しのけ、すき間を通りましょう。','Blow bubbles at the spiked ball, then swim through the gap.'),
+  fishUse:line('点「加速」化成鲤鱼。鱼、虾、龟各持续 '+FORM_SECONDS.fish+' 秒。','「加速」でコイに変身。コイ・エビ・カメの変身は各'+FORM_SECONDS.fish+'秒です。','Tap Speed to become a carp. Carp, shrimp and turtle forms last '+FORM_SECONDS.fish+' seconds each.'),
+  fishTry:line('朝前吐泡，推开刺球。','前に泡を吐いてトゲ玉を押しましょう。','Blow bubbles to push the spike away.'),
   shrimpTake:line('游过去，碰到虾的身体就能收下它。','エビの体に触れて拾いましょう。','Touch the shrimp’s body to collect it.'),
-  shrimpUse:line('点右下角的「磁吸」，变成虾后靠近散墨。','右下の「引き寄せ」でエビに変身し、墨の粒に近づきましょう。','Tap Magnet to become a shrimp, then approach the loose ink.'),
+  shrimpUse:line('点「磁吸」变成虾。使用后，所有道具冷却 '+ITEM_LOCK_SECONDS+' 秒。','「引き寄せ」でエビに変身。次のアイテムは'+ITEM_LOCK_SECONDS+'秒後に使えます。','Tap Magnet to become a shrimp. All items then cool down for '+ITEM_LOCK_SECONDS+' seconds.'),
   shrimpTry:line('靠近散墨和淡蓝圈，看看谁先被虾吸过来。','墨の粒と水色の相手に近づきましょう。先に寄ってくるのはどちらでしょう？','Move near the loose ink and the blue rival. Which one comes to you first?'),
   turtleTake:line('接下来，游到龟的身边收下它。','次はカメの体に触れてみましょう。','Next, touch the turtle’s body to collect it.'),
-  turtleUse:line('点右下角的「无敌」，化身乌龟，准备靠近红圈。','右下の「無敵」をタップして、カメに変身しましょう。','Tap Shield to become a turtle before approaching the red rim.'),
+  turtleUse:line('点「无敌」变成龟。同类道具续时，换形则重新计时。','「無敵」でカメに変身。同じ姿なら時間が延び、別の姿なら最初からです。','Tap Shield. The same form adds time. Changing forms starts a new timer.'),
   turtleTry:line('用龟壳碰一下红圈，观察自己的墨量。','甲羅で赤い輪に触れて、自分の墨の量を見てみましょう。','Brush the red rim with your shell. Watch your ink bar.'),
   dragonTake:line('最后一只游来的是龙。碰到它的身体，将它收进道具格。','最後は龍です。泳いでくる龍の体に触れましょう。','The last creature is a dragon. Touch its body to collect it.'),
-  dragonUse:line('点右下角的「化龙」。龙形态持续 7 秒。','右下の「龍化」をタップしましょう。7秒間、龍の姿で泳げます。','Tap Dragon at the bottom right. The transformation lasts 7 seconds.'),
-  dragonTry:line('靠近红圈，让散墨被吸过来，同时试着向前吐泡。','赤い輪に触れてみましょう。墨の粒が寄ってきたら、前に泡を吐いてみてください。','Approach the red rim. As ink drifts toward you, blow bubbles ahead.'),
+  dragonUse:line('点「化龙」，体验 '+FORM_SECONDS.dragon+' 秒的龙形态。','「龍化」をタップすると、'+FORM_SECONDS.dragon+'秒間、龍の姿で泳げます。','Tap Dragon to transform for '+FORM_SECONDS.dragon+' seconds.'),
+  dragonTry:line('先游到红圈，试试龙的护身能力。','まず赤い輪に触れて、龍の守りを試しましょう。','First touch the red ring to try the dragon’s shield.'),
+  dragonBubble:line('龙也能向前吐泡。','龍も前に泡を吐けます。','The dragon can also blow bubbles forward.'),
+  retry:line('变身时间到了。再碰一次这只生物，就能重试。','変身が解けました。もう一度触れて、やり直しましょう。','Time’s up. Collect the creature again to retry.'),
+  release:line('先松开喷墨键，再按住它吐泡。','一度ボタンを離し、もう一度長押しして泡を吐きましょう。','Release the jet control, then hold it again to blow bubbles.'),
   jet:line('面向右边，按住喷墨键，用喷出的墨推开身后的刺球。','右を向いて墨を吐くボタンを長押しし、後ろのトゲ玉を押してみましょう。','Face right and hold the ink button. Use the jet to push the ball behind you.'),
   store:line('游进荷叶，在叶面上按住喷墨键。','ハスの葉に乗って、墨を吐くボタンを長押ししましょう。','Swim onto the lotus leaf and hold the ink button.'),
   fullLeaf:line('这片叶子已经开了三朵花。先吃一朵，腾出位置。','この葉にはもう3輪咲いています。1輪食べて場所を空けましょう。','This leaf already has three flowers. Eat one to make room.'),
@@ -47,8 +52,8 @@ export function createTutorial(id,continuation=false){
   if(!sequences[index]) throw new RangeError('Unknown lesson: '+id);
   return {index,step:0,key:sequences[index][0],phase:continuation?'active':'intro',pending:[],elapsed:0,done:false,cursor:0,entered:null,seen:new Set(),pairStarted:false,contactAt:null,firstEat:false};
 }
-const touchMove=line('手指按住水面，往右轻轻一拖，游向淡蓝色的光。','水面に指を置き、右に軽くスライドして水色の相手に近づきましょう。','Touch the water and slide your finger right, toward the pale blue glow.');
-const keyboardMove=line('按住水面向右拖动，也可以按 D 或 →，游向淡蓝色的光。','水面を右にドラッグするか、Dキーか右矢印キーを押して、水色の輪に近づきましょう。','Drag right on the water, or hold D or →, to swim toward the pale blue glow.');
+const touchMove=line('按住水面向右轻拖，进入淡蓝圈后松手。','水面を右に軽くドラッグし、水色の輪に入ったら指を離しましょう。','Drag gently to the right. Release inside the blue ring.');
+const keyboardMove=line('向右拖动或按 D、→，进入淡蓝圈后松开。','右にドラッグするか、D・→キーで進み、水色の輪に入ったら離しましょう。','Drag right or hold D or →. Release inside the blue ring.');
 const keyboardJet=line('面向右边，按住 Shift 向后喷墨，试着推开身后的刺球。','右を向いて Shift キーを長押しし、後ろのトゲ玉を墨で押してみましょう。','Face right and hold Shift. Use your backward jet to push the spiked ball.');
 const actionClue={
   touch:line('按住右下按钮。','右下のボタンを長押しします。','Hold the button at the bottom right.'),
@@ -61,7 +66,12 @@ export function tutorialHint(t,lang='zh',touch=false,movement='hybrid'){
   if(t.key==='move'&&movement==='tap')return line('点一下右侧的淡蓝圈。按住拖动可随时改向，松手后会游到最后指的位置。','右の水色の輪をタップしてみましょう。押したまま動かすと方向が変わり、離すと最後に指した場所まで泳ぎます。','Tap the blue rival on the right. Hold and drag to steer. Release to swim to the last spot you pointed at.')[lang];
   if(t.key==='move')return (touch?touchMove:keyboardMove)[lang];
   if(t.key==='jet'&&!touch)return keyboardJet[lang];
-  if(t.key==='fishUse'&&!touch)return line('点右下角的「加速」，或按数字键 1 化身鲤鱼。','右下の「加速」をクリックするか、数字の1キーを押してコイに変身しましょう。','Click Speed at the bottom right or press 1 to become a carp.')[lang];
+  if(t.key==='fishUse'&&!touch)return line('点「加速」或按 1。鱼、虾、龟各持续 '+FORM_SECONDS.fish+' 秒。','「加速」をクリックするか、1キーを押します。コイ・エビ・カメは各'+FORM_SECONDS.fish+'秒です。','Click Speed or press 1. Carp, shrimp and turtle forms last '+FORM_SECONDS.fish+' seconds each.')[lang];
+  if(t.key.endsWith('Take')&&t.retry)return hints.retry[lang];
+  if(t.key.endsWith('Pair')&&t.pairStarted)return hints[t.key==='mixedPair'?'watchRing':'watchPair'][lang];
+  if(t.key==='eat'&&t.red)return hints.red[lang];
+  if(t.key==='eat'&&t.missed)return hints.returnToBlue[lang];
+  if(t.needsRelease)return hints.release[lang];
   if(t.key==='fishTry'&&t.seen.has('push')){
     const sprint=movement!=='stick'
       ?line('双击空隙，鲤鱼会加速游过去。','すき間をダブルタップすると、コイが一気に泳ぎます。','Double-tap the gap to dash through.')
@@ -69,9 +79,11 @@ export function tutorialHint(t,lang='zh',touch=false,movement='hybrid'){
     const keys=line('用键盘时，连按两下同一方向键并按住。','キーボードでは、同じ移動キーを2回押し、2回目を押したままにします。','On a keyboard, tap a direction twice and hold the second press.');
     return [sprint[lang],touch?'':keys[lang]].filter(Boolean).join(lang==='en'?' ':'');
   }
-  if(t.key==='eat'&&movement!=='stick')return line('小墨点让你长大了。现在点一下淡蓝圈，贴住它吸收墨量。','墨の粒を集めると大きくなります。次は水色の輪をタップして、触れたまま墨を吸収しましょう。','The flecks helped you grow. Now tap the blue rival and stay in contact to absorb its ink.')[lang];
-  const s=hints[t.done?'done':t.key==='store'&&t.fullLeaf?'fullLeaf':t.key];
-  const control=['fishTry','dragonTry'].includes(t.key)?actionClue[touch?'touch':'keyboard'][lang]:'';
+  if(t.key==='eat'&&movement!=='stick')return line('点一下淡蓝圈，停在里面吸完墨。','水色の輪をタップして、吸収が終わるまで待ちましょう。','Tap the blue ring and stay inside until the ink is absorbed.')[lang];
+  const key=t.done?'done':t.key==='store'&&t.fullLeaf?'fullLeaf':
+    t.key==='dragonTry'&&t.seen.has('shield')?'dragonBubble':t.key;
+  const s=hints[key]??results[key];
+  const control=['fishTry','dragonBubble'].includes(key)?actionClue[touch?'touch':'keyboard'][lang]:'';
   return [s[lang]||s.zh,control].filter(Boolean).join(lang==='en'?' ':'');
 }
 
@@ -109,12 +121,14 @@ function seedMagnetFlecks(w,form,count){
 }
 function pair(w,key){
   const mixed=key==='mixedPair',a=key==='holePair'?'hole':'spike',b=mixed?'hole':a;
-  putEnemy(w,'demo-left',a,544,316,mixed?107:149);
+  // Both should start red; the small spike only turns edible after contact.
+  putEnemy(w,'demo-left',a,544,316,mixed?119:149);
   putEnemy(w,'demo-right',b,618,316,mixed?175:168);
 }
 function enter(t,w){
   const k=t.key;
   t.entered=w.time;t.pending.length=0;t.seen.clear();t.contactAt=null;t.rivalStartMass=null;t.pairStarted=false;
+  t.needsRelease=false;t.retry=false;
   if(k==='hole'||k.endsWith('Pair')){
     clearExercise(w);resetBody(w);
     if(k==='hole')putEnemy(w,'touch-hole','hole',522,330,177);
@@ -139,7 +153,9 @@ function enter(t,w){
       putEnemy(w,'shrimp-food','spike',529,355,25);
       putEnemy(w,'shrimp-danger','hole',645,239,178);
     } else {
-      putEnemy(w,'guard-target','hole',507,330,195);
+      // Leave a real swim between the transformed dragon and its first
+      // shield contact, just as in the turtle exercise.
+      putEnemy(w,'guard-target','hole',f==='dragon'?570:507,330,195);
       if(f==='dragon'){
         spawnDrop(w,{id:'dragon-ink',x:469,y:w.height/2+30,mass:8,ready:true});
         seedMagnetFlecks(w,f,30);
@@ -218,15 +234,19 @@ function formTrial(t,w,f,events){
   for(const e of events){
     if(e.type==='push'&&e.source==='bubble')t.seen.add('push');
     if(e.type==='magnet')t.seen.add(e.target==='drop'?'ink':'enemy');
+    if(e.type==='eat'&&e.target==='drop')t.seen.add('collected');
     if(e.type==='bubble'||e.type==='shield')t.seen.add(e.type);
   }
   const has=k=>t.seen.has(k);
+  t.needsRelease=w.waitRelease&&((f==='fish'&&!has('push'))||(f==='dragon'&&has('shield')&&!has('bubble')));
+  // A magnet cue marks the start of attraction, not a completed catch.
+  // Give the student time to see both arcs before showing the result.
   const succeeded=(f==='fish'&&has('push')&&Math.hypot(w.player.x-t.exit.x,w.player.y-t.exit.y)<t.exit.r+10) ||
-    (f==='shrimp'&&has('ink')&&has('enemy')) || (f==='turtle'&&has('shield')) ||
+    (f==='shrimp'&&has('ink')&&has('enemy')&&has('collected')&&w.time-t.entered>=1.7) || (f==='turtle'&&has('shield')) ||
     (f==='dragon'&&has('bubble')&&has('shield')&&(has('ink')||has('enemy')));
   if(succeeded){proceed(t,w);return;}
   if(w.player.form!==f&&w.time-t.entered>.15) {
-    t.step-=2;t.key=f+'Take';enter(t,w);
+    t.step-=2;t.key=f+'Take';enter(t,w);t.retry=true;
   }
 }
 function recoverExercise(t,w){
@@ -238,7 +258,7 @@ function recoverExercise(t,w){
     w.recordedMove=false;
     spawnEnemy(w,{id:'first-blue',type:'spike',x:520,y:w.height/2,mass:Math.round(START_MASS*.94)});
     seedFirstFlecks(w);
-    t.step=0;t.key='move';t.collectedFleck=false;
+    t.step=0;t.key='move';t.collectedFleck=false;t.missed=false;t.red=false;
     putEnemy(w,'red-compare','hole',695,228,175);
   }else if(k==='spike'){
     putEnemy(w,'touch-spike','spike',521,330,175);
@@ -268,22 +288,28 @@ export function updateTutorial(t,w,newEvents){
   if(w.status==='lost'||w.player.mass<12){recoverExercise(t,w);return false;}
   const k=t.key;
   if(t.index===0){
-    if(eventIs(events,'eat',e=>e.target==='drop'))t.collectedFleck=true;
+    if(eventIs(events,'eat',e=>e.id?.startsWith('first-ink-')))t.collectedFleck=true;
     if(eventIs(events,'eat',e=>e.id==='first-blue'))t.firstEat=true;
+    const blue=live(t,w,'first-blue');
+    t.red=!!blue&&blue.mass>=w.player.mass;
+    t.missed=!!blue?.sipLastAt&&w.time-blue.sipLastAt>.2;
+    // Spending ink too early can turn the only target red. Replenish the
+    // practice flecks rather than asking the learner to eat a larger rival.
+    if((t.red||k==='flecks'&&!t.collectedFleck)&&!w.drops.some(d=>d.id.startsWith('first-ink-')))seedFirstFlecks(w);
     if(k==='move'&&(eventIs(events,'move')||t.firstEat))proceed(t,w);
     if(t.key==='flecks'&&t.collectedFleck)proceed(t,w);
-    if(t.key==='flecks'&&!w.drops.length)seedFirstFlecks(w);
     if(t.key==='eat'&&t.firstEat)proceed(t,w);
     if(t.key==='grew')proceed(t,w);
   }else if(k==='spike'||k==='hole'){
     const rival=live(t,w,'touch-'+k);
     if(rival){
       t.rivalStartMass??=rival.mass;
-      if(t.contactAt===null&&eventIs(events,'damage',e=>e.id===rival.id))t.contactAt=w.time;
+      if(t.contactAt===null&&eventIs(events,'damage',e=>e.id===rival.id))t.contactAt=rival.absorption?.startedAt??w.time;
       // Leave both bodies in the water long enough to see the mass exchange.
       // Only the real collision's change to this rival can pass this station.
-      if(t.contactAt!==null && Math.abs(rival.mass-t.rivalStartMass)>=7 && w.time-t.contactAt>=1.45)proceed(t,w);
-    }
+      const change=Math.max(rival.absorption?.amount??0,Math.abs(rival.mass-t.rivalStartMass));
+      if(t.contactAt!==null && change>=7 && w.time-t.contactAt>=1.45)proceed(t,w);
+    }else recoverExercise(t,w);
   }else if(k.endsWith('Pair')){
     runPair(t,w,events);
   }else if(k==='intercept'){
@@ -295,6 +321,7 @@ export function updateTutorial(t,w,newEvents){
   }else if(k.endsWith('Take')){
     const f=k.slice(0,-4);
     if(eventIs(events,'pickup',e=>e.form===f)||w.player.inventory.some(i=>(i?.type||i)===f))proceed(t,w);
+    else if(!w.items.some(item=>item.type===f))stock(w,f);
   }else if(k.endsWith('Use')){
     const f=k.slice(0,-3);
     if(eventIs(events,'form',e=>e.form===f)||w.player.form===f)proceed(t,w);
@@ -317,8 +344,8 @@ export function tutorialFocus(t,w){
   if(t.phase==='intro')return null;
   if(t.phase==='hold'||t.phase==='fade-out')return null;
   const k=t.key, e=id=>live(t,w,id);
+  if(k==='flecks'||t.red)return w.drops.find(d=>d.id.startsWith('first-ink-'));
   if(k==='move'||k==='eat')return e('first-blue');
-  if(k==='flecks')return w.drops[0];
   if(k==='spike'||k==='hole')return e('touch-'+k);
   if(k.endsWith('Pair')||k==='intercept')return e('demo-left');
   if(k.endsWith('Take'))return w.items[0];

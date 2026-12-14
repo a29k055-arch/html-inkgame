@@ -1,7 +1,7 @@
 import {batchDragonLayers} from './dragon-draw.mjs';
 import {LivingPainter,denseDragonMesh,livingSpecies,LIVING_RIGS} from '../src-v5/ink/living-painter.js';
 import {makeCurve,sampleCurve,sampleSmoothFrame} from '../previews/creature-rig/runtime/ink-creature.mjs';
-import {dragonYawRate,playerYawRate,smoothYawRate} from './dragon-turn.mjs';
+import {dragonYawRate,playerYawRate,smoothYawRate,swimPivotS} from './dragon-turn.mjs';
 
 const TAU=2*Math.PI;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -12,7 +12,13 @@ const turnDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
 // first, while the rest of that same spine samples the recent heading path.
 const followTime={fish:.34,shrimp:.27,turtle:.23,dragon:.82};
 function bendDelay(species,s) {
-  return followTime[species]*smooth((s-(species==='dragon'?.04:.09))/.85);
+  const dragon=species==='dragon';
+  const delay=followTime[species]*smooth((s-(dragon?.04:.09))/.85);
+  // Start the bend just behind the skull. The additional phase difference
+  // tapers through the trunk, so it never delays a stroke at the tail.
+  if(dragon)return delay+.064*smooth((s-.075)/.18)*(1-smooth((s-.255)/.41));
+  if(species==='fish')return delay+.042*smooth((s-.12)/.24)*(1-smooth((s-.36)/.42));
+  return delay;
 }
 
 // An ordered enclosing-circle expansion used to change centre and zoom every
@@ -249,7 +255,7 @@ export function steerCreature(c,actor) {
     let preceding=this.heading+Math.PI;
     for(let i=0;i<segments;i++){
       const s=(i+.5)/segments,delay=bendDelay(this.species,s);
-      const flex=this.species==='dragon'?smooth((s-.035)/.33):smooth((s-.14)/.86);
+      const flex=dragon?smooth((s-.06)/.25):smooth((s-.14)/.86);
       const oscillation=this.species==='dragon'?Math.cos(s*TAU*p.waves-this.wavePhase):
         Math.sin(this.wavePhase-s*TAU*p.waves);
       let angle=this.angleAt(this.time-delay)+Math.PI+amplitude*flex*oscillation;
@@ -347,12 +353,16 @@ export class HeadFirstPainter extends LivingPainter {
       // exceeds its calibrated reserve; it never shrinks and pumps back up.
       q.fitRadius=fit.front?fit.front.r*1.07:Math.max(fit.r*1.10,b?Math.hypot(b.w,b.h)*.51:0,
         ...(q.asset.pondGlide||[]).map(frame=>frame.radius*1.10));
-      // Fish and dragons bend around a fixed leading-body reference, not
-      // the animated bounding box. Tail swings no longer translate or resize
-      // the head relative to its simulated ink ball.
+      // The player's leading spine carries the rest of the animal. A pivot
+      // on the actual spine, rather than the middle of the enclosing disc,
+      // keeps the head from orbiting the rim when the player reverses.
       if(q.species==='fish'||q.species==='dragon'){
-        const c=q.creature,a=fit.front||fit,dx=a.x-c.x,dy=a.y-c.y,cs=Math.cos(c.heading),sn=Math.sin(c.heading);
-        q.stableAnchor={x:dx*cs+dy*sn,y:-dx*sn+dy*cs};
+        if(e.id==='human')q.stableAnchor={s:swimPivotS(q.species)};
+        else{
+          // NPCs keep their pickup centre at the calibrated atlas origin.
+          const c=q.creature,a=fit.front||fit,dx=a.x-c.x,dy=a.y-c.y,cs=Math.cos(c.heading),sn=Math.sin(c.heading);
+          q.stableAnchor={x:dx*cs+dy*sn,y:-dx*sn+dy*cs};
+        }
       }
       q.circleReady=true;
     }
@@ -364,7 +374,9 @@ export class HeadFirstPainter extends LivingPainter {
     // curled tail becomes shorter without enlarging the head, fins or body.
     // A calibrated head needs no vertex scan. In particular, an atlas fish
     // should never skin its entire live mesh to draw a precomputed frame.
-    if(a){
+    if(a?.s!==undefined){
+      q.anchor=sampleCurve(c.targetCurve,a.s);
+    }else if(a){
       const cs=Math.cos(c.heading),sn=Math.sin(c.heading);
       q.anchor={x:c.x+a.x*cs-a.y*sn,y:c.y+a.x*sn+a.y*cs};
     }else{
@@ -509,8 +521,8 @@ export class HeadFirstPainter extends LivingPainter {
   }
   syncBody(q,e){
     // Native fluid emitters use exactly the same fitted body as the painter.
-    // Their offsets are relative to the actual enclosing circle, not the old
-    // head/torso anchor. The simulation remains authoritative for collisions.
+    // The wake shares the same anatomical pivot as the paint, not a second
+    // centre fitted to the moving tail. Physics remains authoritative.
     const c=q.creature,sprite=this.atlasFrame(q,e),pose=sprite?sprite.index+sprite.fraction:c.pose;
     if(q.bodyPose===pose&&q.bodyScale===q.scale&&q.bodyAngle===c.heading)return;
     q.bodyPose=pose;q.bodyScale=q.scale;q.bodyAngle=c.heading;

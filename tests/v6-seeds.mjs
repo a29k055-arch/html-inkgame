@@ -56,7 +56,8 @@ for(const level of LEVELS){
     const hunters=sample.enemies.filter(e=>e.huntSpeed);
     assert.equal(hunters.length,plan.hunters);
     assert.equal(new Set(sample.enemies.map(e=>e.personality).filter(Boolean)).size,9);
-    assert.ok(hunters.every(e=>e.huntSpeed>=plan.pace*.93),'both species keep pace with the player');
+    assert.ok(hunters.every(e=>e.huntSpeed>=plan.pace*.72&&e.huntSpeed<=plan.pace*.85),
+      'Hunters retain pressure but a swimming player can pull clear without firing');
   }
   for(let seed=0;seed<4;seed++){
     const cfg=makeLevel(level,seed),p=cfg.player;
@@ -147,6 +148,7 @@ for(const level of LEVELS){
     leastSurplus=Math.min(leastSurplus,surplus);
     for (let i=0;i<enemies.length;i++) {
       const a=enemies[i],r=radius(a.mass);
+      assert.ok(Number.isFinite(a.vx)&&Number.isFinite(a.vy)&&a.personality);
       assert.ok(a.x>=r && a.y>=r && a.x<=world.width-r && a.y<=world.height-r);
       assert.ok(dist(a,p)>r+radius(p.mass));
       for(const leaf of world.leaves) assert.ok(dist(a,leaf)>=r+leaf.r);
@@ -219,6 +221,7 @@ for(let seed=0;seed<count;seed++){
 
   for(const type of ['fish','shrimp','turtle'])assert.ok(pond.items.some(i=>i.type===type&&dist(i,p)<600));
   for(const [i,e] of es.entries()){
+    assert.ok(Number.isFinite(e.vx)&&Number.isFinite(e.vy)&&e.personality);
     const r=radius(e.mass);
     assert.ok(e.x>=r&&e.x<=pond.width-r&&e.y>=r&&e.y<=pond.height-r);
     assert.ok(dist(e,p)>r+radius(p.mass));

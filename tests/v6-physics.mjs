@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import './v6-arrivals.mjs';
+import './v6-food-supply.mjs';
 import './v6-arena.mjs';
 import {readFileSync} from 'node:fs';
 import {InkCreature,projectPoint} from '../previews/creature-rig/runtime/ink-creature.mjs';
@@ -212,7 +213,7 @@ test('all ten V5 appearances persist from the swimming pickup into the active pl
    const rigAtArrival=item.rigId;
    tick(w,{},1/60);assert.equal(w.player.inventory[0],item);
    assert.ok(useItem(w,0));assert.equal(w.player.activeItem.rigId,rigAtArrival);
-   tick(w,{},7);assert.equal(w.player.form,'ink');
+   tick(w,{},type==='dragon'?10:7);assert.equal(w.player.form,'ink');
   }
   const tutorial=base({seed:93});
   assert.equal(spawnItem(tutorial,{type}).rigId,rigs[0]);
@@ -373,7 +374,7 @@ test('shrimp pulls edible rivals harder; motes stay faster and red enemies are u
  const pull=b.y-(400-reach);
  assert.ok(form==='shrimp'?pull>13:pull<7,'Only shrimp gains stronger rival pull');
  assert.ok(!w.drops.includes(d),'Loose ink reaches the player before the rival');
- if(form==='dragon'){tick(w,{},6.5);assert.equal(w.player.form,'dragon');tick(w,{},.4);assert.equal(w.player.form,'ink');}
+ if(form==='dragon'){tick(w,{},9.5);assert.equal(w.player.form,'dragon');tick(w,{},.4);assert.equal(w.player.form,'ink');}
  }
  for(const type of ['spike','hole']){
    const pull=mass=>{
@@ -612,10 +613,11 @@ test('damage maintains fresh timestamps and item capacity reports a throttled cu
  tick(q,{},1);assert.equal(q.events.filter(e=>e.type==='inventoryFull').length,1);
  assert.deepEqual(q.events.filter(e=>e.type==='pickup').map(e=>e.slot),[1,2,3]);
 });
-test('all forms last seven seconds and a stationary turtle never snaps its heading',()=>{
+test('dragon lasts ten seconds, other forms seven; a stationary turtle never snaps its heading',()=>{
  for(const type of ['fish','shrimp','turtle','dragon']){
-  const w=base();activate(w,type);near(w.player.formTime,7);
-  tick(w,{},419/60);assert.equal(w.player.form,type);tick(w,{},1/60);assert.equal(w.player.form,'ink');
+  const seconds=type==='dragon'?10:7;
+  const w=base();activate(w,type);near(w.player.formTime,seconds);
+  tick(w,{},seconds-1/60);assert.equal(w.player.form,type);tick(w,{},1/60);assert.equal(w.player.form,'ink');
  }
  const w=base();activate(w,'turtle');tick(w,{y:1},1/60);
  assert.ok(w.player.angle>0&&w.player.angle<.03);
@@ -623,19 +625,19 @@ test('all forms last seven seconds and a stationary turtle never snaps its headi
 });
 test('item lock spans all three slots for two play seconds; same form stacks, switching replaces',()=>{
  for(const type of ['fish','shrimp','turtle','dragon']){
-  const w=base(),p=w.player,other=type==='turtle'?'fish':'turtle';
+  const w=base(),p=w.player,other=type==='dragon'?'turtle':'dragon',seconds=type==='dragon'?10:7;
   p.inventory=[{type:other},{type,id:'first'},{type,id:'again'}];
-  assert.ok(useItem(w,1));near(p.itemLock,2);near(p.formTime,7);
+  assert.ok(useItem(w,1));near(p.itemLock,2);near(p.formTime,seconds);
   p.inventory.push({type:'shrimp'});
   const items=p.inventory.slice(),first=p.activeItem;
   for(let i=0;i<120;i++){
     for(const k of [0,1,2])assert.equal(useItem(w,k),false);
     tick(w,{},1/60);
   }
-  assert.deepEqual(p.inventory,items);near(p.itemLock,0);near(p.formTime,5);
-  assert.ok(useItem(w,1));near(p.formTime,12);assert.equal(p.activeItem,first);
+  assert.deepEqual(p.inventory,items);near(p.itemLock,0);near(p.formTime,seconds-2);
+  assert.ok(useItem(w,1));near(p.formTime,seconds*2-2);assert.equal(p.activeItem,first);
   assert.equal(useItem(w,0),false);tick(w,{},2);
-  assert.ok(useItem(w,0));assert.equal(p.form,other);near(p.formTime,7);
+  assert.ok(useItem(w,0));assert.equal(p.form,other);near(p.formTime,other==='dragon'?10:7);
   assert.equal(p.inventory.length,1);near(p.itemLock,2);
  }
 });

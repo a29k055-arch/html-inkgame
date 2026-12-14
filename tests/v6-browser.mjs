@@ -497,7 +497,7 @@ async function exercise(endpoint,mobile,skillFixture=false) {
     await click('#grindBtn',true);
     await waitVisible('#library');
     assert.equal(await js('document.querySelectorAll("#slips .bamboo-level").length'),slatCount);
-    assert.equal(await js('document.querySelectorAll("#slips .slip-arena").length'),9);
+    assert.equal(await js('document.querySelectorAll("#slips .slip-arena, #slips [data-complete=false] .slip-completion:not([hidden])").length'),0);
     assert.equal(await js('document.querySelectorAll("#library .catalog-roller").length'),0);
     const glyphRows=await js(`['tutorial','trial'].map(kind=>Array.from(document.querySelectorAll(
       '#slips [data-kind='+kind+'] .slip-glyphs > span'),cell=>{
@@ -772,7 +772,10 @@ async function endToNextPainting(endpoint) {
     await enterCatalogue(s);
     await until(()=>js(q(card(1))+'?.dataset.locked==="false"'),'next painting unlocked after reload');
     assert.equal(await showing(card(1)+' .slip-lock'),false);
-    assert.ok(await showing(card(1)+' .slip-completion'));
+    assert.ok(await showing(card(0)+' .slip-completion'),'Completed level is stamped after reload');
+    assert.equal(await js('getComputedStyle('+q(card(0)+' .slip-completion')+').writingMode'),'vertical-rl');
+    assert.equal(await showing(card(1)+' .slip-completion'),false,'Unlocking a level never stamps it');
+    assert.ok(await showing(card(1)+' .slip-ready'));
     assert.equal(await js(q(card(2))+'.dataset.locked'),'true');
     await click(card(1));await click('#start');await until(()=>showing('#field'),'re-enter unlocked painting');
     const next=await js(q('#pond-name')+'.textContent');

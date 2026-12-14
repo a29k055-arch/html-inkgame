@@ -6,7 +6,7 @@ const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 export const MAX_FIELD_RADIUS=8.7;
 export const looseFoodRadius=mass=>2*clamp(2.44*Math.sqrt(Math.max(0,mass)),1.9,9);
 
-export function createFoodField(width,height,spacing,seed,massScale=1){
+export function createFoodField(width,height,spacing,seed,massScale=1,arenaSupply=false){
   if(!spacing)return null;
   const columns=Math.max(1,Math.floor(width/spacing)),rows=Math.max(1,Math.floor(height/spacing));
   const field={columns,rows,massScale,cw:width/columns,ch:height/rows,slots:new Array(columns*rows),
@@ -14,6 +14,9 @@ export function createFoodField(width,height,spacing,seed,massScale=1){
     vacant:[],regrowAt:0,rng:(seed^0x63a77521)>>>0,count:columns*rows,
     time:0,phase:(seed>>>0)%301,tileColumns:Math.ceil(columns/12),flows:[],
     version:0,tileVersions:new Uint32Array(Math.ceil(columns/12)*Math.ceil(rows/12))};
+  // A reverse index lets the arena refill the player's own wake without
+  // scanning (or extending) the queue of empty squares across the pond.
+  if(arenaSupply)field.vacancyIndex=new Uint32Array(field.slots.length);
   for(let i=0;i<field.slots.length;i++)plant(field,i);
   return field;
 }
@@ -100,13 +103,50 @@ export function removeFood(f,d){
   if(f.slots[d.slot]!==d)return;
   const col=d.slot%f.columns;
   f.occupied[Math.floor(d.slot/f.columns)*f.rowWords+(col>>>5)]&=~(1<<(col&31));
+  if(f.vacancyIndex)f.vacancyIndex[d.slot]=f.vacant.length;
   f.slots[d.slot]=null;f.vacant.push(d.slot);f.count--;changedTile(f,d);
 }
 
-// Refill already harvested squares slowly, away from bodies. Neither a still
-// player nor a stationary whirl can profit by sitting on a spawn coordinate.
-export function regrowFood(f,w){
+function refillArena(f,w,magnet){
+  f.regrowAt=w.time+.1-1e-9; // exactly six ticks, even at floating-point boundaries
+  const p=w.player,grid=f.vacancyIndex;
+  // Bound the jitter and the entire drift cycle, not just the fleck's
+  // current position. Idle bodies and magnets can't farm a refill point.
+  const pad=Math.hypot(.4*f.cw+4.4,.4*f.ch+3.6)+MAX_FIELD_RADIUS+8;
+  const skip=p.r+magnet+pad;
+  function refill(slot){
+    if(f.slots[slot])return false;
+    const x=(slot%f.columns+.5)*f.cw,y=(Math.floor(slot/f.columns)+.5)*f.ch;
+    if((x-p.x)**2+(y-p.y)**2<=skip*skip)return false;
+    for(const e of w.enemies){
+      if((x-e.x)**2+(y-e.y)**2<=(e.r+pad)**2)return false;
+    }
+    for(const l of w.leaves){
+      if((x-l.x)**2+(y-l.y)**2<=(l.r+pad)**2)return false;
+    }
+    const i=grid[slot],last=f.vacant.pop();
+    if(i<f.vacant.length){f.vacant[i]=last;grid[last]=i;}
+    plant(f,slot);f.count++;
+    return true;
+  }
+  // Reserve some of each pulse for reachable gaps. The rest goes to all
+  // harvested lanes, with a fixed work budget even when giants block most.
+  let nearby=0;
+  for(let i=0;i<32&&nearby<4&&f.vacant.length;i++){
+    const a=random(f)*Math.PI*2,r=skip+random(f)*185;
+    const col=Math.floor((p.x+Math.cos(a)*r)/f.cw),row=Math.floor((p.y+Math.sin(a)*r)/f.ch);
+    if(col>=0&&col<f.columns&&row>=0&&row<f.rows&&refill(row*f.columns+col))nearby++;
+  }
+  let budget=Math.min(24,Math.ceil(f.slots.length/450));
+  for(let tries=Math.min(120,budget*6,f.vacant.length);tries>0&&budget&&f.vacant.length;tries--){
+    if(refill(f.vacant[Math.floor(random(f)*f.vacant.length)]))budget--;
+  }
+}
+
+export function regrowFood(f,w,magnet=0){
   if(!f||!f.vacant.length||f.regrowAt>w.time)return;
+  if(f.vacancyIndex)return refillArena(f,w,magnet);
+  // Keep the original slower pace and seeded choices in tranquil ponds.
   f.regrowAt=w.time+.8;
   const i=Math.floor(random(f)*f.vacant.length),slot=f.vacant[i];
   const x=(slot%f.columns+.5)*f.cw,y=(Math.floor(slot/f.columns)+.5)*f.ch;

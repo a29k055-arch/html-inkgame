@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {InkCreature} from '../previews/creature-rig/runtime/ink-creature.mjs';
 import {orientedEnvelope,HeadFirstPainter,steerCreature} from '../src-v6/creature-painter.mjs';
+import {swimPivotS} from '../src-v6/dragon-turn.mjs';
 import {updateBankSqueeze,eyeReach} from '../src-v6/spirit-eyes.mjs';
 import {createWorld,spawnLeaf,spawnItem,stepWorld,useItem} from '../src-v6/sim.mjs';
 
@@ -89,6 +90,31 @@ for(const species of ['fish','dragon'])for(const fps of [30,45,60,120]){
   }
 }
 console.log('Fish/dragon rig heading follows the simulation across the angle seam at 30/45/60/120 Hz.');
+
+// Width changes in the tail or collision circle cannot move the anatomical
+// pivot. The front of the neck visibly trails the skull during the first bend.
+for(const species of ['fish','dragon']){
+  const rig=JSON.parse(readFileSync(new URL('../previews/creature-rig/'+species+'_04/rig.json',import.meta.url)));
+  const c=new InkCreature(rig,{length:100,speed:0}),e={id:'human',aim:{x:1,y:0},r:60};
+  c.v5PlayerDetail=species==='dragon';steerCreature(c,e);
+  const s=swimPivotS(species),q={creature:c,fitRadius:60,stableAnchor:{s}};
+  const tangent=u=>{
+    const i=Math.floor(u*(c.pose.length-1)),a=c.pose[i],b=c.pose[i+1];
+    return Math.atan2(a[1]-b[1],a[0]-b[0]);
+  };
+  let bend=0;
+  for(let i=0;i<45;i++){
+    const theta=Math.min(Math.PI/2,i*(species==='fish'?5.6:4.25)/60);
+    e.aim={x:Math.cos(theta),y:Math.sin(theta)};c.setInput(e.aim.x,e.aim.y);c.update(1/60);
+    HeadFirstPainter.prototype.configure(q,e);
+    const pivot=q.anchor;
+    e.r=80+i;HeadFirstPainter.prototype.configure(q,e);
+    near(pivot.x,q.anchor.x);near(pivot.y,q.anchor.y);
+    assert.ok(Math.hypot(pivot.x,pivot.y)<=s*c.length+1e-7);
+    bend=Math.max(bend,tangent(.065)-tangent(.23));
+  }
+  assert.ok(bend>(species==='dragon'?.39:.20)&&bend<.7);
+}
 
 // Overview frames use the live wave phase, but read no vertices from the
 // full-resolution mesh. A bend switches back to live geometry immediately.

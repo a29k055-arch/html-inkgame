@@ -215,7 +215,7 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
   return {reset,setMode(next,visible=next==='stick'){
     if(mode!==next||showJoystick!==visible){reset();mode=next;showJoystick=visible;}
   },blockAction(){actionBlocked=held();},read(dt=1/60){
-    let x=axisX,y=axisY;
+    let x=axisX,y=axisY,waypointDistance;
     const p=getPlayer?.();
     // The camera may move beneath a stationary fingertip. Only a short tap
     // or a pure tap-mode release pins an aim to the painting.
@@ -251,11 +251,14 @@ export function createInput({canvas, actionButton, joystick, stick, active, zoom
       else {
         const throttle=Math.min(1,d/Math.max(48,Math.min(105,p.r*1.2)));
         x=dx/d*throttle;y=dy/d*throttle;
+        // Close targets need a tighter arc than an open-water stick stroke.
+        if(p.form==='fish'||p.form==='dragon')waypointDistance=d;
       }
     }
     for(const key of keys) if(directions[key]){x+=directions[key][0];y+=directions[key][1];}
     const scale=Math.max(1,Math.hypot(x,y));
     const intent={x:x/scale,y:y/scale,action:held()&&!actionBlocked};
+    if(waypointDistance!==undefined&&!keyboard)intent.waypointDistance=waypointDistance;
     if(brake){if(!x&&!y)intent.brake=true;brake=false;}
     if(p?.form==='fish'){
       const sprint=sprintKey||targetSprint&&destination?1:stickSprint;
