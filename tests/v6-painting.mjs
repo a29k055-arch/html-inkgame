@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createPaintingProgress,enemyBloomRadius,updatePaintingProgress} from '../src-v6/painting-progress.mjs';
+import {updateFormBody} from '../src-v6/form-body.mjs';
 
 function pond(width=3000,height=1800){
   return {painting:createPaintingProgress(width,height),player:{x:width/2,y:height/2,r:20},enemies:[],events:[]};
@@ -27,6 +28,38 @@ assert.ok(first>resting);
 stroke(w);
 assert.equal(w.painting.fraction,first);
 assert.ok(Math.abs(first-w.painting.cells.reduce((a,b)=>a+b,0)/w.painting.cells.length)<1e-8);
+
+// A form paints its articulated body, never the larger combat circle or
+// the spray radius. The exact same subpixel grid drives visible alpha and
+// progress, including when a fin is much narrower than one mask cell.
+for(const form of ['fish','shrimp','turtle','dragon']){
+  const world=pond(),p=world.player,mask=world.painting;
+  Object.assign(p,{form,angle:0,r:97,emitting:true});
+  const body=updateFormBody(p);
+  advance(world,5);
+  const painted=mask.sum*mask.cellArea;
+  assert.ok(painted>100&&painted<Math.PI*p.r*p.r*.55,form+' is not a disk');
+  assert.equal(mask.at(p.x,p.y+p.r*.72),0,form+' leaves the dry rim alone');
+  assert.ok(mask.at(p.x,p.y)>0,form+' wets the actual body');
+  const repeated=mask.version;advance(world,15);
+  assert.equal(mask.version,repeated,'An identical pose needs no second print');
+  const tail=body.parts.at(-1),tx=tail.x,ty=tail.y;
+  p.y+=90;updateFormBody(p);advance(world,5);
+  assert.ok(mask.at(p.x,p.y-45)>0,'A rapid crossing has no gap at its midpoint');
+  if(form==='dragon'){
+    assert.ok(tx<p.x-p.r*1.8);
+    assert.ok(mask.at(tx,ty-4+45)>0||mask.at(tx+6,ty+45)>0,'The tail inks beyond the combat circle');
+  }
+  assert.ok(Math.abs(mask.sum-mask.cells.reduce((a,b)=>a+b,0))<1e-7);
+  p.x+=680;updateFormBody(p);advance(world,5);
+  assert.equal(mask.at(p.x-345,p.y),0,'Never join distant poses across a reset');
+}
+{
+  const world=pond(8800,13000),p=world.player;
+  Object.assign(p,{form:'shrimp',angle:0,r:22});
+  updateFormBody(p);advance(world,5);
+  assert.ok(world.painting.sum>0,'Small shrimp must still paint on the widest paper');
+}
 
 function bloom(mass){
   const w=pond(1500,1100);

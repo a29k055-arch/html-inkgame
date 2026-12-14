@@ -2,6 +2,7 @@
 // per square gives the eye a continuous feeding route without a per-frame scan.
 const shapes=['circle','triangle','square','pentagon'];
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+const pulseDelay=3-1e-8; // allow for the 60 Hz clock's rounding at a wave boundary
 
 export const MAX_FIELD_RADIUS=8.7;
 export const looseFoodRadius=mass=>2*clamp(2.44*Math.sqrt(Math.max(0,mass)),1.9,9);
@@ -16,7 +17,10 @@ export function createFoodField(width,height,spacing,seed,massScale=1,arenaSuppl
     version:0,tileVersions:new Uint32Array(Math.ceil(columns/12)*Math.ceil(rows/12))};
   // A reverse index lets the arena refill the player's own wake without
   // scanning (or extending) the queue of empty squares across the pond.
-  if(arenaSupply)field.vacancyIndex=new Uint32Array(field.slots.length);
+  if(arenaSupply){
+    field.vacancyIndex=new Uint32Array(field.slots.length);
+    field.pulse=0;
+  }
   for(let i=0;i<field.slots.length;i++)plant(field,i);
   return field;
 }
@@ -103,12 +107,16 @@ export function removeFood(f,d){
   if(f.slots[d.slot]!==d)return;
   const col=d.slot%f.columns;
   f.occupied[Math.floor(d.slot/f.columns)*f.rowWords+(col>>>5)]&=~(1<<(col&31));
-  if(f.vacancyIndex)f.vacancyIndex[d.slot]=f.vacant.length;
+  if(f.vacancyIndex){
+    if(!f.vacant.length)f.regrowAt=f.time+pulseDelay;
+    f.vacancyIndex[d.slot]=f.vacant.length;
+  }
   f.slots[d.slot]=null;f.vacant.push(d.slot);f.count--;changedTile(f,d);
 }
 
 function refillArena(f,w,magnet){
-  f.regrowAt=w.time+.1-1e-9; // exactly six ticks, even at floating-point boundaries
+  f.regrowAt=w.time+pulseDelay;
+  const highTide=++f.pulse%4===0;
   const p=w.player,grid=f.vacancyIndex;
   // Bound the jitter and the entire drift cycle, not just the fleck's
   // current position. Idle bodies and magnets can't farm a refill point.
@@ -129,17 +137,32 @@ function refillArena(f,w,magnet){
     plant(f,slot);f.count++;
     return true;
   }
-  // Reserve some of each pulse for reachable gaps. The rest goes to all
-  // harvested lanes, with a fixed work budget even when giants block most.
-  let nearby=0;
-  for(let i=0;i<32&&nearby<4&&f.vacant.length;i++){
-    const a=random(f)*Math.PI*2,r=skip+random(f)*185;
-    const col=Math.floor((p.x+Math.cos(a)*r)/f.cw),row=Math.floor((p.y+Math.sin(a)*r)/f.ch);
-    if(col>=0&&col<f.columns&&row>=0&&row<f.rows&&refill(row*f.columns+col))nearby++;
-  }
-  let budget=Math.min(24,Math.ceil(f.slots.length/450));
-  for(let tries=Math.min(120,budget*6,f.vacant.length);tries>0&&budget&&f.vacant.length;tries--){
-    if(refill(f.vacant[Math.floor(random(f)*f.vacant.length)]))budget--;
+  // Seed only a few little patches, not a scatter across the whole view.
+  // Try the player's wake, then recent meals (queue tail) and older gaps.
+  const patches=highTide?6:3;
+  for(let k=0;k<patches&&f.vacant.length;k++){
+    let center=-1;
+    for(let attempt=0;attempt<24;attempt++){
+      let slot;
+      if(k===0&&attempt<16){
+        const a=random(f)*Math.PI*2,r=skip+random(f)*160;
+        const x=Math.floor((p.x+Math.cos(a)*r)/f.cw),y=Math.floor((p.y+Math.sin(a)*r)/f.ch);
+        if(x<0||x>=f.columns||y<0||y>=f.rows)continue;
+        slot=y*f.columns+x;
+      }else{
+        const span=k===1&&attempt<12?Math.min(64,f.vacant.length):f.vacant.length;
+        slot=f.vacant[f.vacant.length-1-Math.floor(random(f)*span)];
+      }
+      if(refill(slot)){center=slot;break;}
+    }
+    if(center<0)continue;
+    const col=center%f.columns,row=Math.floor(center/f.columns);
+    const start=Math.floor(random(f)*9);
+    let extra=highTide?4:3;
+    for(let i=0;i<9&&extra;i++){
+      const n=(start+i*5)%9,x=col+n%3-1,y=row+Math.floor(n/3)-1;
+      if(x>=0&&x<f.columns&&y>=0&&y<f.rows&&refill(y*f.columns+x))extra--;
+    }
   }
 }
 

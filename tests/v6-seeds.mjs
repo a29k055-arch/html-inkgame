@@ -56,7 +56,8 @@ for(const level of LEVELS){
     const hunters=sample.enemies.filter(e=>e.huntSpeed);
     assert.equal(hunters.length,plan.hunters);
     assert.equal(new Set(sample.enemies.map(e=>e.personality).filter(Boolean)).size,9);
-    assert.ok(hunters.every(e=>e.huntSpeed>=plan.pace*.72&&e.huntSpeed<=plan.pace*.85),
+    assert.equal(sample.speed,Math.round(plan.pace*1.12)*.88);
+    assert.ok(hunters.every(e=>e.huntSpeed===plan.pace*plan.arena.tempo*.88),
       'Hunters retain pressure but a swimming player can pull clear without firing');
   }
   for(let seed=0;seed<4;seed++){

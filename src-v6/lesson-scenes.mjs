@@ -21,7 +21,7 @@ export const results={
   fishTry:copy('泡泡推开了刺球。你从空隙游了过去。','泡でトゲ玉を押して、すき間を通れました。','Your bubbles pushed the spiked ball aside. You slipped through the gap.'),
   shrimpTry:copy('散墨先靠近，淡蓝圈的对手来得慢一些。','墨の粒が先に寄ってきました。水色の相手はゆっくり近づきます。','Loose ink came in first. A blue rival drifts toward you more slowly.'),
   turtleTry:copy('龟壳挡住了这次接触，你的墨量保住了。','甲羅が守ってくれました。触れても墨は減りません。','The shell protected you. Contact left your ink intact.'),
-  dragonTry:copy('龙能护身、吸墨，也能向前吐泡。','龍は身を守りながら墨を引き寄せ、前に泡も吐けます。','The dragon can protect you, draw in ink and blow bubbles.'),
+  dragonTry:copy('化龙能护身、吸墨，还能吐泡推开对手。','龍の姿なら、身を守りながら墨を引き寄せ、泡で相手を押し返せます。','Dragon form shields you and draws in ink. Use bubbles to push rivals away.'),
   jet:copy('刺球被推开了。向后喷墨，也能让你向前游快一点。','トゲ玉を押しのけました。後ろに墨を吐くと、その勢いで少し速く泳げます。','The jet pushed the ball away and gave you a little forward thrust.'),
   flower:copy('荷花把墨补回来了。到了更大的池塘，也可以用这个办法。','花を食べて墨が戻りました。広い池でもこの方法が使えます。','The blossom restored your ink. You can do the same in the larger ponds.')
 };

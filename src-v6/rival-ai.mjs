@@ -172,11 +172,18 @@ export function wildlifeHeading(w,item,vx,vy){
   if(speed<.05)return {x:vx,y:vy};
   const angle=Math.atan2(vy,vx),horizon=Math.max(45,Math.min(145,item.r*.65+speed*1.7));
   const obstacles=w.enemies.filter(e=>hypot(e.x-item.x,e.y-item.y)<e.r+item.r+horizon+35);
-  if(!obstacles.length)return {x:vx,y:vy};
+  if(!obstacles.length){
+    if(item.swim)item.swim.detour=undefined;
+    return {x:vx,y:vy};
+  }
+  // Prefer the same gap until it genuinely becomes less safe. A pair
+  // of almost-equivalent routes must not alternate every frame.
+  const detour=item.swim?.detour;
   let best=Infinity,heading=angle;
   for(const offset of [0,.35,-.35,.7,-.7,1.05,-1.05,1.57,-1.57,2.18,-2.18,Math.PI]){
     const a=angle+offset,ux=Math.cos(a),uy=Math.sin(a);
     let cost=Math.abs(offset)*.55;
+    if(detour!==undefined)cost+=.8*(1-Math.cos(a-detour));
     for(const e of obstacles){
       const dx=e.x-item.x,dy=e.y-item.y,along=Math.max(0,Math.min(horizon,dx*ux+dy*uy));
       const min=hypot(dx-ux*along,dy-uy*along),reach=e.r+item.r*.72+12;
@@ -186,5 +193,6 @@ export function wildlifeHeading(w,item,vx,vy){
     if(item.x+ux*horizon<12||item.x+ux*horizon>w.width-12||item.y+uy*horizon<12||item.y+uy*horizon>w.height-12)cost+=2;
     if(cost<best){best=cost;heading=a;}
   }
+  if(item.swim)item.swim.detour=heading;
   return {x:Math.cos(heading)*speed,y:Math.sin(heading)*speed};
 }

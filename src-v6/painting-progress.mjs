@@ -6,6 +6,11 @@ import {REVEAL_CONFIG} from '../src-v5/reveal/config.js';
 // owns it so an unvisited corner cannot turn painted when a camera zooms or pans.
 const MIN_PAINTED_AREA=.80;
 const REGION_COLS=16,REGION_ROWS=12;
+// Thin tail tips and shrimp are narrower than a single world-mask cell.
+// Keep 4×4 antialiased samples only at partially covered edges. Overlapping
+// sections or repeated frames can raise each sample but never count it twice.
+export const BODY_ALPHA=Math.fround(.96);
+const FULL=16*255;
 // Each original ink-drop silhouette has its own transparent margins. Measure
 // its visible edge so different brush variants reach the same physical radius.
 const DROP_REACH=Array.from({length:DROP_VARIANTS},(_,variant)=>{
@@ -60,15 +65,16 @@ class PondPainting extends RevealMask {
     }
     const old=this.cells[k];
     const changed=super.commit(k,value);
+    if(changed&&value>=BODY_ALPHA&&this.bodyEdges?.size)this.bodyEdges.delete(k);
     if(changed&&this.regions)this.regions.ink[this.regions.owner[k]]+=this.cells[k]-old;
     return changed;
   }
   recount(){
-    this.regions=null;this.invalidateAll();
+    this.regions=null;this.bodyEdges=null;this.invalidateAll();
     return super.recount();
   }
   fill(value){
-    this.regions=null;this.invalidateAll();
+    this.regions=null;this.bodyEdges=null;this.invalidateAll();
     super.fill(value);
   }
   gapsAreSmall(){
@@ -196,6 +202,9 @@ class PondPainting extends RevealMask {
     const sx=this.cols/this.width,sy=this.rows/this.height;
     const left=Math.max(0,Math.floor((x-r)*sx)-2),top=Math.max(0,Math.floor((y-r)*sy)-2);
     const right=Math.min(this.cols,Math.ceil((x+r)*sx)+2),bottom=Math.min(this.rows,Math.ceil((y+r)*sy)+2);
+    this.dirtyBox(left,top,right,bottom);
+  }
+  dirtyBox(left,top,right,bottom){
     const d=this.dirty;
     const join=(a,b)=>({left:Math.min(a.left,b.left),top:Math.min(a.top,b.top),right:Math.max(a.right,b.right),bottom:Math.max(a.bottom,b.bottom)});
     let rect={left,top,right,bottom};
@@ -210,6 +219,75 @@ class PondPainting extends RevealMask {
     }
     this.dirtyRects.push(rect);
     if(this.dirtyRects.length>12)this.dirtyRects=[this.dirty];
+  }
+  stampAnimal(p){
+    const {parts,id}=p.formBody,last=this.lastMark;
+    const sweep=last?.parts?.length===parts.length&&last.id===id&&
+      Math.hypot(p.x-last.x,p.y-last.y)<Math.max(145,p.r*4);
+    // Positions in the live rig are reused by the simulation. Preserve the
+    // last printed pose, never its mutable references. Never sweep across a
+    // teleport, a transformation or a switch from one rig to another.
+    const pose=sweep?last:{parts:parts.map(()=>({})),id};
+    pose.x=p.x;pose.y=p.y;
+    this.lastMark=pose;
+    const grid=this.bodyEdges??=new Map();
+    const sx=this.width/this.cols,sy=this.height/this.rows,half=.5*Math.hypot(sx,sy);
+    const feather=.125*Math.max(sx,sy);
+    let left=this.cols,right=-1,top=this.rows,bottom=-1,widest=parts[0];
+    for(let i=0;i<parts.length;i++){
+      const part=parts[i],prev=pose.parts[i];
+      if(part.r>widest.r)widest=part;
+      const {x,y,r}=part;
+      const dx=sweep?prev.x-x:0,dy=sweep?prev.y-y:0,dr=sweep?prev.r-r:0;
+      const len2=dx*dx+dy*dy;
+      if(sweep&&len2<.04&&Math.abs(dr)<.08)continue;
+      prev.x=x;prev.y=y;prev.r=r;
+      const reach=Math.max(r,r+dr),outer=(reach+half)**2;
+      const l=Math.max(0,Math.floor((Math.min(x,x+dx)-reach)/sx));
+      const a=Math.max(0,Math.floor((Math.min(y,y+dy)-reach)/sy));
+      const h=Math.min(this.cols,Math.ceil((Math.max(x,x+dx)+reach)/sx));
+      const b=Math.min(this.rows,Math.ceil((Math.max(y,y+dy)+reach)/sy));
+      // Sweep corresponding body sections through time. No gaps at sprint
+      // speed, and no circular fill between the two sides of a bent tail.
+      const inv=len2>0?1/len2:0,inner=Math.max(0,Math.min(r,r+dr)-half)**2;
+      for(let row=a;row<b;row++){
+        const cy=(row+.5)*sy-y;
+        for(let col=l;col<h;col++){
+          const k=row*this.cols+col,old=this.cells[k];
+          if(old>=BODY_ALPHA)continue;
+          const cx=(col+.5)*sx-x,t=Math.max(0,Math.min(1,(cx*dx+cy*dy)*inv));
+          const d2=(cx-t*dx)**2+(cy-t*dy)**2;
+          if(d2>outer)continue;
+          let next=BODY_ALPHA;
+          if(!inner||d2>inner){
+            let edge=grid.get(k);
+            const before=edge?.sum??0;
+            for(let j=0;j<16;j++){
+              const previous=edge?.values[j]??0;
+              if(previous===255)continue;
+              const u=cx+((j&3)-1.5)*sx*.25,v=cy+((j>>2)-1.5)*sy*.25;
+              const s=Math.max(0,Math.min(1,(u*dx+v*dy)*inv));
+              const delta=r+s*dr-Math.sqrt((u-s*dx)**2+(v-s*dy)**2);
+              if(delta<=-feather)continue;
+              const value=Math.min(255,Math.round(127.5*(1+delta/feather)));
+              if(value<=previous)continue;
+              if(!edge){edge={values:new Uint8Array(16),sum:0};grid.set(k,edge);}
+              edge.values[j]=value;edge.sum+=value-previous;
+            }
+            if(!edge||edge.sum===before)continue;
+            next=Math.fround(old+(BODY_ALPHA-old)*(edge.sum-before)/(FULL-before));
+          }
+          if(!this.commit(k,next))continue;
+          left=Math.min(left,col);right=Math.max(right,col);top=Math.min(top,row);bottom=Math.max(bottom,row);
+        }
+      }
+    }
+    // Only actual body contact, not the collision radius, seeds future washes.
+    this.recordFootprint(widest);
+    if(right>=left){
+      this.version++;
+      this.dirtyBox(Math.max(0,left-2),Math.max(0,top-2),Math.min(this.cols,right+3),Math.min(this.rows,bottom+3));
+    }
   }
   brush(x,y,r,amount){
     // This V6 mask only raises pigment. Skip cells which already hold the
@@ -272,9 +350,13 @@ export function updatePaintingProgress(world,dt){
   const elapsed=mask.clock;mask.clock=0;
   if(mask.blooms.length||mask.seeps.length)mask.update(elapsed);
   const p=world.player,r=p.r*(p.emitting?1.28:1.04);
+  if(p.formBody?.parts.length){
+    mask.stampAnimal(p);
+    return;
+  }
   const newDistance=mask.recordFootprint(p);
   const last=mask.lastMark;
-  if(!last){
+  if(!last||last.parts){
     mask.lastMark={x:p.x,y:p.y,r};
     mask.brush(p.x,p.y,r,.96);
     return;

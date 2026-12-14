@@ -1,4 +1,5 @@
 import {getRigIcon} from './rig-icons.mjs';
+import {advanceShrimp,sampleSpine} from './form-body.mjs';
 import {dragonYawRate,playerYawRate,swimPivotS} from './dragon-turn.mjs';
 const sprites=new Map(),spriteCircles=new WeakMap();
 function rigImage(id){
@@ -77,6 +78,37 @@ function swimSilhouette(c,im,fit,scale,time,state,zoom,bands,pivotX){
     c.drawImage(im,left,top,extent,height,0,top,extent,height);c.restore();
   }
 }
+// Sprite-space nose, tail and centreline. Ignore the long shrimp whiskers
+// and straighten the baked dragon wave before fitting the simulated spine.
+const iconAxes={
+  fish_04:[216,8,54],fish_04_special:[216,8,54],fish_01:[219,10,51],fish_02:[245,9,46],
+  shrimp_04:[139,6,63],shrimp_05:[157,5,17],shrimp_07:[145,4,58],
+  turtle_02:[198,3,70],turtle_08:[206,3,68],dragon_04:[250,5,42]
+};
+const dragonAxis=[66,64,42,38,48,60,50,45,43,41,42];
+function drawForm(c,im,b,whole,zoom){
+  const [nose,tail,axis]=iconAxes[b.id],span=nose-tail,k=b.length/span;
+  if(b.species==='turtle'||b.species==='shrimp'){
+    if(b.species==='shrimp'){c.scale(b.facing*Math.max(.012,b.width),1);c.rotate(b.pitch);}
+    else c.rotate(b.shellHeading);
+    c.scale(k,k);c.drawImage(im,b.pivot*span-nose,-axis);return;
+  }
+  const dragon=b.species==='dragon',w=im.naturalWidth;
+  const mid=x=>{
+    if(!dragon)return axis;
+    const t=x*10/w,i=Math.min(9,Math.floor(t));
+    return dragonAxis[i]+(dragonAxis[i+1]-dragonAxis[i])*(t-i);
+  };
+  const start={},end={};
+  for(const {left,right,top,height} of whole.strips.get(dragon||zoom*b.length>240?24:16)){
+    const width=right-left;
+    sampleSpine(b,(nose-left)/span,start);sampleSpine(b,(nose-right)/span,end);
+    const dx=(end.x-start.x)*b.length/width,dy=(end.y-start.y)*b.length/width;
+    const y=mid(left),slope=(mid(right)-y)/width,extent=Math.min(w-left,width+1.6);
+    c.save();c.transform(dx+dy*slope,dy-dx*slope,-dy,dx,(start.x-b.x)*b.length,(start.y-b.y)*b.length);
+    c.drawImage(im,left,top,extent,height,0,top-y,extent,height);c.restore();
+  }
+}
 export function simpleAnimals(art,quality){
   const orientations=new WeakMap();
   function animal(c,e,species,id){
@@ -85,6 +117,9 @@ export function simpleAnimals(art,quality){
     const fit=dragon&&e.form?whole.front:whole,scale=e.r*(dragon?.94:.97)/fit.r;
     const length=im.naturalWidth*scale,h=im.naturalHeight*scale;
     c.save();c.globalAlpha*=e.opacity??e.formOpacity??1;c.translate(e.x,e.y);
+    if(e.formBody&&e.formBody.id===id){
+      drawForm(c,im,e.formBody,whole,this.camera.scale);c.restore();return;
+    }
     const desired=Math.atan2(e.aim.y,e.aim.x),time=this?.pond?.time||0;
     let state=orientations.get(e);
     if(!state||state.species!==species||state.form!==e.form){
@@ -113,8 +148,10 @@ export function simpleAnimals(art,quality){
       swimSilhouette(c,im,fit,scale,time,state,this.camera.scale,whole.strips,controlled?whole.pivotX:fit.x);
       c.restore();return;
     }
-    c.rotate(angle+Math.sin(time*4)*.035);
-    if(species==='shrimp'&&Math.cos(angle)<0)c.scale(1,-1);
+    if(species==='shrimp'){
+      const b=advanceShrimp(state,angle,dt);
+      c.scale(b.facing*Math.max(.012,b.width),1);c.rotate(b.pitch);
+    }else c.rotate(angle+Math.sin(time*4)*.035);
     c.drawImage(im,-fit.x*scale,-fit.y*scale,length,h);c.restore();
   }
   return {metrics:{mode:'sprite'},pond:null,camera:null,

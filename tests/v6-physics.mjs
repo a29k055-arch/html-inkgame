@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import './v6-arrivals.mjs';
 import './v6-food-supply.mjs';
+import './v6-body-pickup.mjs';
+import './v6-form-body.mjs';
 import './v6-arena.mjs';
 import {readFileSync} from 'node:fs';
 import {InkCreature,projectPoint} from '../previews/creature-rig/runtime/ink-creature.mjs';

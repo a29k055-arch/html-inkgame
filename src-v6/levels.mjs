@@ -37,11 +37,14 @@ function randomFor(seed) {
 // Increase ink yields with the new starting mass. A placed fleck's appearance
 // uses its authored size, independent of the experience level's food budget.
 function scaleFood(cfg){
-  cfg.foodMassScale=(cfg.foodMassScale??1)*inkBudgetScale;
+  // Double the reward only at the source. Converting a fleck into a
+  // magnetic pickup or reclaiming spent spray must not multiply ink.
+  const nutrition=inkBudgetScale*(cfg.tutorial?1:2);
+  cfg.foodMassScale=(cfg.foodMassScale??1)*nutrition;
   cfg.flowerMass*=inkBudgetScale;
   for(const d of cfg.drops){
     d.r=looseFoodRadius(d.mass);
-    d.mass*=inkBudgetScale;
+    d.mass*=nutrition;
   }
   for(const leaf of cfg.leaves)leaf.stored=(leaf.stored??0)*inkBudgetScale;
   return cfg;
@@ -95,6 +98,10 @@ function layoutFor(seed){
 }
 function arrangeBanks(cfg,variant){
   const mirrorX=Boolean(variant&1),mirrorY=Boolean(variant&2);
+  // Scale travel, not simulation time: skill timers, steering, collection
+  // and relief windows retain their real durations in a contest.
+  const pace=cfg.arenaSupply ? .88 : 1;
+  cfg.speed*=pace;
   cfg.layoutVariant=variant;
   for(const body of [cfg.player,...cfg.enemies,...cfg.leaves,...cfg.items,...cfg.drops]){
     if(mirrorX){body.x=cfg.width-body.x;if(body.vx)body.vx=-body.vx;}
@@ -106,7 +113,9 @@ function arrangeBanks(cfg,variant){
   // Give each non-hunter its own current or patrol rather than leaving
   // stationary placeholders. The lesson does not use this layout pass.
   for(const [i,e] of cfg.enemies.entries()){
-    e.vx=(e.vx??0)*.82;e.vy=(e.vy??0)*.82;
+    e.vx=(e.vx??0)*.82*pace;e.vy=(e.vy??0)*.82*pace;
+    if(e.huntSpeed)e.huntSpeed*=pace;
+    if(e.aiSpeed)e.aiSpeed*=pace;
     if(e.personality)continue;
     const drift=Math.hypot(e.vx,e.vy);
     const sheltered=e.cornerBoss||e.major||e.id.includes('gate')||cfg.kind==='trial';
@@ -118,7 +127,7 @@ function arrangeBanks(cfg,variant){
     }else{
       e.personality=sheltered?'conservative':e.type==='spike'?'flee':'balanced';
       e.patrol=sheltered?'guard':'roam';
-      e.patrolSpeed=(sheltered?3:6)*(1+.2*Math.sin(e.phase));
+      e.patrolSpeed=(sheltered?3:6)*(1+.2*Math.sin(e.phase))*pace;
       e.homeRadius=sheltered?15:42;
     }
   }
@@ -145,10 +154,9 @@ export function makeLevel(id, seed=1) {
   };
   const variant=layoutFor(seed);
   const point = (u,v) => ({x:u*width, y:v*height});
-  // A contested painting needs feeding lanes for the whole pack, not just
-  // the hero. Keep cells wide enough to contain the maximum current drift.
-  const standardSpacing=Math.min(79,Math.floor(Math.sqrt(area/2300)));
-  const foodSpacing=arena?Math.max(46,Math.round(standardSpacing*.75)):standardSpacing;
+  // All openings share the quieter spacing. Competition changes the
+  // replenishment rhythm instead of crowding the first screen.
+  const foodSpacing=Math.min(79,Math.floor(Math.sqrt(area/2300)));
   const cfg = {id:meta.id,kind:'level',index,seed,width,height,speed:Math.round(speed*1.12),tutorial:false,spawnItems:true,flowerMass:30,foodSpacing,
     arenaSupply:!!arena,
     player:{...point(.18,.46),mass:start,angle:0},enemies:[],leaves:[],drops:[],items:[]};

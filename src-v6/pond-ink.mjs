@@ -5,6 +5,7 @@ import {livingShapeEmitters} from '../src-v5/ink/living-fluid.js';
 import {createInkDrift} from './ink-drift.mjs';
 import {createFoodPainter} from './food-painter.mjs';
 import {installPondDisplay} from './fluid-window.mjs';
+import {BODY_ALPHA} from './painting-progress.mjs';
 
 // Budgets apply only to the ink texture. Paper, sprites and input retain their
 // own resolution and frame cadence.
@@ -49,6 +50,9 @@ function createWetContact(world,drift){
   let previous=null,settled=0;
   function stamp(w,renderer,p,image,painter){
     if(!image.complete||!image.naturalWidth)return;
+    // The swimming wake stays visible on the water. It must not stamp the
+    // old circular fluid solver into the picture beneath an animal.
+    if(p.formBody){previous=null;history.length=0;return;}
     const last=previous;
     const moved=last?Math.hypot(p.x-last.x,p.y-last.y):Infinity;
     const changed=moved>.15||!last||Math.abs(p.r-last.r)>.06||p.form?.species!==last.form||w.player.emitting;
@@ -87,7 +91,6 @@ function createWetContact(world,drift){
       const sx=source.width*cam.scale/sw,sy=source.height*cam.scale/sh;
       c.drawImage(source,(x-cam.x)*sx,(y-cam.y)*sy,(xEnd-x)*sx,(yEnd-y)*sy,x,y,xEnd-x,yEnd-y);
     }
-    if(p.form)renderer.npcs.drawPlayerContact?.(c,p);
     // The fluid viewport and the local capture patch are finite, while the
     // wet field may still be nonzero at either edge. Fade both sources before
     // deposition; a camera pan must never print the outline of its viewport.
@@ -124,6 +127,35 @@ class WetPaintingRenderer extends RevealPainter {
   constructor(image,run,detail){
     super(image,run);this.detail=detail;
   }
+  // Small reusable tiles keep the high-resolution edge independent of the
+  // size of the map. Canvas interpolation softens a wet edge when zoomed.
+  drawEdges(c,mask,bounds,dx,dy){
+    const tile=48,size=tile*4;
+    if(!this.edges){
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=size;
+      this.edges={canvas,ctx:canvas.getContext('2d'),pixels:new ImageData(size,size)};
+    }
+    const {canvas,ctx,pixels}=this.edges;
+    c.imageSmoothingEnabled=true;
+    for(let row=bounds.top;row<=bounds.bottom;row+=tile){
+      for(let col=bounds.left;col<=bounds.right;col+=tile){
+        const rows=Math.min(tile,bounds.bottom-row+1),cols=Math.min(tile,bounds.right-col+1);
+        let touched=false;
+        for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+          const k=(row+y)*mask.cols+col+x,samples=mask.bodyEdges.get(k)?.values;
+          if(samples)touched=true;
+          for(let j=0;j<16;j++){
+            const dest=((y*4+(j>>2))*size+x*4+(j&3))*4+3;
+            pixels.data[dest]=samples?Math.round(samples[j]*BODY_ALPHA):0;
+          }
+        }
+        if(!touched)continue;
+        ctx.putImageData(pixels,0,0,0,0,cols*4,rows*4);
+        c.drawImage(canvas,0,0,cols*4,rows*4,col*4*dx,row*4*dy,cols*4*dx,rows*4*dy);
+      }
+    }
+  }
   update(){
     const mask=this.run.mask;
     if(this.last===mask.version)return;
@@ -132,20 +164,35 @@ class WetPaintingRenderer extends RevealPainter {
     mask.dirty=null;mask.dirtyRects=[];this.last=mask.version;
     const data=this.pixels.data,fog=this.run.config.fogImageOpacity;
     const w=this.layer.width,h=this.layer.height,c=this.layer.getContext('2d');
+    const dx=w/(4*mask.cols),dy=h/(4*mask.rows);
     for(const {left,top,right,bottom} of rectangles){
+      // Keep fine body contacts in the same persistent world alpha as the
+      // progress meter. Batch all edge samples in tiles, not a second
+      // full-resolution texture or one canvas operation per body section.
+      let contour;
       for(let row=top;row<bottom;row++){
         for(let col=left;col<right;col++){
           const k=row*mask.cols+col;
+          let alpha=mask.cells[k];
+          const edge=mask.bodyEdges?.get(k);
+          if(edge){
+            // Reconstruct only the old wash below these partial contacts.
+            alpha=Math.max(0,(4080*alpha-BODY_ALPHA*edge.sum)/(4080-edge.sum));
+            contour??={left:col,top:row,right:col,bottom:row};
+            contour.left=Math.min(contour.left,col);contour.right=Math.max(contour.right,col);
+            contour.bottom=row;
+          }
           data[k*4]=data[k*4+1]=data[k*4+2]=255;
-          data[k*4+3]=Math.round((fog+(1-fog)*mask.cells[k])*255);
+          data[k*4+3]=Math.round((fog+(1-fog)*alpha)*255);
         }
       }
       this.maskCanvas.getContext('2d').putImageData(this.pixels,0,0,left,top,right-left,bottom-top);
       const x=Math.floor(left*w/mask.cols),y=Math.floor(top*h/mask.rows);
       const xEnd=Math.ceil(right*w/mask.cols),yEnd=Math.ceil(bottom*h/mask.rows);
       c.save();c.beginPath();c.rect(x,y,xEnd-x,yEnd-y);c.clip();
-      c.clearRect(x,y,xEnd-x,yEnd-y);cropLayer(c,this.image,w,h,x,y,xEnd,yEnd);
-      c.globalCompositeOperation='destination-in';cropLayer(c,this.maskCanvas,w,h,x,y,xEnd,yEnd);
+      c.clearRect(x,y,xEnd-x,yEnd-y);cropLayer(c,this.maskCanvas,w,h,x,y,xEnd,yEnd);
+      if(contour)this.drawEdges(c,mask,contour,dx,dy);
+      c.globalCompositeOperation='source-in';cropLayer(c,this.image,w,h,x,y,xEnd,yEnd);
       c.globalCompositeOperation='source-over';
       if(this.detail.width&&this.detail.height)cropLayer(c,this.detail,w,h,x,y,xEnd,yEnd);
       c.restore();

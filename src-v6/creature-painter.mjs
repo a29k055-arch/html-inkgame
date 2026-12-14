@@ -161,7 +161,7 @@ function skinFish(c){
 // the root in the shell's frame, bend only the connecting neck, then carry
 // the distal skull along the resulting tangent with its shape intact.
 const turtleHeadMeshes=new WeakMap();
-function articulateTurtle(c) {
+function articulateTurtle(c,actor) {
   const sourceOrigin=sampleCurve(c.sourceCurve,0);
   const sourceAngle=Math.atan2(sourceOrigin.ty,sourceOrigin.tx);
   const originalNeck=c.layers.find(layer=>layer.kind==='head');
@@ -180,7 +180,7 @@ function articulateTurtle(c) {
   const distance=Math.hypot(dx,dy)||1,ux=dx/distance,uy=dy/distance;
   const length=distance*.55,nativeMesh=c.mapMesh.bind(c),mapped=neck.finMesh?.vertices.map(()=>({x:0,y:0}));
   c.buildPose=function(){
-    const lagged=this.angleAt(this.time-.24);
+    const lagged=actor.formBody?.shellHeading??this.angleAt(this.time-.24);
     const neckTurn=clamp(turnDelta(lagged,this.heading),-.48,.48);
     this.shellHeading=this.heading-neckTurn;this.neckTurn=neckTurn;
     const theta=this.shellHeading+Math.PI-sourceAngle,k=this.length/this.sourceCurve.length;
@@ -227,6 +227,16 @@ export function steerCreature(c,actor) {
     const pitch=()=>clamp(Math.atan2(Math.sin(direction()),Math.abs(Math.cos(direction()))),-.55,.55);
     const facing=Math.cos(direction())<0?-1:1;
     c.reset(0,0,facing>0?pitch():Math.PI-pitch());
+    const originalPose=c.buildPose.bind(c);
+    c.buildPose=function(){
+      const b=actor.formBody;
+      if(b?.species==='shrimp'){
+        this.shrimpTurnProgress=b.flip;this.shrimpTurnVelocity=b.flipSpeed;
+        this.facing=b.facing;this.inclination=b.pitch;
+        this.heading=b.facing===1?b.pitch:Math.PI-b.pitch;
+      }
+      return originalPose();
+    };
     c.update=function(dt){
       const count=Math.max(1,Math.ceil(dt*120)),h=dt/count;
       for(let i=0;h>0&&i<count;i++){
@@ -242,10 +252,17 @@ export function steerCreature(c,actor) {
       }
       this.pose=this.buildPose();this.targetCurve=makeCurve(this.pose,false);
     };
-    cachePoseMeshes(c);return;
+    cachePoseMeshes(c);c.update(0);return;
   }
   c.dragonBend=0;
   c.buildPose=function(){
+    // Fit the painted mesh to the exact simulation spine, even on frames
+    // skipped by a low-power renderer. Fins and whiskers retain native forces.
+    const body=actor.formBody;
+    if(body?.species===this.species){
+      this.heading=body.heading;
+      return body.spine.map(v=>[this.x+v.x*this.length,this.y+v.y*this.length]);
+    }
     const p=this.profile,points=[[this.x,this.y]],step=this.length/segments;
     // A straight swim sends only a small travelling wave down the spine.
     // A turn stores the recent yaw and propagates it towards the tail.
@@ -272,7 +289,7 @@ export function steerCreature(c,actor) {
     return points;
   };
   if(c.species==='dragon')batchDragonLayers(c);
-  if(c.species==='turtle')articulateTurtle(c);
+  if(c.species==='turtle')articulateTurtle(c,actor);
   if(c.species==='fish')skinFish(c);
   cachePoseMeshes(c);
   c.reset(0,0,direction());
@@ -304,6 +321,7 @@ export function steerCreature(c,actor) {
       entry.a=this.heading;entry.v=this.angularVelocity;
       if(Math.abs(angle)>.045)this.bentUntil=this.time+followTime[this.species]+.08;
     }
+    if(actor.formBody?.species===this.species)this.heading=actor.formBody.heading;
     this.pose=this.buildPose();
     this.targetCurve=makeCurve(this.pose,false);
   };
@@ -374,7 +392,11 @@ export class HeadFirstPainter extends LivingPainter {
     // curled tail becomes shorter without enlarging the head, fins or body.
     // A calibrated head needs no vertex scan. In particular, an atlas fish
     // should never skin its entire live mesh to draw a precomputed frame.
-    if(a?.s!==undefined){
+    const body=e.formBody;
+    if(body&&body.species===q.species){
+      const pivot=sampleCurve(c.targetCurve,body.pivot);
+      q.anchor=c.presentationPoint(pivot);
+    }else if(a?.s!==undefined){
       q.anchor=sampleCurve(c.targetCurve,a.s);
     }else if(a){
       const cs=Math.cos(c.heading),sn=Math.sin(c.heading);
@@ -384,7 +406,7 @@ export class HeadFirstPainter extends LivingPainter {
       if(fit.r>q.fitRadius)q.fitRadius=fit.r*1.04;
       q.anchor={x:fit.x,y:fit.y};
     }
-    q.scale=r*.97/q.fitRadius;
+    q.scale=body&&body.species===q.species?body.length/c.length:r*.97/q.fitRadius;
     q.coreRadius=q.renderRadius=q.shownRadius=r;
     q.bubble=false;q.x=e.x;q.y=e.y;
   }

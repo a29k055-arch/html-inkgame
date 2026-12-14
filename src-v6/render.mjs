@@ -304,7 +304,7 @@ export function createRenderer(canvas) {
       if(hero.form?.rigId!==rig)hero.form={species,rigId:rig,remaining:p.formTime};
       hero.form.remaining=p.formTime;
     }else hero.form=null;
-    Object.assign(hero,{x:p.x,y:p.y,r:p.r,vx:p.vx,vy:p.vy,dead:world.status==='lost',
+    Object.assign(hero,{x:p.x,y:p.y,r:p.r,vx:p.vx,vy:p.vy,formBody:p.formBody,dead:world.status==='lost',
       hitFlash:0,pondBuffs:null});
     hero.effects.magnet=species==='shrimp'||species==='dragon';
     hero.effects.manualRush=p.emitting&&species!=='fish'&&species!=='dragon';
